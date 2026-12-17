@@ -1,21 +1,10 @@
-from enum import pickle_by_enum_name
-
 import numpy as np
 import numpy.random as rng
 import matplotlib.pyplot as plt
 
 N = 1000
 
-
-v_rest = -65.0  # Resting potential (mV)
-v_threshold = -50.0  # Spike threshold (mV)
-v_reset = -70.0  # Reset potential after spike (mV)
-R = 10.0  # Membrane resistance (MΩ)
-tau = 10.0  # Membrane time constant (ms)
-
-v = np.full(N, v_reset)
-w = np.full((N, N), 0.0)
-
+## ---- create connectivity matrix ----
 p_max = 0.95  # maximum connection probability
 lam = 0.25  # length scale of the connection probability
 
@@ -28,14 +17,51 @@ np.fill_diagonal(connected, False)
 print("synapses:", connected.sum())
 print("avg inputs per neuron:", connected.sum(axis=1).mean())
 
+## --- mark inhabitory neurons ---
 
-def step(spiked, dt):
+J = 0.21
+g = 5.52
+ip = 0.2
+
+inhibitory = np.zeros(N, dtype=bool)
+indices = rng.choice(N, size=int(ip * N), replace=False)
+inhibitory[indices] = True
+
+W = connected * J  # J ≈ 0.2–0.5 mV
+W[:, inhibitory] *= -g
+
+print(W[:, ~inhibitory].min() >= 0)  # all excitatory outgoing weights ≥ 0 → True
+print(W[:, inhibitory].max() <= 0)  # all inhibitory outgoing weights ≤ 0 → True
+
+v_rest = -65.0  # Resting potential (mV)
+v_threshold = -50.0  # Spike threshold (mV)
+v_reset = -70.0  # Reset potential after spike (mV)
+R = 10.0  # Membrane resistance (MΩ)
+tau = 10.0  # Membrane time constant (ms)
+
+v = rng.uniform(v_reset, v_threshold, N)
+
+refractory_period = 2.0  # ms
+refractory = np.zeros(N)  # time left in refractory period for each neuron
+
+delay_steps = 15
+buffer = np.zeros((delay_steps, N), dtype=bool)
+
+
+def step(I, dt):
     global v
-    I = w @ spiked
     dvdt = (-(v - v_rest) + R * I) / tau
-    v = v + dvdt * dt
+    v = v + dvdt * dt + W @ buffer[0]
+
+    v[refractory > 0] = v_reset  # keep neurons in refractory at reset potential
+    refractory[refractory > 0] -= dt  # decrease refractory time left
+
     spiked = v > v_threshold
     v[spiked] = v_reset
+
+    buffer[:-1] = buffer[1:]  # shift
+    buffer[-1] = spiked
+    refractory[spiked] = refractory_period
     return spiked
 
 
@@ -50,7 +76,13 @@ spike_neurons = []  # index of the neuron that fired it
 
 for i in range(steps):
     t = i * dt
-    spiked = step(spiked, dt)
+
+    mu, sigma = 1.6, 0.3  # nA
+    I = mu + sigma * rng.standard_normal(N) / np.sqrt(
+        dt
+    )  # noise scaled with dt (the sqrt(dt) fix)
+
+    spiked = step(I, dt)
 
     times.append(t)
     voltages.append(v.copy())
