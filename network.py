@@ -20,6 +20,8 @@ class Config:
     refractory_period: float = 2.0  # ms
     delay_steps: int = 15
     dt: float = 0.1  # time step (ms)
+    mu = 1.4  # mean input current (nA)
+    sigma = 0.5
 
 
 class Network:
