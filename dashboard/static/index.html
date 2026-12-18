@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Living Neural Network</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23061430'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23ffb24a'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="3D view of the network"></canvas>
+    <div class="vignette"></div>
+
+    <header class="topbar panel">
+      <div class="brand">
+        <span class="status" id="status" data-state="connecting"></span>
+        <h1>Living Neural Network</h1>
+        <span class="status-text" id="status-text">connecting…</span>
+      </div>
+      <dl class="stats">
+        <div class="stat stat-hero">
+          <dt>Firing rate</dt>
+          <dd><span id="stat-rate">–</span><small>Hz</small></dd>
+        </div>
+        <div class="stat">
+          <dt>Sim time</dt>
+          <dd><span id="stat-time">–</span><small>ms</small></dd>
+        </div>
+        <div class="stat">
+          <dt>Speed</dt>
+          <dd><span id="stat-speed">–</span><small>ms/s</small></dd>
+        </div>
+        <div class="stat">
+          <dt>Neurons</dt>
+          <dd>
+            <i class="key key-exc"></i><span id="stat-exc">–</span>
+            <i class="key key-inh"></i><span id="stat-inh">–</span>
+          </dd>
+        </div>
+        <div class="stat">
+          <dt>Synapses</dt>
+          <dd><span id="stat-synapses">–</span></dd>
+        </div>
+      </dl>
+    </header>
+
+    <aside class="settings panel" id="settings">
+      <div class="transport">
+        <button class="button button-primary" id="btn-run" title="Space">Pause</button>
+        <button class="button" id="btn-step" title="Advance 0.5 ms">Step</button>
+        <button class="button" id="btn-restart" title="Same network, fresh start">Restart</button>
+      </div>
+      <div id="controls"></div>
+      <div class="settings-footer">
+        <button class="button" id="btn-defaults">Reset all settings</button>
+        <p class="hint">
+          Drag to orbit · scroll to zoom · click a neuron to inspect · double-click to
+          stimulate · <kbd>Space</kbd> pause · <kbd>H</kbd> hide panels
+        </p>
+      </div>
+    </aside>
+
+    <section class="dock">
+      <article class="card panel" id="activity-card">
+        <header class="card-head">
+          <h2>Network activity</h2>
+          <ul class="legend">
+            <li><i class="key key-exc"></i>excitatory</li>
+            <li><i class="key key-inh"></i>inhibitory</li>
+          </ul>
+        </header>
+        <div class="plot plot-raster">
+          <span class="plot-label">spikes · neurons sorted by x position</span>
+          <canvas id="raster"></canvas>
+        </div>
+        <div class="plot plot-rate">
+          <span class="plot-label">population rate · Hz</span>
+          <canvas id="rate"></canvas>
+        </div>
+      </article>
+
+      <article class="card panel" id="neuron-card">
+        <header class="card-head">
+          <h2>Membrane potential</h2>
+          <span class="neuron-info" id="neuron-info"></span>
+          <button class="button button-small" id="btn-stimulate" hidden title="S">Stimulate</button>
+        </header>
+        <div class="plot plot-trace">
+          <span class="plot-label" id="trace-label">mV</span>
+          <canvas id="trace"></canvas>
+          <p class="empty" id="trace-empty">Click a neuron to follow its membrane potential.</p>
+        </div>
+      </article>
+    </section>
+
+    <div class="tooltip" id="tooltip" hidden></div>
+    <div class="toast" id="toast" hidden></div>
+
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
