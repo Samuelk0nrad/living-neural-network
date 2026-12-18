@@ -158,6 +158,16 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 
 
+@app.middleware("http")
+async def revalidate(request, call_next):
+    # Without this, browsers keep running cached scripts after an update.
+    # "no-cache" still allows the cache, but asks the server first (cheap: an
+    # unchanged file comes back as a tiny 304).
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.websocket("/ws")
 async def socket(ws: WebSocket):
     await ws.accept()
