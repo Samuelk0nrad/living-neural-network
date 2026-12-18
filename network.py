@@ -107,10 +107,9 @@ class Network:
         self.x_post *= decay
 
         if c.plastic:
-            self.W_exc[spiked, :] += self.x_pre[None, :] * c.A_plus * self.plastic_mask[spiked, :];
-            self.W_exc[:, arrived] -= self.x_post[:, None] * c.A_minus * self.plastic_mask[:, arrived];
+            self.W_exc[spiked, :] += self.x_pre[None, :] * c.A_plus * self.plastic_mask[spiked, :]
+            self.W_exc[:, arrived] -= self.x_post[:, None] * c.A_minus * self.plastic_mask[:, arrived]
             np.clip(self.W_exc, 0, c.w_max, out=self.W_exc)
-            pass
             # weeken
 
         self.x_pre[arrived] += 1
