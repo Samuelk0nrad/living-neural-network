@@ -23,9 +23,15 @@ class Config:
     mu: float = 1.0  # mean input current (nA)
     sigma: float = 2.5
 
+    ## -- STDP --
+    tau_stdp: float = 20.0    # trace decay time (ms)
+    A_plus: float = 0.004     # strengthen step (mV)
+    A_minus: float = 0.0042   # weaken step: slightly larger, for stability
+    w_max: float = 0.8        # cap, 2 × J
+    plastic: bool = True      # so you can switch learning 
 
 class Network:
-    def __init__(self, config, seed=42):
+    def __init__(self, config: Config, seed=42):
         self.config = config
         self.rng = np.random.default_rng(seed)
 
@@ -59,6 +65,12 @@ class Network:
 
         self.buffer = np.zeros((config.delay_steps, config.N), dtype=bool)
 
+
+        self.x_pre = np.zeros(config.N)
+        self.x_post = np.zeros(config.N)
+        exc = ~self.inhibitory
+        self.plastic_mask = self.connected & exc[:, None] & exc[None, :]   # E→E synapses only
+
     def step(self, I_stim=None):
         c = self.config
         I = c.mu + c.sigma * self.rng.standard_normal(c.N) / np.sqrt(c.dt)
@@ -84,7 +96,26 @@ class Network:
         spiked = self.v > self.config.v_threshold
         self.v[spiked] = self.config.v_reset
 
-        self.buffer[:-1] = self.buffer[1:]  # shift
+        ## -- shift buffer --
+        arrived = self.buffer[0].copy()
+        self.buffer[:-1] = self.buffer[1:]
         self.buffer[-1] = spiked
+
+        # -- STDP --
+        decay = np.exp(-c.dt / c.tau_stdp)
+        self.x_pre *= decay
+        self.x_post *= decay
+
+        if c.plastic:
+            self.W_exc[spiked, :] += self.x_pre[None, :] * c.A_plus * self.plastic_mask[spiked, :];
+            self.W_exc[:, arrived] -= self.x_post[:, None] * c.A_minus * self.plastic_mask[:, arrived];
+            np.clip(self.W_exc, 0, c.w_max, out=self.W_exc)
+            pass
+            # weeken
+
+        self.x_pre[arrived] += 1
+        self.x_post[spiked] += 1
+
+
         self.refractory[spiked] = self.config.refractory_period
         return spiked
