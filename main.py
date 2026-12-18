@@ -17,12 +17,7 @@ spike_neurons = []  # index of the neuron that fired it
 for i in range(steps):
     t = i * nc.dt
 
-    mu, sigma = 1.0, 2.5  # nA
-    I = mu + sigma * rng.standard_normal(nc.N) / np.sqrt(
-        nc.dt
-    )  # noise scaled with dt (the sqrt(dt) fix)
-
-    spiked = network.step(I)
+    spiked = network.step()
 
     times.append(t)
     voltages.append(network.v.copy())
