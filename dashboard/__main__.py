@@ -1,10 +1,18 @@
 """Start the live dashboard: `uv run -m dashboard`."""
 
-import argparse
-import threading
-import webbrowser
+import os
 
-import uvicorn
+# NumPy would otherwise split every tiny operation of a 1000-neuron network
+# across all CPU cores, and the threads spend more time waiting on each other
+# than computing. Must be set before NumPy is imported.
+for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_name, "1")
+
+import argparse  # noqa: E402
+import threading  # noqa: E402
+import webbrowser  # noqa: E402
+
+import uvicorn  # noqa: E402
 
 
 def main():

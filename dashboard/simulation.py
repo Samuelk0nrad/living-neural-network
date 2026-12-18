@@ -40,7 +40,9 @@ PARAMS = [
     Param("delay_steps", "Synaptic delay", "Synapses", 1, 100, 1, "steps", "weights"),
     Param("tau", "Membrane time constant", "Membrane", 2.0, 50.0, 0.5, "ms"),
     Param("R", "Membrane resistance", "Membrane", 1.0, 30.0, 0.5, "MΩ"),
-    Param("v_threshold", "Spike threshold", "Membrane", -60.0, -30.0, 0.5, "mV"),
+    # Homeostasis gives every neuron its own threshold; this is where they
+    # start, so it only shows after Restart.
+    Param("v_threshold", "Starting spike threshold", "Membrane", -60.0, -30.0, 0.5, "mV"),
     Param("v_rest", "Resting potential", "Membrane", -70.0, -55.0, 0.5, "mV"),
     Param("v_reset", "Reset potential", "Membrane", -80.0, -55.0, 0.5, "mV"),
     Param("E_inh", "Inhibitory reversal", "Membrane", -100.0, -72.0, 0.5, "mV"),
@@ -50,6 +52,14 @@ PARAMS = [
     Param("A_minus", "Weaken step A−", "Plasticity", 0.0, 0.05, 0.0005, "mV"),
     Param("tau_stdp", "STDP time window", "Plasticity", 2.0, 100.0, 1.0, "ms"),
     Param("w_max", "Strongest synapse", "Plasticity", 0.05, 4.0, 0.05, "mV"),
+    Param("eta_inh", "Inhibitory learning rate", "Plasticity", 0.0, 0.05, 0.001, "mV"),
+    Param("w_inh_max", "Strongest inhibitory synapse", "Plasticity", 0.5, 12.0, 0.1, "mV"),
+    Param("rate_target", "Target firing rate", "Homeostasis", 1.0, 50.0, 0.5, "Hz"),
+    Param("tau_homeo", "Rate averaging time", "Homeostasis", 100.0, 10000.0, 100.0, "ms"),
+    Param("eta", "Threshold adaptation", "Homeostasis", 0.0, 0.001, 0.00001),
+    Param("eta_s", "Synaptic scaling", "Homeostasis", 0.0, 0.001, 0.00001),
+    Param("min_theta", "Lowest threshold", "Homeostasis", -60.0, -45.0, 0.5, "mV"),
+    Param("max_theta", "Highest threshold", "Homeostasis", -50.0, -30.0, 0.5, "mV"),
     Param("N", "Neurons", "Structure", 100, 2000, 50, "", "structure"),
     Param("ip", "Inhibitory fraction", "Structure", 0.0, 0.5, 0.01, "", "structure"),
     Param("p_max", "Max connection probability", "Structure", 0.0, 1.0, 0.01, "", "structure"),
@@ -147,9 +157,11 @@ class Simulation:
                 # pattern survives and only the overall level follows the slider.
                 ratio = config.J / self.config.J if self.config.J else 1.0
                 net.W_exc = old.W_exc * ratio
+                old_inh = self.config.g * self.config.J
+                net.W_inh = old.W_inh * (config.g * config.J / old_inh if old_inh else 1.0)
                 # Other learning state carried over: add new per-neuron arrays
                 # (homeostasis, ...) to this list.
-                for name in ("x_pre", "x_post"):
+                for name in ("x_pre", "x_post", "theta", "rate_est", "step_count"):
                     if hasattr(old, name) and hasattr(net, name):
                         setattr(net, name, getattr(old, name))
         else:
@@ -258,7 +270,8 @@ class Simulation:
 
     def pack_weights(self):
         """Every synapse's strength relative to where it started (1 = unchanged),
-        in the order of the bits in pack_topology."""
+        in the order of the bits in pack_topology, then every neuron's current
+        spike threshold. The header carries mean E→E, E→I and I→E weights."""
         net, c = self.net, self.config
         inh = net.inhibitory[None, :]
         weight = np.where(inh, net.W_inh, net.W_exc)[net.connected]
@@ -266,9 +279,19 @@ class Simulation:
         source_inhibitory = net.inhibitory[np.nonzero(net.connected)[1]]
         start = np.where(source_inhibitory, c.g * c.J, c.J)
         strength = np.divide(weight, start, out=np.ones_like(weight), where=start > 0)
-        plastic = net.W_exc[net.plastic_mask]
-        mean = float(plastic.mean()) if plastic.size else 0.0
+        exc = ~net.inhibitory
+        means = []
+        for matrix, post, pre in (
+            (net.W_exc, exc, exc),  # E→E
+            (net.W_exc, ~exc, exc),  # E→I
+            (net.W_inh, exc, ~exc),  # I→E
+        ):
+            values = matrix[net.connected & post[:, None] & pre[None, :]]
+            means.append(float(values.mean()) if values.size else 0.0)
+        theta = getattr(net, "theta", np.full(c.N, c.v_threshold))
         header = struct.pack(
-            "<IIIIf", WEIGHTS, self.topology_version, self.config.N, len(strength), mean
+            "<IIIIfff", WEIGHTS, self.topology_version, c.N, len(strength), *means
         )
-        return header + strength.astype("<f4").tobytes()
+        return b"".join(
+            [header, strength.astype("<f4").tobytes(), theta.astype("<f4").tobytes()]
+        )

@@ -58,6 +58,7 @@ scene.setView(view);
 
 let socket = null;
 let topology = null;
+let theta = null; // every neuron's own spike threshold (homeostasis), from the server
 let params = {}; // network settings as the server holds them
 let running = false;
 let selected = null;
@@ -112,6 +113,7 @@ function onState(state) {
 
 function onTopology(message) {
   topology = message;
+  theta = null;
   select(null);
   scene.setTopology(topology);
   charts.setTopology(topology);
@@ -125,7 +127,11 @@ function onTopology(message) {
 function onWeights(message) {
   if (!topology || message.version !== topology.version) return;
   scene.setWeights(message.strength);
-  $("stat-weight").textContent = message.meanExcitatory.toFixed(3);
+  theta = message.theta;
+  const { ee, ei, ie } = message.means;
+  $("stat-w-ee").textContent = ee.toFixed(3);
+  $("stat-w-ei").textContent = ei.toFixed(3);
+  $("stat-w-ie").textContent = ie.toFixed(2);
 }
 
 function onFrame(frame) {
@@ -175,7 +181,7 @@ function buildServerControls(hello) {
     { onInput: (value) => send({ type: "speed", value }) },
   );
 
-  const closed = new Set(["Membrane", "Structure"]);
+  const closed = new Set(["Membrane", "Structure", "Homeostasis"]);
   const notes = { Structure: "Changing these rebuilds the network." };
   for (const param of hello.params) {
     const body = settings.group(param.group, { open: !closed.has(param.group), note: notes[param.group] });
@@ -476,7 +482,10 @@ function frame(now) {
     scene.setTiming(params.delay_steps * params.dt, rate * 1000);
   }
   scene.render(dt, shown, rate > 0);
-  showChartTooltip(charts.draw(shown, view.window, params));
+  // The trace's threshold line follows the probed neuron's own threshold.
+  const ownThreshold = selected !== null && theta ? theta[selected] : null;
+  const chartParams = ownThreshold === null ? params : { ...params, v_threshold: ownThreshold };
+  showChartTooltip(charts.draw(shown, view.window, chartParams));
 
   if (topology && now - lastStats > 150) {
     lastStats = now;

@@ -39,12 +39,16 @@ function decodeFrame(buffer, view) {
 }
 
 function decodeWeights(buffer, view) {
+  const n = view.getUint32(8, true);
+  const synapses = view.getUint32(12, true);
   return {
     type: "weights",
     version: view.getUint32(4, true),
-    meanExcitatory: view.getFloat32(16, true), // mean E→E weight in mV
+    // mean weight of each synapse type, in mV
+    means: { ee: view.getFloat32(16, true), ei: view.getFloat32(20, true), ie: view.getFloat32(24, true) },
     // per synapse, in topology order: strength relative to the start (1 = unchanged)
-    strength: new Float32Array(buffer, 20, view.getUint32(12, true)),
+    strength: new Float32Array(buffer, 28, synapses),
+    theta: new Float32Array(buffer, 28 + 4 * synapses, n), // each neuron's spike threshold (mV)
   };
 }
 
