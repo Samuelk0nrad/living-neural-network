@@ -44,6 +44,10 @@
           <dt>Synapses</dt>
           <dd><span id="stat-synapses">–</span></dd>
         </div>
+        <div class="stat" title="Mean excitatory→excitatory weight. STDP changes it; it starts at J.">
+          <dt>Mean E→E weight</dt>
+          <dd><span id="stat-weight">–</span><small>mV</small></dd>
+        </div>
       </dl>
     </header>
 
@@ -51,7 +55,7 @@
       <div class="transport">
         <button class="button button-primary" id="btn-run" title="Space">Pause</button>
         <button class="button" id="btn-step" title="Advance 0.5 ms">Step</button>
-        <button class="button" id="btn-restart" title="Same network, fresh start">Restart</button>
+        <button class="button" id="btn-restart" title="Same wiring, fresh start and weights">Restart</button>
       </div>
       <div id="controls"></div>
       <div class="settings-footer">

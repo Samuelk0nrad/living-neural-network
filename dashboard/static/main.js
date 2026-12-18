@@ -11,6 +11,7 @@ const VIEW_CONTROLS = [
   { key: "fibersPerNeuron", label: "Fibers per neuron", min: 0, max: 10, step: 1, default: 3 },
   { key: "fiberLength", label: "Longest fiber shown", min: 0.05, max: 1.75, step: 0.05, default: 0.3, unit: "× edge" },
   { key: "fiberBrightness", label: "Fiber brightness", min: 0, max: 3, step: 0.05, default: 1 },
+  { key: "weightContrast", label: "Learned weight contrast", min: 0, max: 20, step: 0.5, default: 3, unit: "×" },
   { key: "neuronSize", label: "Neuron size", min: 0.4, max: 2.5, step: 0.05, default: 1 },
   { key: "bloom", label: "Glow", min: 0, max: 2.5, step: 0.05, default: 1 },
   { key: "afterglow", label: "Spike afterglow", min: 60, max: 1500, step: 20, default: 360, unit: "ms" },
@@ -87,6 +88,7 @@ function connect() {
       const message = decode(event.data);
       if (message?.type === "topology") onTopology(message);
       else if (message?.type === "frame") onFrame(message);
+      else if (message?.type === "weights") onWeights(message);
     }
   };
   socket.onclose = () => {
@@ -118,6 +120,12 @@ function onTopology(message) {
   $("stat-exc").textContent = (topology.n - topology.nInhibitory).toLocaleString("en-US");
   $("stat-inh").textContent = topology.nInhibitory.toLocaleString("en-US");
   $("stat-synapses").textContent = topology.synapses.toLocaleString("en-US");
+}
+
+function onWeights(message) {
+  if (!topology || message.version !== topology.version) return;
+  scene.setWeights(message.strength);
+  $("stat-weight").textContent = message.meanExcitatory.toFixed(3);
 }
 
 function onFrame(frame) {
@@ -172,6 +180,12 @@ function buildServerControls(hello) {
   for (const param of hello.params) {
     const body = settings.group(param.group, { open: !closed.has(param.group), note: notes[param.group] });
     const spec = { ...param, value: hello.values[param.name] };
+    if (param.toggle) {
+      serverControls[param.name] = settings.toggle(body, spec, (value) =>
+        send({ type: "set", name: param.name, value }),
+      );
+      continue;
+    }
     if (param.name === "delay_steps") {
       spec.unit = "";
       spec.format = (v) => `${v} steps · ${(v * params.dt).toFixed(2)} ms`;

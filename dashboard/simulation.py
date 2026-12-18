@@ -5,13 +5,13 @@ applies setting changes between batches and packs what the browser draws.
 """
 
 import struct
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 
 from network import Config, Network
 
-FRAME, TOPOLOGY = 1, 2  # binary message types, see pack_frame / pack_topology
+FRAME, TOPOLOGY, WEIGHTS = 1, 2, 3  # binary message types, see the pack_* methods
 
 
 @dataclass(frozen=True)
@@ -27,6 +27,7 @@ class Param:
     # "weights":   baked into the network at construction, wiring stays the same
     # "structure": changes which neurons exist or how they are wired
     kind: str = "live"
+    toggle: bool = False  # on/off switch instead of a slider
 
 
 # Ranges keep v_rest above E_inh: Network.step divides by (v_rest - E_inh).
@@ -44,6 +45,11 @@ PARAMS = [
     Param("v_reset", "Reset potential", "Membrane", -80.0, -55.0, 0.5, "mV"),
     Param("E_inh", "Inhibitory reversal", "Membrane", -100.0, -72.0, 0.5, "mV"),
     Param("refractory_period", "Refractory period", "Membrane", 0.0, 10.0, 0.1, "ms"),
+    Param("plastic", "Learning (STDP)", "Plasticity", 0, 1, 1, toggle=True),
+    Param("A_plus", "Strengthen step A+", "Plasticity", 0.0, 0.05, 0.0005, "mV"),
+    Param("A_minus", "Weaken step A−", "Plasticity", 0.0, 0.05, 0.0005, "mV"),
+    Param("tau_stdp", "STDP time window", "Plasticity", 2.0, 100.0, 1.0, "ms"),
+    Param("w_max", "Strongest synapse", "Plasticity", 0.05, 4.0, 0.05, "mV"),
     Param("N", "Neurons", "Structure", 100, 2000, 50, "", "structure"),
     Param("ip", "Inhibitory fraction", "Structure", 0.0, 0.5, 0.01, "", "structure"),
     Param("p_max", "Max connection probability", "Structure", 0.0, 1.0, 0.01, "", "structure"),
@@ -75,6 +81,7 @@ class Simulation:
         self.t = 0.0
         self.topology_version = 0
         self.stimuli = []  # running current injections: [neuron ids, nA, steps left]
+        self.weights_changed = False  # learning ran since the last pack_weights
 
     # ---- settings ----
 
@@ -95,7 +102,9 @@ class Simulation:
         """Apply one setting. Returns True if the wiring changed."""
         p = PARAMS_BY_NAME[name]
         value = min(max(float(value), p.min), p.max)
-        if float(p.step).is_integer():
+        if p.toggle:
+            value = bool(value)
+        elif float(p.step).is_integer():
             value = int(round(value))
         if p.kind == "live":
             setattr(self.config, name, value)
@@ -107,23 +116,18 @@ class Simulation:
         return self._rebuild(config, self.seed)
 
     def restart(self):
-        """Same network, fresh initial state, clock back to zero."""
+        """Same wiring, fresh initial state and weights, clock back to zero."""
         self.net = Network(self.config, seed=self.seed)
         self.t = 0.0
         self.stimuli = []
+        self.weights_changed = True
 
     def defaults(self):
         self.t = 0.0
         return self._rebuild(Config(), DEFAULT_SEED, keep_state=False)
 
     def _copy_config(self):
-        # setattr instead of dataclasses.replace: mu and sigma are plain class
-        # attributes on Config, not dataclass fields.
-        config = Config()
-        for p in PARAMS:
-            if p.name != "seed":
-                setattr(config, p.name, getattr(self.config, p.name))
-        return config
+        return replace(self.config)
 
     def _rebuild(self, config, seed, keep_state=True):
         old = self.net
@@ -136,6 +140,18 @@ class Simulation:
             net.refractory = old.refractory
             m = min(len(net.buffer), len(old.buffer))
             net.buffer[-m:] = old.buffer[-m:]  # newest spikes sit at the end
+            if np.array_equal(net.connected, old.connected) and np.array_equal(
+                net.inhibitory, old.inhibitory
+            ):
+                # Keep what STDP learned. A new J rescales it, so the learned
+                # pattern survives and only the overall level follows the slider.
+                ratio = config.J / self.config.J if self.config.J else 1.0
+                net.W_exc = old.W_exc * ratio
+                # Other learning state carried over: add new per-neuron arrays
+                # (homeostasis, ...) to this list.
+                for name in ("x_pre", "x_post"):
+                    if hasattr(old, name) and hasattr(net, name):
+                        setattr(net, name, getattr(old, name))
         else:
             self.stimuli = []
         changed = not (
@@ -144,6 +160,7 @@ class Simulation:
             and np.array_equal(net.inhibitory, old.inhibitory)
         )
         self.config, self.seed, self.net = config, seed, net
+        self.weights_changed = True
         if changed:
             self.topology_version += 1
         return changed
@@ -185,6 +202,8 @@ class Simulation:
             if probes:
                 traces[:, k] = net.v[probes]
         self.t += n_steps * self.config.dt
+        if n_steps and self.config.plastic:
+            self.weights_changed = True
         empty = np.empty(0, dtype=np.int64)
         return Batch(
             t=self.t,
@@ -236,3 +255,20 @@ class Simulation:
                 batch.spike_ids.astype("<u2").tobytes(),
             ]
         )
+
+    def pack_weights(self):
+        """Every synapse's strength relative to where it started (1 = unchanged),
+        in the order of the bits in pack_topology."""
+        net, c = self.net, self.config
+        inh = net.inhibitory[None, :]
+        weight = np.where(inh, net.W_inh, net.W_exc)[net.connected]
+        # column of every synapse in bit order = its source neuron
+        source_inhibitory = net.inhibitory[np.nonzero(net.connected)[1]]
+        start = np.where(source_inhibitory, c.g * c.J, c.J)
+        strength = np.divide(weight, start, out=np.ones_like(weight), where=start > 0)
+        plastic = net.W_exc[net.plastic_mask]
+        mean = float(plastic.mean()) if plastic.size else 0.0
+        header = struct.pack(
+            "<IIIIf", WEIGHTS, self.topology_version, self.config.N, len(strength), mean
+        )
+        return header + strength.astype("<f4").tobytes()

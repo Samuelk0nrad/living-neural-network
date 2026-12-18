@@ -18,6 +18,7 @@ STEP_BUDGET = 0.025  # most seconds spent stepping per frame
 MIN_SPEED, MAX_SPEED = 0.5, 1000.0  # simulated ms per real second
 DEFAULT_SPEED = 10.0
 SINGLE_STEP_MS = 0.5  # simulated time the "step" button advances
+WEIGHTS_INTERVAL = 1.0  # most often learned weights are sent (seconds)
 
 
 class Hub:
@@ -30,6 +31,7 @@ class Hub:
         self.running = True
         self.speed = DEFAULT_SPEED
         self.diverged = False
+        self.weights_sent = 0.0  # loop time of the last weights broadcast
 
     def state(self):
         return {
@@ -52,6 +54,11 @@ class Hub:
     async def broadcast(self, data):
         for ws in list(self.clients):
             await self.send(ws, data)
+
+    async def broadcast_weights(self):
+        self.weights_sent = asyncio.get_running_loop().time()
+        self.sim.weights_changed = False
+        await self.broadcast(self.sim.pack_weights())
 
     async def step(self, n):
         """Advance n steps and send the result. n = 0 just resends the state."""
@@ -86,6 +93,8 @@ class Hub:
                 started = time.perf_counter()
                 await self.step(n)
                 step_cost += 0.2 * ((time.perf_counter() - started) / n - step_cost)
+                if self.sim.weights_changed and now - self.weights_sent > WEIGHTS_INTERVAL:
+                    await self.broadcast_weights()
 
     async def handle(self, ws, msg):
         kind = msg["type"]
@@ -125,6 +134,10 @@ class Hub:
 
             if rewired:
                 await self.broadcast(self.sim.pack_topology())
+            # Rebuilding the network (any non-live setting) can change weights.
+            rebuilt = kind == "set" and PARAMS_BY_NAME[msg["name"]].kind != "live"
+            if rebuilt or kind in ("restart", "defaults"):
+                await self.broadcast_weights()
             await self.broadcast(self.state())
             if rewired or kind in ("restart", "defaults"):
                 await self.step(0)  # show the new state even while paused
@@ -158,6 +171,7 @@ async def socket(ws: WebSocket):
         }
         await ws.send_json(hello)
         await ws.send_bytes(hub.sim.pack_topology())
+        await ws.send_bytes(hub.sim.pack_weights())
         hub.clients[ws] = None
         await hub.step(0)
     try:

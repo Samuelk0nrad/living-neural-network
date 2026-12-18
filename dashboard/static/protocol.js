@@ -3,12 +3,14 @@
 
 const FRAME = 1;
 const TOPOLOGY = 2;
+const WEIGHTS = 3;
 
 export function decode(buffer) {
   const view = new DataView(buffer);
   const type = view.getUint32(0, true);
   if (type === TOPOLOGY) return decodeTopology(buffer, view);
   if (type === FRAME) return decodeFrame(buffer, view);
+  if (type === WEIGHTS) return decodeWeights(buffer, view);
   return null;
 }
 
@@ -36,6 +38,16 @@ function decodeFrame(buffer, view) {
   };
 }
 
+function decodeWeights(buffer, view) {
+  return {
+    type: "weights",
+    version: view.getUint32(4, true),
+    meanExcitatory: view.getFloat32(16, true), // mean E→E weight in mV
+    // per synapse, in topology order: strength relative to the start (1 = unchanged)
+    strength: new Float32Array(buffer, 20, view.getUint32(12, true)),
+  };
+}
+
 function decodeTopology(buffer, view) {
   const n = view.getUint32(8, true);
   const pos = new Float32Array(buffer, 12, 3 * n); // unit cube
@@ -45,6 +57,8 @@ function decodeTopology(buffer, view) {
   // Bit (i * n + j) says neuron j projects onto neuron i. Turn that into
   // per-neuron lists: targets of j are outTargets[outStart[j] .. outStart[j + 1]),
   // sources of i are inSources[inStart[i] .. inStart[i + 1]).
+  // outSynapse / inSynapse give each entry's synapse number: its position in
+  // bit order, which is also its index into the weights message.
   const outStart = new Uint32Array(n + 1);
   const inStart = new Uint32Array(n + 1);
   const forEachSynapse = (visit) => {
@@ -70,11 +84,17 @@ function decodeTopology(buffer, view) {
   const synapses = outStart[n];
   const outTargets = new Uint16Array(synapses);
   const inSources = new Uint16Array(synapses);
+  const outSynapse = new Uint32Array(synapses);
+  const inSynapse = new Uint32Array(synapses);
   const outFill = outStart.slice(0, n);
   const inFill = inStart.slice(0, n);
+  let synapse = 0;
   forEachSynapse((pre, post) => {
+    outSynapse[outFill[pre]] = synapse;
     outTargets[outFill[pre]++] = post;
+    inSynapse[inFill[post]] = synapse;
     inSources[inFill[post]++] = pre;
+    synapse++;
   });
 
   // Raster rows: neurons sorted by x position, like the matplotlib raster in main.py.
@@ -95,8 +115,10 @@ function decodeTopology(buffer, view) {
     synapses,
     outStart,
     outTargets,
+    outSynapse,
     inStart,
     inSources,
+    inSynapse,
     rank,
     order,
   };

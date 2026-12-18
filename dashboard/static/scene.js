@@ -6,6 +6,7 @@ import * as THREE from "./vendor/three.bundle.min.js";
 const WORLD = 100; // edge of the cube the unit-cube positions are scaled to
 const SPIKE_SLOTS = 4; // spike times remembered per neuron, for pulses still in flight
 const FIBER_SEGMENTS = 14;
+const WEIGHT_ROW = 1024; // synapse weights live in a texture this many texels wide
 const NEVER = -1e9;
 
 // Index 0 is excitatory, 1 is inhibitory.
@@ -100,21 +101,30 @@ const SOMA_FRAGMENT = /* glsl */ `
 const FIBER_VERTEX = /* glsl */ `
   attribute vec3 aTangent;
   attribute vec3 aInfo;  // position along the fiber 0..1, ribbon side -1/+1, source neuron
-  attribute vec2 aStyle; // 0 excitatory / 1 inhibitory source, brightness boost
+  attribute vec3 aStyle; // 0 excitatory / 1 inhibitory source, brightness boost, synapse
   uniform sampler2D uAges; // per neuron: ms since each of its last spikes
-  uniform float uWidth, uFlare, uPixel;
-  varying float vAlong, vSide, vKind, vBoost, vThin, vHaze;
+  uniform sampler2D uWeights; // per synapse: strength relative to the start
+  uniform float uWidth, uFlare, uPixel, uWeightContrast;
+  varying float vAlong, vSide, vKind, vBoost, vThin, vHaze, vStrength;
   varying vec4 vAges;
   ${FOG_GLSL}
 
   void main() {
     float along = aInfo.x;
+    // Learned strength: 1 as wired, 0 for a synapse STDP has erased. Contrast
+    // exaggerates the change around 1 so slow learning is visible.
+    int synapse = int(aStyle.z + 0.5);
+    float weight = texelFetch(uWeights, ivec2(synapse % ${WEIGHT_ROW}, synapse / ${WEIGHT_ROW}), 0).r;
+    float strength = clamp(1.0 + (weight - 1.0) * uWeightContrast, 0.0, 3.0);
+    if (weight <= 0.0) strength = 0.0;
+    vStrength = strength;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vec3 tangent = normalize((modelViewMatrix * vec4(aTangent, 0.0)).xyz);
     vec3 across = normalize(cross(tangent, mv.xyz)); // ribbon always faces the camera
 
     // Thick where it leaves the cell body, thin at the far end.
     float width = uWidth * (mix(1.0, 0.38, along) + uFlare * exp(-along * 13.0));
+    width *= 0.3 + 0.7 * strength;
     // Never thinner than about a pixel: fade it instead, or distant fibers shimmer.
     float minWidth = 0.65 * uPixel * -mv.z;
     vThin = min(1.0, width / minWidth);
@@ -133,7 +143,7 @@ const FIBER_VERTEX = /* glsl */ `
 const FIBER_FRAGMENT = /* glsl */ `
   uniform vec3 uFiber[2], uHot[2];
   uniform float uBase, uDelay, uTail;
-  varying float vAlong, vSide, vKind, vBoost, vThin, vHaze;
+  varying float vAlong, vSide, vKind, vBoost, vThin, vHaze, vStrength;
   varying vec4 vAges;
 
   // A spike that left the cell body 'age' ms ago is at age / uDelay along the
@@ -149,7 +159,8 @@ const FIBER_FRAGMENT = /* glsl */ `
     float lit = max(max(pulse(vAges.x), pulse(vAges.y)), max(pulse(vAges.z), pulse(vAges.w)));
 
     vec3 col = mix(uFiber[0], uFiber[1], vKind) * uBase * (0.55 + 0.45 * (1.0 - vAlong));
-    col += mix(uHot[0], uHot[1], vKind) * lit * 3.2;
+    col *= 0.15 + 0.85 * vStrength; // weak synapses dim, strong ones glow
+    col += mix(uHot[0], uHot[1], vKind) * lit * 3.2 * min(0.25 + 0.75 * vStrength, 1.6);
     gl_FragColor = vec4(col * profile * vThin * vBoost * (1.0 - vHaze), 1.0);
   }
 `;
@@ -268,7 +279,8 @@ function mulberry32(seed) {
 const additive = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false };
 
 // A set of curved ribbons, one per synapse shown. `links` is a flat list of
-// [source, target, brightness, ...]; spikes travel from source to target.
+// [source, target, brightness, synapse number, ...]; spikes travel from
+// source to target.
 class Fibers {
   constructor(material) {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
@@ -276,17 +288,17 @@ class Fibers {
   }
 
   build(world, inhibitory, links) {
-    const count = links.length / 3;
+    const count = links.length / 4;
     const points = FIBER_SEGMENTS + 1;
     const position = new Float32Array(count * points * 6);
     const tangent = new Float32Array(count * points * 6);
     const info = new Float32Array(count * points * 6);
-    const style = new Float32Array(count * points * 4);
+    const style = new Float32Array(count * points * 6);
     const index = new Uint32Array(count * FIBER_SEGMENTS * 6);
 
     for (let f = 0; f < count; f++) {
-      const src = links[3 * f];
-      const dst = links[3 * f + 1];
+      const src = links[4 * f];
+      const dst = links[4 * f + 1];
       const a = [world[3 * src], world[3 * src + 1], world[3 * src + 2]];
       const b = [world[3 * dst], world[3 * dst + 1], world[3 * dst + 2]];
       const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -309,7 +321,8 @@ class Fibers {
         c2[k] = a[k] + d[k] * 0.7 + (u[k] * Math.cos(angle2) + w[k] * Math.sin(angle2)) * bow2;
       }
       const kind = inhibitory[src];
-      const boost = links[3 * f + 2];
+      const boost = links[4 * f + 2];
+      const synapse = links[4 * f + 3];
 
       for (let p = 0; p < points; p++) {
         const s = p / FIBER_SEGMENTS;
@@ -323,7 +336,7 @@ class Fibers {
               3 * r * r * (c1[k] - a[k]) + 6 * r * s * (c2[k] - c1[k]) + 3 * s * s * (b[k] - c2[k]);
           }
           info.set([s, side * 2 - 1, src], vertex * 3);
-          style.set([kind, boost], vertex * 2);
+          style.set([kind, boost, synapse], vertex * 3);
         }
       }
       for (let p = 0; p < FIBER_SEGMENTS; p++) {
@@ -336,7 +349,7 @@ class Fibers {
     geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
     geometry.setAttribute("aTangent", new THREE.BufferAttribute(tangent, 3));
     geometry.setAttribute("aInfo", new THREE.BufferAttribute(info, 3));
-    geometry.setAttribute("aStyle", new THREE.BufferAttribute(style, 2));
+    geometry.setAttribute("aStyle", new THREE.BufferAttribute(style, 3));
     geometry.setIndex(new THREE.BufferAttribute(index, 1));
     this.mesh.geometry.dispose();
     this.mesh.geometry = geometry;
@@ -394,6 +407,8 @@ export class Scene3D {
     this.uDelay = { value: 1.5 };
     this.uTail = { value: 1.0 };
     this.uFiberWidth = { value: 0.11 };
+    this.uWeights = { value: null };
+    this.uWeightContrast = { value: 1 };
 
     this._addBackground();
     this._addDust();
@@ -452,6 +467,8 @@ export class Scene3D {
         uDelay: this.uDelay,
         uTail: this.uTail,
         uWidth: this.uFiberWidth,
+        uWeights: this.uWeights,
+        uWeightContrast: this.uWeightContrast,
         uBase: { value: base },
         uFlare: { value: flare },
         uFiber: { value: colorPair(COLORS.fiber) },
@@ -566,10 +583,18 @@ export class Scene3D {
     this.uAges.value?.dispose();
     this.uAges.value = new THREE.DataTexture(this.ages, n, 1, THREE.RGBAFormat, THREE.FloatType);
 
+    // Every synapse starts at its wired strength until the server sends weights.
+    const rows = Math.max(1, Math.ceil(topology.synapses / WEIGHT_ROW));
+    this.weights = new Float32Array(rows * WEIGHT_ROW).fill(1);
+    this.uWeights.value?.dispose();
+    this.uWeights.value = new THREE.DataTexture(this.weights, WEIGHT_ROW, rows, THREE.RedFormat, THREE.FloatType);
+    this.uWeights.value.needsUpdate = true;
+
     // Every neuron's targets in a fixed random order: showing k fibers per
     // neuron then means "the first k", so the slider adds and removes fibers
-    // without reshuffling the rest.
+    // without reshuffling the rest. Synapse numbers are shuffled alongside.
     this.shuffledTargets = topology.outTargets.slice();
+    this.shuffledSynapses = topology.outSynapse.slice();
     for (let j = 0; j < n; j++) {
       const random = mulberry32(j * 7919 + 13);
       const start = topology.outStart[j];
@@ -578,6 +603,9 @@ export class Scene3D {
         const tmp = this.shuffledTargets[start + k];
         this.shuffledTargets[start + k] = this.shuffledTargets[start + swap];
         this.shuffledTargets[start + swap] = tmp;
+        const synapse = this.shuffledSynapses[start + k];
+        this.shuffledSynapses[start + k] = this.shuffledSynapses[start + swap];
+        this.shuffledSynapses[start + swap] = synapse;
       }
     }
 
@@ -600,7 +628,7 @@ export class Scene3D {
       for (let k = outStart[j]; k < outStart[j + 1] && shown < this.view.fibersPerNeuron; k++) {
         const target = this.shuffledTargets[k];
         if (this._distance(j, target) > this.view.fiberLength) continue;
-        links.push(j, target, 1);
+        links.push(j, target, 1, this.shuffledSynapses[k]);
         shown++;
       }
     }
@@ -612,6 +640,7 @@ export class Scene3D {
     this.somaMaterial.uniforms.uSize.value = 0.9 * view.neuronSize;
     this.somaMaterial.uniforms.uShowPotential.value = view.showPotential ? 1 : 0;
     this.fibers.mesh.material.uniforms.uBase.value = 0.5 * view.fiberBrightness;
+    this.uWeightContrast.value = view.weightContrast;
     this.bloom.strength = 0.8 * view.bloom;
     this.controls.autoRotate = view.autoRotate && !this.hovering;
     this.dust.visible = view.dust;
@@ -627,6 +656,13 @@ export class Scene3D {
     // in slow motion, longer trails as the simulation speeds up. It never
     // outlasts 4 simulated ms though, or fast runs would light every fiber.
     this.uTail.value = Math.min(Math.max(delayMs / (speed * 0.12), delayMs / 4), 80);
+  }
+
+  // Strength of every synapse relative to the start, in topology order.
+  setWeights(strength) {
+    if (!this.topology || strength.length !== this.topology.synapses) return;
+    this.weights.set(strength);
+    this.uWeights.value.needsUpdate = true;
   }
 
   spike(neuron, t) {
@@ -653,10 +689,10 @@ export class Scene3D {
     this.ring.visible = neuron !== null;
     this.selectionFibers.mesh.visible = neuron !== null;
     if (neuron === null) return;
-    const { outStart, outTargets, inStart, inSources, inhibitory } = this.topology;
+    const { outStart, outTargets, outSynapse, inStart, inSources, inSynapse, inhibitory } = this.topology;
     const links = [];
-    for (let k = outStart[neuron]; k < outStart[neuron + 1]; k++) links.push(neuron, outTargets[k], 1);
-    for (let k = inStart[neuron]; k < inStart[neuron + 1]; k++) links.push(inSources[k], neuron, 0.5);
+    for (let k = outStart[neuron]; k < outStart[neuron + 1]; k++) links.push(neuron, outTargets[k], 1, outSynapse[k]);
+    for (let k = inStart[neuron]; k < inStart[neuron + 1]; k++) links.push(inSources[k], neuron, 0.5, inSynapse[k]);
     this.selectionFibers.build(this.world, inhibitory, links);
     this._placeRing();
   }
