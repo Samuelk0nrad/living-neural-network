@@ -73,6 +73,24 @@ class ContextTests(unittest.TestCase):
         negated[:, -2] *= -1
         self.assertGreater(np.max(np.abs(values - net.score(now, net.adjust(negated)))), 0.1)
 
+    def test_forecast_inspection_uses_the_same_adjustment_as_control(self):
+        agent = ContextAgent(ContextPredictor(3, weighted=True), "frozen", 11)
+        agent.connect(6, 3)
+        agent.model.importance[-1][:] = np.linspace(-0.2, 0.2, 24)
+        readings = with_reward(self.obs, self.r)[0]
+        for i in range(8):
+            agent.observe(self.u[0, i], readings[i + 1] - readings[i], before=readings[i])
+        commands = self.u[1]
+        scores = agent.forecasts(readings[8], commands, horizon=2)
+        self.assertEqual(scores.shape, (len(commands), 2))
+        changes = agent.model.dynamics.predict(agent.past, commands)
+        adjustment = agent.model.adjust(agent.memory, agent.past)
+        expected = agent.model.score(readings[8, :-1] + changes, adjustment)
+        np.testing.assert_array_equal(scores[:, 0], expected)
+        np.testing.assert_array_equal(agent.choose(readings[8], commands, horizon=2), commands[scores.sum(1).argmax()])
+        agent.memory[:, -2] *= -1
+        self.assertFalse(np.allclose(scores, agent.forecasts(readings[8], commands, horizon=2)))
+
     def test_training_and_inference_scores_agree(self):
         net = ContextPredictor(1)
         packed, actions, targets = self.data

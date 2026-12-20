@@ -155,17 +155,18 @@ class ContextAgent(ValueAgent):
             self.memory = np.zeros((self.model.history, sensors + 1))
         super().connect(sensors, motors)
 
-    def choose(self, observation, candidates, *, horizon, reward=True):
+    def forecasts(self, observation, candidates, *, horizon):
+        """Use the same real evidence for every imagined decision in the plan."""
         past, readings = self.past, observation[:-1]
         adjustment = self.model.adjust(self.memory, self.past)
-        scores = np.zeros(len(candidates))
+        scores = np.empty((len(candidates), horizon))
         for t in range(horizon):
             delta = self.model.dynamics.predict(past, candidates)
             readings = readings + delta
-            scores += self.model.score(readings, adjustment)
+            scores[:, t] = self.model.score(readings, adjustment)
             if t + 1 < horizon:
                 past = advance(past, candidates, delta)
-        return candidates[np.argmax(scores)].copy()
+        return scores
 
     def observe(self, action, change, *, before):
         after = change + before
