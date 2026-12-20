@@ -1,10 +1,10 @@
 # Learned online update strengths
 
-`lab.continual.meta.MetaPlasticity` exposes two choices in `META_METHODS`:
-`hyper` and `gate`. Both receive only a real `(past, action, change)` after the
+`lab.continual.meta.MetaPlasticity` provides the `hyper` and `gate`
+update rules. Both receive only a real `(past, action, change)` after the
 action has happened. They never receive reward, a body identifier, a schedule,
 or a counterfactual. Predictor weights and Adam state persist when port counts
-change. A recent transition enters a 32-row window; only rows with the current
+change. A recent transition enters a 32-row window. Only rows with the current
 input/action/target shapes enter a minibatch, so an incompatible port count does
 not cause padding or a reset.
 
@@ -30,23 +30,23 @@ a_(t+1) = clip(sum(q_(t+1) * d_t) / max(||q_(t+1)|| ||d_t||, 1e-12), -1, 1)
 ```
 
 Positive alignment means the prior descent direction would locally decrease
-the newly observed loss; negative alignment predicts an increase. This is a
+the newly observed loss. Negative alignment predicts an increase. This is a
 first-order proxy, since weights have already changed and subsequent optimizer
 state also affects the comparison.
 
-## `hyper`: scalar hypergradient proxy
+## A scalar rate with `hyper`
 
 The scalar rate starts at `0.001` unless supplied, and is bounded to
-`[1e-6, 0.01]`. After the delayed feedback arrives:
+`[1e-6, 0.01]`. Delayed feedback changes the rate as follows.
 
 ```text
 rate <- clip(rate * exp(0.08 * a), 1e-6, 0.01)
 ```
 
-This is a multiplicative ascent step on expected directional improvement in
-log-rate space. It uses no learned context and has one meta-parameter.
+This heuristic adds a fraction of the alignment to the log rate. It
+has one adjustable scalar and no learned context.
 
-## `gate`: learned context gate
+## A learned strength with `gate`
 
 The gate starts at `0.5`, with `theta = [0, 0, 0]`. Its features for update `t`
 are `[1, tanh(L_t), a_t]`, where `a_t` is the most recently available delayed
@@ -58,10 +58,10 @@ the prior features receive the delayed update
 theta <- clip(theta + 0.02 * a_(t+1) * gate_t * (1 - gate_t) * features_t, -8, 8)
 ```
 
-This is a one-step logistic policy-gradient-style update using alignment as a
-surrogate utility. It lets the scalar strength depend on observed prediction
-surprise and the preceding directional feedback. It does not learn a separate
-predictor or a port-specific rule.
+The update scales the derivative of the logistic gate by the next
+alignment. It is a deterministic one-step proxy. The gate can use
+prediction surprise and previous directional feedback. No control reward
+appears in its updates.
 
 ## Cost and limits
 
@@ -69,12 +69,11 @@ Each observation computes the normal minibatch gradient and Adam update. After
 the first update it also computes one single-row validation gradient, so the
 extra work is one predictor forward/backward pass per transition. Stored data
 is at most 32 copied rows plus moment arrays already proportional to predictor
-weights; there is no growing history. Shape changes retain optimizer/meta
+weights. History stays bounded. Shape changes retain optimizer/meta
 state, but the row window filters incompatible shapes and the predictor must
 itself support the new port count. The directional proxy can be noisy under
 nonstationary dynamics, large updates, changing Adam moments or highly curved
 losses. The logistic gate's three coarse features cannot express richer
-context. Small synthetic tests establish deterministic operation and the
-feedback sign, not improved control or transfer; comparisons must use the
-round-5 protocol and held-out cases. Run the synthetic checks with
+context. Synthetic tests establish deterministic operation and the feedback sign.
+The [control results](results.md) measure what happened over a lifetime. Run the synthetic checks with
 `.venv/bin/python -W error -m unittest lab.tests.test_continual_meta`.

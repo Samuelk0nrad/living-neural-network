@@ -3,7 +3,7 @@
 The original generated tasks all rewarded bringing one or two readings close
 to zero. A controller could do well by learning that convention once. This
 [development test](protocol.md#is-the-objective-inferred-or-memorized)
-changes which readings earn the highest reward without moving the physical
+changes which values earn the highest reward without moving the physical
 target, changing a sensor or revealing the new objective to the learner.
 
 ## Training
@@ -60,3 +60,81 @@ offsets and reward functions. They do not establish arbitrary goal inference.
 alignment, fixed offsets, outcome timing, matched commands and physical
 readings under identical actions, and exact parity with the original visits
 for unchanged tasks.
+
+## From predicted movement to a score
+
+The [physical predictor](ports.md) estimates a normalized change d for
+each wire. The [reward readout](../../lab/continual/value.py) evaluates
+the resulting readings x, equal to the current readings plus 0.1 d.
+With S sensors, use the same 24 features at each sensor i. The vector
+p_i contains the last eight changes divided by 0.1 and clipped to [−4,4].
+The motion readout uses a learned 8 by 24 matrix M. The simpler absolute
+readout omits its term.
+
+```text
+h_i(x) = tanh(x_i a + b + p_i M)
+f(x) = tanh((sum_i h_i(x) / sqrt(S)) u + c)
+e = predicted change / 0.1 − measured change / 0.1
+loss = mean(sqrt(1 + e^2) − 1) + 0.5 mean((predicted reward − real reward)^2)
+```
+
+The feature vectors a, b and u and scalar c are learned. Errors in f
+also train the physical prediction d. All readouts use 3,745 dynamics
+parameters at width 48. The absolute variant has 73 more, the motion
+variant adds another 192. Two imagined steps use the same proposed command.
+Each candidate is scored by its sum of predicted rewards. A new search
+follows every real observation.
+
+## Reward memory
+
+The [temporary version](../../lab/continual/context.py) starts with
+the absolute readout. It fits the residual errors on at most eight
+recent pairs of **observed** readings and rewards. The current action's
+outcome is excluded. Rows are padded at the beginning of a life.
+The validity vector v marks complete past outcomes. For each past reading,
+concatenate its S feature vectors, divide by the square root of 24 S
+and multiply by the corresponding validity bit. These rows form Z.
+The same concatenation and scaling for the query gives z.
+
+```text
+K = Z Z^T + v v^T + 0.01 I
+alpha = solve(K, v * (r − f(X)))
+predicted reward = f(x) + (Z z + v)^T alpha
+```
+
+The final scalar term fits an intercept. The identity term regularizes
+the solve. The correction can take the estimate outside the real reward
+range. The agent fits it once before comparing the proposals, using the
+same real evidence for both imagined steps. Predicted outcomes never
+become observed rewards. A constant permutation of the columns across
+memory and query leaves the inner products invariant. Changing the number
+of sensors or motors clears this history. A silent rewiring at the same
+size can make recent evidence misleading.
+
+Training differentiates through the linear solve with a second solve
+against the query similarities. This lets the model learn features in
+which the last few errors can inform its next prediction. The
+[gradient tests](../../lab/tests/test_continual_context.py) check every
+array with directional finite differences, query timing, the initial
+zero adjustment and equality under wire permutations. The eight-sample
+limit, penalty, optimizer and planning method remain engineering choices.
+
+## Learned weighting and changes of units
+
+The [weighting experiment](../../lab/continual/relevance.py) multiplies
+each h_i in both the current query and the temporary regression by
+`1 + tanh(tanh(p_i W + b_g) u_g)`. W is 8 by 24, and b_g and u_g each
+contain 24 coefficients. Setting u_g to zero makes every multiplier
+one before training. The learned function uses the motion of the
+corresponding wire only. Its gradients include the paths through the
+past observations, base predictions and query. The same gain applies
+to a wire throughout one planning call.
+
+The [alignment study](../../lab/continual/alignment.py) changes only the
+assignment of these gains at inference. The [units study](../../lab/continual/units.py)
+rescales readings only after computing the original reward labels. It
+keeps one scale per wire for the duration of a trajectory. This affects
+inputs and physical prediction targets. With a fixed normalization of
+0.1, the relative magnitude of the prediction loss also changes. That
+is a limitation of the comparison. See the [design](integration.md)
+and [complete results](results.md) before interpreting the gains.

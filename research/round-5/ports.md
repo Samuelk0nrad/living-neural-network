@@ -148,3 +148,62 @@ for m, s in [(1, 1), (2, 8), (4, 16)]:
     print(m, s, [round(np.median(repeat(f, number=100, repeat=5))*1e4) for f in tests])
 PY
 ```
+
+## Replacing the eight samples with learned memory
+
+The [joint experiment](integration.md#can-one-learner-combine-recurrence-and-flexible-wiring) uses the same prediction and reward
+functions as the motion model above. The difference is what enters
+those functions. For every scalar wire i store a vector h_i of eight
+values. One gated recurrent update applies to **all** the wires. Its
+parameters are independent of their count. A motor wire consumes the
+command actually sent. A sensor wire consumes the resulting change
+divided by 0.1 and clipped to [−4,4]. The reward trains the prediction
+through the loss and is never supplied as another motor or sensor.
+
+The [shared cell](../../lab/continual/gated.py) is the same computation
+as the two-signal recurrent comparison. With scalar input x, previous
+state h and elementwise multiplication *, its update is
+
+```text
+z = sigmoid(x Wz + h Uz + bz)
+r = sigmoid(x Wr + h Ur + br)
+candidate = tanh(x Wn + (r * h) Un + bn)
+h_next = z * h + (1 − z) * candidate
+```
+
+All nine arrays are learned. Reuse across wires preserves the symmetry
+under reordering. The update itself has no channel identity. Interaction
+between motors and sensors still occurs through the original pooled
+dynamics and the reward readout. A history of constant shape can influence
+future decisions beyond eight commands. This is a capacity of the model.
+The experiment does not directly measure the age of a remembered event.
+
+The width-46 dynamics require 3,497 parameters. The motion readout
+adds 265. The recurrent cell uses 3 × (1 + 8 + 1) × 8 = 240. This totals
+4,002 parameters, shared across every layout. The fixed comparison has
+4,010. Each layer and the recurrent state update receive gradients
+from the same physical and reward objectives. In pretraining we
+backpropagate through 32 successive real steps. The first state is
+zero and the final outcome is a label. All losses precede the update
+using that outcome. The mixed training case changes the sequence order
+while keeping each real action, reading, change and reward together.
+
+During action choice each proposal receives its own temporary copy of h.
+The model updates those copies with predictions to score later steps.
+Only the actual command and observed outcome advance the stored state.
+Slow updates run on a rolling sequence of up to 32 real transitions.
+We store the state at the entrance to that sequence and differentiate
+through the sequence while keeping the entrance constant. The current
+weights update once and then advance the live state once. The frozen
+case advances the state without changing the weights. A different wire
+count starts a new state and a new compatible sequence. The parameters
+and Adam moments carry over. A wiring change at constant count never
+triggers this reset.
+
+The [implementation](../../lab/continual/wire_memory.py) shares the
+original readout, proposal ranking and gated calculations. The
+[tests](../../lab/tests/test_continual_joint.py) check all parameter
+derivatives, fixed-history parity, real versus imagined states, exact
+preservation of the training examples and wire permutations. Select
+**How it works → Learned memory** to inspect the actual state changes
+from the [saved arm trace](./data/wire-decision.json).
