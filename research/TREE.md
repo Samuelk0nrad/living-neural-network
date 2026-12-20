@@ -216,7 +216,7 @@ second run reproduced its first numbers exactly.
 ├─ 1.3  reflex       open        a learned reflex that holds the body: the quadcopter hovers
 │  └─ 1.3.1 reflex2  RUNNING     the same reflex, carrying out requests: fly to the ball
 ├─ 1.4  belief       open        estimates help sonar and a failed camera, verification under way
-└─ leaves L1 to L25, L33 to L40, L48 to L80: ideas, including those now being tested
+└─ leaves L1 to L25, L33 to L40, L48 to L83: ideas, including those now being tested
 S1   stack           combined    eyes → reflex2 → belief → steady, one controller across bodies
 2    reinforcer      open        trial and error with a dopamine signal
 ├─ 2.1  reinforcer2  parked      the repaired learner with a one-step model; one attempt, pass mark 0.40
@@ -1711,6 +1711,23 @@ experiments that could rule these ideas out. They wait for a free place.
   never connected together. Measure time, memory and recall after repeated
   changes. Test an active subset against keeping the full model. A smaller
   update must still preserve information shared by two bodies.
+- **L81. Learn how much time a warning buys.** The [first replay study](round-3/flight-evidence.md)
+  tests L52. Learn from recent histories before a harmful event. Estimate risk
+  for more than one horizon. Check how early a response starts and whether
+  it produces fewer impacts when used. Repeated alarms in one approach can
+  make a poor detector look good when counted one frame at a time.
+- **L82. Protect progress under a warning.** If the warning starts early
+  enough, compare a brief release, a reversal and a sideways change to
+  continuing the last command. Measure the actual delayed outcome in copied
+  states before training an action selector. A reflex already maintaining
+  posture can oppose any one of these changes. Measure the lost progress as
+  well as the avoided impact.
+- **L83. Give a new movement to an old warning.** Deliberately replay a
+  short sequence of earlier commands in reverse order when a harmful state
+  looms. Compare with reversing their signs, and with an equally long
+  shuffled sequence. Friction, inertia and rotation make exact reversal
+  unlikely. The point of the test is whether the order carries useful
+  information about how the body entered the situation.
 
 ### Ideas about the test bench
 
@@ -2068,3 +2085,10 @@ the trap, and a rule: forget physics fast, keep values.
   obstacle result. Future flight changes must be judged by targets and
   crashes separately from hovering. The pilot here holds random commands
   longer when things improve. This is a useful control for purposeful steering.
+- **20 December, where to intervene.** [Replay analysis](round-3/flight-evidence.md)
+  localized 37 of the 52 late mixed-room crashes to internal obstacles.
+  Of 58 targets both introduced and resolved in the late window, only
+  eight were observed within a metre. A passive proximity warning with a
+  short extrapolation covered 38 of the 52 impacts at the looser threshold
+  and only five at the stricter threshold. The next comparison keeps its
+  original calibration. No avoidance rule has been installed. See L81–L83.

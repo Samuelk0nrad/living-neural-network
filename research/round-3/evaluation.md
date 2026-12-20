@@ -100,6 +100,12 @@ to isolate whether timing matters (L75).
 
 ## What would change the ranking
 
+The [flight recording study](flight-evidence.md) narrows the next decision.
+Approach remains the priority for steering. On the obstacle course, compare
+the cost of an independent collision warning to what the steering learner can
+avoid by planning alone. Keep avoidance pending until a warning shows useful
+lead time on fresh trials and a change of command can actually alter the outcome.
+
 Prefer correcting a demonstrated bottleneck in the combined brain over
 building a more elaborate version of a layer that already works. If a
 simple run-and-tumble policy reaches more targets than the planner, keep it
