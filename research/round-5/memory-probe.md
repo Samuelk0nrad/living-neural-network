@@ -29,6 +29,15 @@ observations are reconstructed from the permuted changes starting at zero,
 matching the current GRU fitter, which trains on changes rather than absolute
 position. No artificial transition is added, dropped, or used as a target.
 
+## Research basis
+
+Fast-Slow RNN work motivates representing temporal structure at multiple
+timescales, but it does so by adding a multiscale recurrent architecture. This
+probe instead holds the GRU fixed and varies only the switch timescales in its
+training sequences, testing whether the existing shared model can learn more
+useful state without extra parameters ([Koutník et al., *Fast-Slow Recurrent
+Neural Networks*, NeurIPS 2017](https://papers.nips.cc/paper/7173-fast-slow-recurrent-neural-networks)).
+
 ## Evaluation
 
 For every trained model, evaluate frozen and slow online updates on four paired
@@ -59,8 +68,10 @@ branch on its private body copy and never feed its observations or updates
 back to the continuing learner. This is a diagnostic counterfactual, excluded
 from the real lifetime score and from all future route state. It isolates the
 short-horizon effect of carried recurrent state at return, conditional on the
-weights already learned by that time. The ordinary frozen/slow lifetime
-comparison remains the measure of weight-update effects.
+weights already learned by that time. Both diagnostic branches hold weights
+fixed for those 50 steps so their difference isolates hidden state; the normal
+frozen/slow lifetime comparison remains the measure of online weight-update
+effects.
 
 No reset or switch information is provided to a scored controller. There are
 no tether bodies, task labels, expert commands, or held-out evaluation data in
