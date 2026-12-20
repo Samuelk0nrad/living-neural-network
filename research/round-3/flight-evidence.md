@@ -403,3 +403,35 @@ record those separately. Seeds 6–11 remain unused by this test.
 ```sh
 PYTHONPATH=. uv run python research/tools/flight_follow.py --show 12 13 14 15 16 17
 ```
+
+### When the next takeoff fails
+
+The observer sees the exact launch tick. A failure here means a crash
+strictly before three seconds have elapsed since the launch. At three
+seconds the timing study can already try all four lead times. This
+definition counts from the launch even when it was before minute ten.
+
+Across seeds 0–5 the second halves contain 143 relaunches on the course.
+One followed a crash just before the midpoint. All had a known outcome.
+Of the 142 with a preceding crash also in the second half, 60 of 74 after
+an early crash failed again. Just 13 of 68 after a later crash did. The
+first group includes 27 consecutive failures on seed 5. Treat the six
+routes as the replicates. Adjacent relaunches are highly dependent.
+
+The simulator chooses a clear spot near the last impact, keeps the
+heading, and places the drone level with the rotors at rest. The learner
+may also decide to try the motors again after a crash. To separate these,
+make four disposable copies at **every** second-half relaunch. Cross
+the actual spot with the initial clear spot in the same room, and normal
+learning with blocking the start of a new deliberate motor test after
+a fall attributed to the controller. Leave existing tests and earlier
+learning in place. Keep heading, target, time and random streams fixed.
+Check the unchanged trajectory on every tick for three seconds. Compare
+early failures prevented and introduced against that copy, by layout.
+Use seeds 0–2 first, then 3–5 with no changes to the interventions.
+This is a diagnostic. The controller will never receive a special launch
+signal or a free move to the centre of the room.
+
+```sh
+PYTHONPATH=. uv run python research/tools/flight_recovery.py reflex2-tumble reflex2-tumble-fresh --by-seed
+```

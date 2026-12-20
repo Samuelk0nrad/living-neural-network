@@ -28,6 +28,14 @@ For a flight you can inspect immediately, open **Results → Recorded flights**.
 Choose a course and a seed. Use **Jump to event** to see a target approach
 or a crash, or **Longest flight** to study sustained control. A recording
 plays the trajectory from that measurement. It leaves the live brain alone.
+For a hard case, choose `reflex2-tumble-fresh`, **Obstacle course**, seed 5.
+Select **27 quick crashes** to watch the recovery problem. **Second half**
+starts at minute ten, after the initial motor experiments.
+
+To keep a live brain between visits, start with
+`uv run -m lab.watch stack --keep bird --world "quad:course='mixed'"`.
+Reopen it with `uv run -m lab.watch --keep bird`. The [save guide](lab/README.md)
+explains how to check the last saved tick and start a temporary life.
 
 `stack` joins the picture and sound front end, a learned balance loop, a
 sensor estimator and the online planner. It is an experiment in simulation.

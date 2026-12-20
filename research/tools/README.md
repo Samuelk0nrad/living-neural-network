@@ -16,6 +16,12 @@ lead's alone.
 | `flight_paths.py reflex2-tumble` | counts hits, surface types at impact and target approaches from full measured flight recordings |
 | `flight_warnings.py reflex2-tumble [--test other-run]` | calibrates passive warnings on the original first halves, then tests them on the second halves. See the [method and limits](../round-3/flight-evidence.md) |
 | `flight_actions.py --run 0 1 2` | Tests short requests in copies at warning times. The untouched copy must agree with the real flight on every tick. Use `--show 0 1 2` to print the stored comparison |
+| `flight_timing.py --show 0 1 2 3 4 5` | Checks whether a different request could have helped before an impact, given its time in hindsight |
+| `flight_follow.py --show 0 1 2 3 4 5 12 13 14 15 16 17` | Counts actual impacts and targets when each intervention changes the entire following route |
+| `flight_recovery.py reflex2-tumble reflex2-tumble-fresh --by-seed` | Splits crashes by time since launch, counts interrupted runs and follows successive relaunches. Add `--whole` to include the first half |
+| `flight_launch.py --run 0 1 2` | Isolates position and deliberate motor testing at relaunch in four copies of the same state. Use `--show` instead to read the saved outcomes |
+| `interaction.py steady belief-steady echo echo-belief` | Compares two proposed changes separately and together on matching tasks and seeds |
+| `live_storage.py` | Measures the controller and estimator covariance bytes after visiting every live layout |
 | `paired.py <before> <after> --lives pilot,course` | prints changes per seed as Markdown. Requires the same full set of seeds and the same duration. `--seeds 3,4,5` selects a subset without changing the reference scale |
 | `spans.py` | simulates two actions from identical states to check how well an action's effect can be predicted at different horizons. It counts surviving pairs |
 | `show.py [--wide] [--seeds] <names>` | prints result files as tables, side by side or with every seed alone |

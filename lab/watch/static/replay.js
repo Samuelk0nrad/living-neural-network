@@ -11,7 +11,7 @@ async function openFlight() {
   const response = await fetch("/api/flights/" + id);
   if (!response.ok) throw new Error("This recording is missing. The measured scores are still available in Results.");
   const film = await response.json();
-  const { events, longest, duration } = indexFlight(film);
+  const { events, longest, duration, halfway, late } = indexFlight(film);
   const { dt, summary } = film;
   const labels = { course: "Obstacle course", pilot: "Open room", rough_pilot: "Open room with noisy sensors" };
   const title = labels[film.life] || film.life;
@@ -27,22 +27,34 @@ async function openFlight() {
 
   const seek = $("seek"), play = $("play"), jump = $("jump");
   const groups = {};
-  for (const type of ["Target", "Crash"]) {
+  const headings = { Target: "Targets reached", Early: "Crashes under 3 s", Crash: "Crashes at 3 s or later" };
+  for (const type of Object.keys(headings)) {
     const group = document.createElement("optgroup");
-    group.label = type === "Target" ? "Targets reached" : "Crashes";
+    group.label = headings[type];
     groups[type] = group;
     jump.append(group);
   }
   for (const event of events) {
     const at = event.tick * dt;
-    groups[event.type].append(new Option(`${event.type} ${event.number} · ${elapsed(at)}`, String(at)));
+    const type = event.age < 3 ? "Early" : event.type;
+    const age = event.age == null ? "" : ` · ${event.age.toFixed(2)} s up`;
+    groups[type].append(new Option(`${event.type} ${event.number} · ${elapsed(at)}${age}`, String(at)));
     const tick = document.createElement("i");
-    tick.className = event.type.toLowerCase();
+    tick.className = type.toLowerCase();
     tick.style.left = (100 * at / duration) + "%";
     $("markers").append(tick);
   }
   for (const group of Object.values(groups)) if (!group.childElementCount) group.remove();
   jump.disabled = events.length === 0;
+  $("halfway").textContent = "Second half · " + elapsed(halfway);
+  $("halfway").title = `${late.targets} targets · ${late.crashes} crashes · ${late.short} under 3 s`;
+  $("halfway").onclick = () => showEvent(halfway);
+  if (late.longestStreak >= 2) {
+    $("streak").hidden = false;
+    $("streak").textContent = late.longestStreak + " quick crashes";
+    $("streak").title = "Longest run of flights under 3 seconds after " + elapsed(halfway);
+    $("streak").onclick = () => showEvent(late.streakStart * dt);
+  }
   $("longest").disabled = longest.duration === 0;
   $("longest").title = "Starts at " + elapsed(longest.tick * dt) + " · lasts " + elapsed(longest.duration * dt);
   seek.max = String(duration);

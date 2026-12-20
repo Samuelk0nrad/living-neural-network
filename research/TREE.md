@@ -219,7 +219,7 @@ second run reproduced its first numbers exactly.
 ├─ 1.3  reflex       open        a learned reflex that holds the body: the quadcopter hovers
 │  └─ 1.3.1 reflex2  RUNNING     the same reflex, carrying out requests: fly to the ball
 ├─ 1.4  belief       open        estimates help sonar and a failed camera, verification under way
-└─ leaves L1 to L25, L33 to L40, L48 to L89: ideas, including those now being tested
+└─ leaves L1 to L25, L33 to L40, L48 to L90: ideas, including those now being tested
 S1   stack           combined    eyes → reflex2 → belief → steady, one controller across bodies
 2    reinforcer      open        trial and error with a dopamine signal
 ├─ 2.1  reinforcer2  parked      the repaired learner with a one-step model; one attempt, pass mark 0.40
@@ -1768,6 +1768,15 @@ experiments that could rule these ideas out. They wait for a free place.
   motivate a test. It might mistake a wanted approach for danger or suffer
   from delayed readings. Keep separate matches for speed and alert count.
 
+- **L90. Stop trying motors that teach the loop nothing.** Across the
+  [21 independent lives](results/reflex2-trials.json) the reflex never
+  took over, but it tried the motors in 16 of them. In one arm run the last
+  trial was at 18:59. In one blinking tracker it was at 19:48. Compare
+  an adaptive pause after fruitless trials with a fixed limit, then give
+  both a real wiring change and a genuine delayed fall. A permanent
+  stop could miss a later opportunity to learn. Count interventions and
+  time to first useful correction, as well as the score.
+
 ### Ideas about the test bench
 
 Done since round 1: junk devices, memory measured in the first seconds after a return,
@@ -2222,3 +2231,11 @@ the trap, and a rule: forget physics fast, keep values.
   times and reached nine targets. Reversal hit 370 times and reached six.
   Release and random changes also increased the total. Drop these blanket
   rules. Keep L86 and L88 as tests of launch recovery and later costs.
+- **20 December, relaunch streaks.** The [recovery audit](round-3/flight-evidence.md#when-the-next-takeoff-fails)
+  found 60 short flights in 74 relaunches after another short flight on
+  the course, against 13 in 68 after a longer flight. In the recordings,
+  choose seed 5 of `reflex2-tumble-fresh` and **27 quick crashes** to see
+  the longest streak in the second halves. The paired test separates
+  launch location and the learner's choice to try the motors again.
+  L90 records a second problem with trying motors on bodies that do
+  not need the loop at all.

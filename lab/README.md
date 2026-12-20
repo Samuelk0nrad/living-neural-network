@@ -49,8 +49,13 @@ targets.
 Select **Recorded flights** in Results, choose a controller and room, then
 choose a seed. The same links are on the individual flight cards. You can
 orbit the drone, look down on the obstacles or enable the distance rays.
-The timeline marks crashes in red and reached targets in green. Choose an
-event to watch from three seconds before it. Space toggles playback and
+The timeline marks reached targets in green. Amber marks crashes under
+three seconds from launch and red marks later ones. Choose an event to
+watch from three seconds before it. The crash list includes each flight's
+duration. **Second half** skips to the evaluation window. When two or more
+relaunches in that window end quickly in succession, the **quick crashes**
+button starts at the beginning of the longest such sequence.
+Space toggles playback and
 the arrow keys move five seconds when a control is not focused.
 
 To record a new controller, run
