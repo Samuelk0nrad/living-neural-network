@@ -22,6 +22,7 @@ Where the details are:
 | lab notes of each branch: what was built, the maths, results, dead ends | `branches/` |
 | the raw idea lists of the four models | `round-1/ideas-*.md`, `round-2/ideas-*.md` |
 | how the ideas were sorted and judged | `round-1/evaluation.md`, `round-2/evaluation.md` |
+| candidates after the three current experiments, with papers, risks and controls | [round 3](round-3/evaluation.md) |
 | the test scripts behind the round-2 diagnoses | `round-2/experiments/` |
 | the exact task every builder was given | `briefs/` |
 | the measuring scripts of a branch | `branches/<id>-experiments/` |
@@ -215,7 +216,8 @@ second run reproduced its first numbers exactly.
 ├─ 1.3  reflex       open        a learned reflex that holds the body: the quadcopter hovers
 │  └─ 1.3.1 reflex2  RUNNING     the same reflex, carrying out requests: fly to the ball
 ├─ 1.4  belief       open        estimates help sonar and a failed camera, verification under way
-└─ leaves L1 to L25, L33 to L40, L48 to L67: ideas, including those now being tested
+└─ leaves L1 to L25, L33 to L40, L48 to L77: ideas, including those now being tested
+S1   stack           combined    eyes → reflex2 → belief → steady, one controller across bodies
 2    reinforcer      open        trial and error with a dopamine signal
 ├─ 2.1  reinforcer2  parked      the repaired learner with a one-step model; one attempt, pass mark 0.40
 └─ leaves L26 to L28, L41 to L43
@@ -230,6 +232,7 @@ second run reproduced its first numbers exactly.
 | running | being built or measured right now (at most three) |
 | parked | planned, perhaps half built, not measured; waits for a free place |
 | open | built and measured; can go further |
+| combined | an integration check of existing layers, no additional development slot |
 | merged | lives on in a child branch |
 | closed | a dead end; the lesson is recorded |
 | leaf | an idea nobody has built |
@@ -307,10 +310,11 @@ taught about it.
 `round-2/evaluation.md` under "The fourth report", and the parts that concern the
 three running branches were passed to their builders while they work.
 
-**After level 2:** the layers that work are stacked on the repaired core and measured
-again there, on the whole bench, the rough lives, the camera lives and the exam. The
-order, from the outside in: `senses` (or its child `eyes`), then `reflex`, then
-`belief`, then the core `steady`. (An earlier plan had `belief` outside the reflex.
+**Integration.** [S1](branches/S1-stack.md) combines the handed-in or frozen
+layers in the planned order. It loads as `stack`. A full comparison needs all
+the public lives, the rough and camera tasks and the exam. From the outside
+in the order is `eyes`, `reflex2`, `belief`, then the core `steady`.
+(An earlier plan had `belief` outside the reflex.
 That would blind the reflex: it recognises a fall by senses that stand perfectly
 still, so it has to get the readings as they are and at once. Only the core gets the
 belief.) The next round of improvements starts from that stack. The candidates for
@@ -321,11 +325,12 @@ the next free place, in the order that looks best today:
 2. memory: a slow and a fast copy of the models (L33), a shelf of body models (L1,
    L2), and no dip after a return (L62). `steady` keeps a body it has left but no
    wiring, and it damages what it knows about the arm in the seconds after a
-   return. The memory score has to be repaired first (see "Ideas about the test
-   bench");
+   return. The [recall experiment](briefs/1.1.2-recall.md) can now use the
+   revised measurement;
 3. a reflex that survives a real robot's senses (L50), measured on `rough_pilot`,
-   after `reflex2`;
-4. a longer look ahead learned from what really happened (L36, with L6);
+   after `reflex2` ([balance](briefs/1.3.2-balance.md));
+4. a longer look ahead learned from what really happened (L36 with L6
+   and L68, [steer](briefs/1.3.1.1-steer.md));
 5. why two cartpole seeds in nine never learn (L58): small, and the largest loss
    left in a single body;
 6. an arbiter between reflex, plan and habit (L39, L8), and curiosity (L4, L5).
@@ -1644,6 +1649,53 @@ L57) and the lead's reading of them.
   gets worse and cartpole seed 1 improves. Check whether a repeated or blank
   wire was classified incorrectly before attributing either result to filtering.
 
+### Candidates from the steering audit and the next literature pass
+
+The [round 3 comparison](round-3/evaluation.md) gives the papers and the
+experiments that could rule these ideas out. They wait for a free place.
+
+- **L68. Learn a whole push.** Predict changes 5, 25 and 50 ticks ahead
+  from the action over that interval. Compare to chained predictions on the
+  same held flight. Good predictions have to improve steering too. A result
+  about noise in the core (`echo`) would still leave open how to make a plan
+  while another controller is balancing the body.
+- **L69. Expose a forecast of the request.** The balance layer could report
+  a summary of what its own loop will do in response to each request. It
+  changes the interface and assumes that summary is trustworthy. Try L68 first.
+- **L70. Distinguish position from speed.** A persistent request for a
+  position could advance the set-point a little every tick, making the request
+  a speed. The model must identify those directions without knowing the axes.
+  A mistaken identification can drive a healthy body into an obstacle.
+- **L71. Faster request response.** Anticipate the change of pose, or
+  penalize error more strongly along the request directions. This might trade
+  response time for overshoot. First measure whether a longer plan suffices.
+- **L72. Question a predicted fall differently.** Compare actual motion
+  with the loop's forecast before trying the motors again. A track with ends
+  can cause falls even if the learned pose is correct. Keep distinct from
+  detecting a fall with noisy readings, L50.
+- **L73. Separate a moving target from a posture wire.** Check whether
+  the target's height is leaking into what the reflex treats as a stable
+  pose. Its effect on steering is unknown. The simulator can label diagnostic
+  traces, never the controller.
+- **L74. Learn how much movement to allow from the outcome.** A crash
+  after a useful approach and a crash from a random push currently both cost
+  reach. Use the preceding improvement as another signal and compare to
+  a deliberately bad pilot. Changing targets can confound this signal.
+  L68–L74 come from the [reflex2 notes](branches/1.3.1-reflex2.md).
+- **L75. Time the search by the last reward.** Try a longer or shorter
+  random run depending on the interval since a good event. An intermittent
+  odor study in flies motivates the test. Shuffle the same run lengths as a
+  control. A sparse-reward failure matters, but the motor and flight problems
+  affect more bodies today.
+- **L76. Ask old models for a test action.** When two stored motor models
+  disagree, briefly apply a modest command whose outcomes should separate
+  them. Measure whether it identifies a return sooner than an equally strong
+  random command. This requires at least two useful models first.
+- **L77. A motor probe as an instrument.** Regress the response on earlier
+  independent variations of the action to reduce the bias from noise in the
+  input. Test the strength of the signal and compare it with longer differences
+  under L50. A weak instrument can worsen the estimate.
+
 ### Ideas about the test bench
 
 Done since round 1: junk devices, memory measured in the first seconds after a return,
@@ -1963,3 +2015,10 @@ the trap, and a rule: forget physics fast, keep values.
   runs. The viewer now replays single-body commands exactly in the short
   tests on a tracker, sound, junk sensors and a quadcopter among obstacles.
   All three original reflex2 submissions are preserved as `*-builder.json`.
+- **20 December, archived trajectories.** [Recomputed both memory windows](tools/archive_memory.py)
+  directly from the saved valence traces and reference runs. All comparable
+  metrics and ten-second curves agreed. Memory was 0.48398 for `steady`,
+  0.18783 for `planner`, and 0.33333 for `reinforcer`. The new simulation
+  runs form a separate reproduction. The [paired comparison](tools/paired.py)
+  also showed that `tumble` inside the new reflex beat the planner on all
+  six original room and seed pairs. L68–L77 preserve the follow-up ideas.

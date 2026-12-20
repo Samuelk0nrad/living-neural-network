@@ -37,6 +37,8 @@ def differences(a, b, verify=False):
     if verify:
         for key in ("brain", "scale", "seeds"):
             compare(key, a[key], b[key])
+        if a.get("world_stamp") and b.get("world_stamp"):
+            compare("world_stamp", a["world_stamp"], b["world_stamp"])
         for name, result in (("original", a), ("repeat", b)):
             if result.get("crashed"):
                 problems.append(f"{name} run crashed in {result['crashed']}")
@@ -68,7 +70,8 @@ def differences(a, b, verify=False):
             compare(f"{name}.per_seed", [stable(row) for row in old["per_seed"]],
                     [stable(row) for row in new.get("per_seed") or []])
         if verify:
-            for field in ("curve", "marks", "faults", "jerk", "errors", "prediction_skill", "stats", "stats_per_seed"):
+            for field in ("curve", "marks", "faults", "jerk", "errors", "prediction_skill",
+                          "stats", "stats_per_seed", "flight_per_seed"):
                 if field in old:
                     if field not in new:
                         problems.append(f"{name}.{field} is missing")

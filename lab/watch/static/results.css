@@ -151,6 +151,7 @@ body.results-page {
   color: var(--accent);
   border-color: rgba(92, 200, 255, 0.4);
 }
+.status-chip[data-status="combined"],
 .status-chip[data-status="merged"] {
   color: #b48cff;
   border-color: rgba(180, 140, 255, 0.4);
@@ -250,6 +251,7 @@ body.results-page {
 #tree .node[data-status="open"] .node-dot {
   fill: var(--accent);
 }
+#tree .node[data-status="combined"] .node-dot,
 #tree .node[data-status="merged"] .node-dot {
   fill: #b48cff;
 }
@@ -884,6 +886,17 @@ body.results-page {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 8px;
+}
+.flight-totals {
+  margin-bottom: 5px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.flight-totals b {
+  color: var(--text);
+}
+.life details + .life-cost {
+  margin-top: 8px;
 }
 .life-cost i {
   font-style: normal;

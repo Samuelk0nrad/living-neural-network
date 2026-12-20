@@ -31,6 +31,14 @@ the scoring can reuse it. A stopped life starts again from birth. The cache
 stores its observations and summary, never a trained brain. Use a distinct
 `--name` when measuring a subset to keep an existing full result.
 
+New runs of `pilot`, `course` and `rough_pilot` include `flight_per_seed`.
+The observer counts targets and crashes, time airborne and the longest
+uninterrupted flight. It also measures targets, crashes, percentage airborne
+and average speed toward the current target while airborne over the second
+half. These measurements do not affect the score or the controller. Older
+runs without these counters show no count. Missing data do not imply zero
+targets.
+
 ## Watching a brain live
 
 ```sh

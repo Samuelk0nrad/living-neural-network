@@ -5,6 +5,7 @@
     "running",
     "paused",
     "open",
+    "combined",
     "merged",
     "closed"
   ],
@@ -108,6 +109,17 @@
       "result": "belief-steady",
       "notes": "branches/1.4-belief.md",
       "lesson": "Handed in with steady. The sonar and failed camera improve. A hidden target remains hard and the timing of the commands is still missing. Three-seed verification in progress."
+    },
+    {
+      "id": "S1",
+      "parent": "1.1",
+      "name": "stack",
+      "title": "The combined brain",
+      "status": "combined",
+      "parts": ["eyes", "reflex2", "belief", "steady"],
+      "result": "stack",
+      "notes": "branches/S1-stack.md",
+      "lesson": "One controller for a changing body. The camera and sound front end feeds a balance loop, a sensor estimator and an online planner. The short check passed all 24 public lives. Full performance is still being measured."
     },
     {
       "id": "2",

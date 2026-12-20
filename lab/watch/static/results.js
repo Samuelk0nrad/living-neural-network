@@ -17,6 +17,7 @@ const STATUS = {
   running: "being built or measured right now",
   paused: "parked: half built and not measured yet; it waits until one of the three active branches is finished or stuck",
   open: "built and measured; can go further",
+  combined: "existing layers tested together",
   merged: "lives on in a child branch",
   closed: "dead end; the lesson is recorded",
   side: "a side experiment: no branch of the tree points to it",
@@ -74,6 +75,7 @@ function build(index) {
       title: b.title || "",
       status: b.status || "open",
       lesson: b.lesson || "",
+      parts: b.parts || [],
       notes: b.notes || null,
       resultName: b.result || null,
       result,
@@ -543,6 +545,7 @@ async function brainPage(entry, vsKeys) {
         ${!s ? `<p class="warn">Not measured yet: there is no file research/results/${esc(entry.resultName || entry.name)}.json.</p>` : ""}
         <dl class="facts">
           ${parent ? `<div><dt>${entry.parent ? "Grows from" : "Variant of"}</dt><dd><a href="#${encodeURIComponent(parent.key)}">${swatch(parent.color)}${esc(parent.name)}</a></dd></div>` : ""}
+          ${entry.parts?.length ? `<div><dt>Layers</dt><dd>${entry.parts.map((key) => BY_KEY.get(key)).filter(Boolean).map((part) => `<a href="#${encodeURIComponent(part.key)}">${swatch(part.color)}${esc(part.name)}</a>`).join(" → ")}</dd></div>` : ""}
           ${entry.children?.length ? `<div><dt>Children</dt><dd>${entry.children.map((c) => `<a href="#${encodeURIComponent(c.key)}">${swatch(c.color)}${esc(c.name)}</a>`).join(" ")}</dd></div>` : ""}
           <div><dt>Brain</dt><dd><code>${esc(entry.spec)}</code></dd></div>
           ${s ? `<div><dt>Measured</dt><dd>${esc(when)} · seeds ${esc(s.seeds?.join(", ") ?? "?")} · ${Object.keys(s.lives || {}).length} lives · file <code>${esc(entry.result)}.json</code></dd></div>` : ""}
@@ -791,8 +794,16 @@ function lives(entry, data, compared, charts) {
     bits.push(`<span>${life.faults || 0} bad commands</span>`);
     if (isNum(life.prediction_skill)) bits.push(`<span title="1 = predicts its next senses perfectly, 0 = no better than 'nothing changes'">forecast skill ${fmt(life.prediction_skill)}</span>`);
     const stats = Object.entries(life.stats || {});
+    const flights = life.flight_per_seed;
+    const flight = flights?.length ? flights.reduce((total, row) => ({
+      targets: total.targets + row.targets,
+      crashes: total.crashes + row.crashes,
+      airborne: total.airborne + row.last_half_air_pct / flights.length,
+    }), { targets: 0, crashes: 0, airborne: 0 }) : null;
     card.querySelector("footer").innerHTML = `
       ${crashed ? `<p class="error">${esc(lastLine(life.errors[0]))}</p>` : ""}
+      ${flight ? `<div class="flight-totals"><b>${esc(flight.targets)} targets</b> · ${esc(flight.crashes)} crashes over ${flights.length} flights · ${fmt(flight.airborne, 1)}% airborne in the second half</div>
+        ${seedTable(data.seeds, flights, "Flight by seed")}` : ""}
       <div class="life-cost">${bits.join("<i>·</i>")}</div>
       ${seedTable(data.seeds, life.per_seed, "Results by seed")}
       ${life.stats_per_seed?.length ? seedTable(data.seeds, life.stats_per_seed, "Brain statistics by seed") :

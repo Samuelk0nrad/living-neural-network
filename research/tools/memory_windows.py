@@ -3,9 +3,10 @@
     PYTHONPATH=. OMP_NUM_THREADS=1 uv run python research/tools/memory_windows.py steady 6
     PYTHONPATH=. uv run python research/tools/memory_windows.py steady        # print again from the saved run
 
-The bench's memory score compares the first 30 seconds after a return with the first 30
-seconds of the first meeting. That fails for a brain that learns a body within seconds:
-it is good in both windows, the comparison says nothing, and the bench counts zero.
+The original bench compared 30 seconds after a return with the first 30
+seconds of the first meeting. A brain that learns quickly can already be
+good in both windows. The current bench separates the first five seconds
+from the next 25. This tool keeps the wider set of diagnostic windows.
 
 This script runs the two memory lives (`motor_flip`, `two_bodies`; seeds 0 to 2), keeps
 the valence of every tick (research/tools/data/memory-<name>.npz), and prints
@@ -23,8 +24,8 @@ the valence of every tick (research/tools/data/memory-<name>.npz), and prints
 
 Every number is on a scale of its own stretch: 0 = the better of "doing nothing" and
 "flailing" in those same seconds, 1 = the expert in those same seconds (means over the
-seeds, as in the bench). The bench itself uses one scale per phase; in the arm that
-misleads for short stretches, because the target jumps and even the expert's valence
+seeds, as in the bench). The original bench used one scale per phase. In the arm that
+misled for short stretches, because the target jumps and even the expert's valence
 swings between -0.8 and +1.0. The reference policies' valence at every tick is kept in
 research/tools/data/memory-references.npz and computed again when the worlds change.
 """

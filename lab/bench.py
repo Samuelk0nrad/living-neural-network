@@ -30,9 +30,10 @@ import numpy as np  # noqa: E402
 from .brains import load  # noqa: E402
 from .camera import check_camera  # noqa: E402
 from .checkpoint import completed_life  # noqa: E402
+from .flight import Flight  # noqa: E402
 from .life import Record, live  # noqa: E402
 from .suite import (  # noqa: E402
-    CAMERA, EXAM, LIVES, MEMORY, PROPERTIES, Performance, measure, partial_scores, properties, segment_means,
+    CAMERA, EXAM, FLIGHT, LIVES, MEMORY, PROPERTIES, Performance, measure, partial_scores, properties, segment_means,
 )
 from .worlds import DT  # noqa: E402
 
@@ -98,13 +99,17 @@ def _one_life(job, resume=None):
     brain = load(spec)(seed)
     if life_name in CAMERA:
         check_camera(brain)
+    watch = None
+    if life_name in (*FLIGHT, "rough_pilot"):
+        watch = Flight(sum(round(p.minutes * 60 / DT) for p in life.phases))
     if resume:
-        record, reused = completed_life(CACHE, resume, stamp, spec, life, seed, brain)
+        record, reused, observation = completed_life(CACHE, resume, stamp, spec, life, seed, brain, watch)
         if reused:
             print(f"  resumed {life_name} seed {seed}", flush=True)
     else:
-        record = live(life, seed, brain=brain)
-    return life_name, seed, record, reference(life_name, seed, scale, stamp)
+        record = live(life, seed, brain=brain, watch=watch)
+        observation = watch.result() if watch is not None else None
+    return life_name, seed, record, reference(life_name, seed, scale, stamp), observation
 
 
 def run(spec: str, lives: list[str], seeds: list[int], scale: float = 1.0, jobs: int | None = None,
@@ -129,19 +134,22 @@ def run(spec: str, lives: list[str], seeds: list[int], scale: float = 1.0, jobs:
     work.sort(key=lambda job: (job[1] not in (*CAMERA, "see"), -sum(p.minutes for p in LIVES[job[1]].phases)))
     records: dict[str, dict[int, Record]] = {life: {} for life in lives}
     references: dict[str, dict[int, dict]] = {life: {} for life in lives}
+    observations: dict[str, dict[int, dict]] = {life: {} for life in lives}
     started = time.perf_counter()
     with ProcessPoolExecutor(max_workers=min(len(work), jobs or os.process_cpu_count() or 1)) as pool:
         futures = [pool.submit(_one_life, job, resume) for job in work]
         for done, future in enumerate(as_completed(futures), 1):
-            life, seed, record, ref = future.result()
+            life, seed, record, ref, observation = future.result()
             records[life][seed] = record
             references[life][seed] = ref
+            if observation is not None:
+                observations[life][seed] = observation
             if not quiet:
                 print(f"\r  {done}/{len(work)} lives done, last: {life} seed {seed:<3}      ", end="", flush=True)
     if not quiet:
         print(f"\r  {len(work)} lives in {time.perf_counter() - started:.0f} s" + " " * 20)
 
-    result = {"brain": spec, "seeds": seeds, "scale": scale, "lives": {}}
+    result = {"brain": spec, "seeds": seeds, "scale": scale, "world_stamp": stamp, "lives": {}}
     for life in lives:
         recs = [records[life][s] for s in seeds]
         refs = [references[life][s] for s in seeds]
@@ -163,6 +171,8 @@ def run(spec: str, lives: list[str], seeds: list[int], scale: float = 1.0, jobs:
             "stats": recs[0].stats,
             "stats_per_seed": [r.stats for r in recs],
         }
+        if observations[life]:
+            result["lives"][life]["flight_per_seed"] = [observations[life][s] for s in seeds]
     ok = {life: data["metrics"] for life, data in result["lives"].items() if data["metrics"]}
     crashed = [life for life, data in result["lives"].items() if not data["metrics"]]
     # A life in which the brain crashed counts as zero everywhere.
@@ -194,6 +204,9 @@ def show(result: dict, per_seed: bool = False) -> None:
         if per_seed:
             for seed, alone in zip(result["seeds"], data.get("per_seed") or []):
                 print(f"  {'':12s} seed {seed}: {fmt(alone)}")
+            for seed, flight in zip(result["seeds"], data.get("flight_per_seed") or []):
+                print(f"  {'':12s} seed {seed}: {flight['targets']} targets, {flight['crashes']} crashes, "
+                      f"{flight['airborne_min']:.2f} min airborne, {flight['last_half_air_pct']:.1f}% up in second half")
     scores = result["scores"]
     partial = partial_scores(result["lives"], scores)
     print("  " + "  ".join(f"{key} {scores[key]:.2f}{'*' if key in partial else ''}"

@@ -12,6 +12,7 @@ from lab.brains import load
 from lab.life import Record, Segment
 from lab.suite import DT, LIVES, Performance, memory, partial_scores, properties, segment_means
 from research.tools.compare import differences
+from research.tools.paired import paired
 
 
 def trajectory(*pieces):
@@ -90,9 +91,9 @@ class CheckpointTests(unittest.TestCase):
         )
 
     def test_records_roundtrip_and_inputs_are_isolated(self):
-        original, hit = self.once()
+        original, hit, _ = self.once()
         self.assertFalse(hit)
-        restored, hit = self.once()
+        restored, hit, _ = self.once()
         self.assertTrue(hit)
         for field in ("valence", "tags"):
             np.testing.assert_array_equal(getattr(original, field), getattr(restored, field))
@@ -137,6 +138,19 @@ class CheckpointTests(unittest.TestCase):
 
 
 class ReproductionTests(unittest.TestCase):
+    def test_seed_pairing_requires_the_same_reference_group(self):
+        run = {"brain": "x", "seeds": [0, 1, 2], "scale": 1, "lives": {"arm": {
+            "metrics": {"final": .5}, "per_seed": [{"final": .2}, {"final": .5}, {"final": .8}],
+        }}}
+        other = copy.deepcopy(run)
+        other["lives"]["arm"]["per_seed"].reverse()
+        row = paired(run, other, seeds=[2, 1])["arm"]
+        self.assertAlmostEqual(row["change"], -.3)
+        self.assertEqual(len(row["deltas"]), 2)
+        other["seeds"][0] = 3
+        with self.assertRaisesRegex(ValueError, "seeds"):
+            paired(run, other, seeds=[1, 2])
+
     def test_seeds_diagnostics_and_curves_matter_even_when_means_match(self):
         old = {"brain": "x", "seeds": [0, 1], "scale": 1, "lives": {"motor_flip": {
             "metrics": {"after": .5, "kept": .1}, "curve": [0, 1], "faults": 0,

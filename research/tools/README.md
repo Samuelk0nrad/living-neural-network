@@ -10,6 +10,8 @@ lead's alone.
 | `merge.py <base> <extra>` | merges a run on further lives into a brain's result file and recomputes the scores |
 | `compare.py <a> <b> --verify` | checks the brain, scale, seed list, metrics per seed and pooled, curves, events, command faults, errors, jerk, prediction and shared statistics. The repeat must include every original life. Wall time is excluded. It reports when the two memory windows differ |
 | `refresh_memory.py --jobs 3 <names>` | reruns the two memory lives, verifies the unchanged measurements, preserves old scores under `memory_v1` and replaces the result atomically |
+| `archive_memory.py steady planner reinforcer` | independently recalculates both windows from the archived valence traces and reference runs without fitting any model or editing a published file |
+| `paired.py <before> <after> --lives pilot,course` | prints changes per seed as Markdown. Requires the same full set of seeds and the same duration. `--seeds 3,4,5` selects a subset without changing the reference scale |
 | `spans.py` | simulates two actions from identical states to check how well an action's effect can be predicted at different horizons. It counts surviving pairs |
 | `show.py [--wide] [--seeds] <names>` | prints result files as tables, side by side or with every seed alone |
 | `warm.py <processes>` | computes the bench's reference runs ahead of time; needed after any change in `lab/worlds/` or `lab/life.py` |
