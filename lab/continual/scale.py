@@ -73,12 +73,17 @@ def test(model, name, seed):
     }
 
 
-def measure(key, seed):
+def fit(key, seed):
     case = CASES[key]
     model = PortPredictor(seed, width=case.width)
     data = datasets(seed, case.episodes, rich=case.rich, varied=case.varied, pool=16384)
     steps = train(model, data, seed, epochs=case.epochs)
-    del data
+    return model, steps
+
+
+def measure(key, seed):
+    case = CASES[key]
+    model, steps = fit(key, seed)
     first = 5000 + seed * 4
     return {
         "condition": key,

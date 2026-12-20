@@ -82,14 +82,19 @@ def visit_body(agent, body, draws, *, horizon, reward, last_reward):
     }, last_reward
 
 
-def lifetime(agent, seed, bodies, *, horizon=2, grid=True, reward=False, route=ROUTE, steps=STEPS):
+def lifetime(agent, seed, bodies, *, horizon=2, grid=True, reward=False, route=ROUTE, steps=STEPS, baseline=None):
     """Run a single learner without interruption. No-gap copies never feed back into it."""
+    if baseline not in (None, "neutral", "random"):
+        raise ValueError("Expected a neutral or random baseline")
     snapshots = {}
     rewards = [0.0] * len(bodies)
     rows = []
     for visit, idx in enumerate(route):
         body = bodies[idx]
         draws = schedule(seed, visit, getattr(body, "motors", 2), steps, grid=grid)
+        if baseline is not None:
+            # A neutral Baseline chooses zero even on the first eight decisions.
+            draws = [(baseline == "random", command, choices) for _, command, choices in draws]
         options = {"horizon": horizon, "reward": reward, "last_reward": rewards[idx]}
         reference = None
         if idx in snapshots:
