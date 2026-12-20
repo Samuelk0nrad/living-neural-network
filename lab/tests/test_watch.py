@@ -49,7 +49,7 @@ class ViewerTests(unittest.TestCase):
             payload = gzip.compress(b'{"frames":[]}')
             key = hashlib.sha256(payload).hexdigest()
             Path(tmp, key + ".json.gz").write_bytes(payload)
-            for name in ("replay.html", "replay.js", "replay.css", "flight-time.js", "quad3d.js",
+            for name in ("replay.html", "replay.js", "replay.css", "flight-time.js", "run-comparison.js", "quad3d.js",
                          "quad3d.css", "vendor/three.bundle.min.js"):
                 with self.subTest(asset=name):
                     headers, data = asyncio.run(get("/" + name))
@@ -133,6 +133,7 @@ class ViewerTests(unittest.TestCase):
             with self.subTest(name=name):
                 raw = routes["/api/results/{name}"](name)
                 self.assertEqual(row["scores"], raw.get("scores"))
+                self.assertEqual(row["world_stamp"], raw.get("world_stamp"))
                 self.assertEqual(row["seeds"], raw.get("seeds"))
                 self.assertEqual(row["lives"].keys(), raw["lives"].keys())
                 self.assertTrue(all(np.isfinite(v) for v in (row["scores"] or {}).values()))

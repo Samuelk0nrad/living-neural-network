@@ -65,7 +65,7 @@ def summary(data: dict) -> dict:
         if life.get("replay_per_seed"):
             lives[name]["replay_per_seed"] = life["replay_per_seed"]
             lives[name]["flight_per_seed"] = life.get("flight_per_seed", [])
-    keys = ("brain", "seeds", "scale", "scores", "crashed")
+    keys = ("brain", "seeds", "scale", "scores", "crashed", "world_stamp")
     return {
         **{k: data.get(k) for k in keys}, "lives": lives,
         "partial": partial_scores(lives, data.get("scores") or {}),

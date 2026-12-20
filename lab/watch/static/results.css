@@ -927,6 +927,11 @@ body.results-page {
 .seed-table {
   max-width: 620px;
 }
+.seed-table caption {
+  text-align: left;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .seed-table th:not(:first-child) {
   padding-left: 12px;
   text-align: right;

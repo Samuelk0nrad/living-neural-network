@@ -23,6 +23,12 @@ as memory, applying a ratio to averages can differ from averaging the ratios.
 An asterisk on a printed score marks a partial group. Overall requires complete
 coverage of all eight standard groups.
 
+In **Results**, open one brain and pick a comparison under **Lives**.
+Expand **Changes on the same seeds** to see how much the first brain gained
+or lost on each trial. The left name is the brain being inspected. A change
+of −2 crashes means two fewer crashes. The table leaves out incompatible
+memory windows and runs with invalid commands or conflicting simulator versions.
+
 The results page lists active `lab.bench` commands on the same machine.
 It refreshes their counts every 20 seconds while visible. One trial is one
 life on one seed. Completed checkpoints count when the bench accepts them.

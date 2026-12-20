@@ -99,3 +99,19 @@ uv run python research/tools/interaction.py planner-controls steady reflex2 refl
 uv run python research/tools/interaction.py steady belief-steady echo echo-belief
 uv run python research/tools/interaction.py steady-fresh belief-steady-fresh echo-fresh echo-belief-fresh
 ```
+
+### Comparing individual trials on the dashboard
+
+Select a result and add another under **Lives**. **Changes on the same
+seeds** subtracts each matching trial of the comparison from the first
+run. The flight rows use the second half for all three quantities. Positive
+crash counts mean more impacts. Changes in time airborne are percentage
+points. Do not interpret a large difference on one seed as evidence across
+routes. Check the original values and the other seeds too.
+
+The dashboard omits a comparison when the scale, seed sequence or known
+simulator version differs, either learner issued invalid commands on that
+life, or one run lacks the corresponding observations. Earlier records
+without a version label get a warning. A missing version alone does not
+demonstrate a mismatch. For memory, the old first 30 seconds cannot be
+subtracted from the new first five seconds.

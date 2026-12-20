@@ -5,6 +5,7 @@
 
 import { CurveChart, fmt } from "./curves.js";
 import { markdown } from "./markdown.js";
+import { pairedChanges, sameCohort } from "./run-comparison.js";
 
 // Brain colours, given in a fixed order (tree order, then side experiments), so a brain
 // has the same colour on every page. The reference brain is always grey.
@@ -150,10 +151,6 @@ function scoreNote(s, key) {
   if (s?.partial?.[key]) return `Partial run. Missing ${s.partial[key].map(humanize).join(", ")}.`;
   if (s?.legacy_memory && (key === "memory" || key === "overall")) return "Uses the original 30-second memory test.";
   return "";
-}
-
-function sameCohort(a, b) {
-  return a && b && a.scale === b.scale && JSON.stringify(a.seeds) === JSON.stringify(b.seeds);
 }
 
 function lengthNote(scale) {
@@ -624,7 +621,7 @@ async function brainPage(entry, vsKeys) {
     <section class="panel card">
       <header class="card-head">
         <h2>Scores</h2>
-        <span class="card-note">0 = no better than doing nothing, 1 = as good as the expert. Compared with ${parent ? (entry.parent ? "the branch it grows from, " : "the branch it is a variant of, ") : ""}the best brain and the brains picked under Lives.</span>
+        <span class="card-note">Zero is the better of random and idle control. One matches the expert. Compared with ${parent ? (entry.parent ? "the branch it grows from, " : "the branch it is a variant of, ") : ""}the best brain and the brains picked under Lives.</span>
       </header>
       <div class="score-grid" id="score-grid"></div>
     </section>
@@ -802,14 +799,14 @@ function lives(entry, data, compared, charts) {
       .map((s) => `<span>${swatch(s.e.color, s.dash)}${esc(s.e.name)}${lengthNote(s.data?.scale) ? ` <small>(${lengthNote(s.data.scale)} run)</small>` : ""}</span>`)
       .join("")}
     <span><i class="line-key line-dashed" style="color: var(--good)"></i>1 = the expert</span>
-    <span><i class="line-key" style="background: rgba(132,176,255,.4)"></i>0 = doing nothing</span>
+    <span><i class="line-key" style="background: rgba(132,176,255,.4)"></i>0 = better of random and idle</span>
     <span><i class="line-key line-dashed" style="color: var(--spike)"></i>event</span>`;
   const notRun = LIFE_KEYS.filter((k) => !mineLives.includes(k));
   $("lives-missing").textContent = data && notRun.length ? `Not run in this result: ${notRun.map(humanize).join(", ")}.` : "";
   const scales = new Set(series.filter((s) => s.data).map((s) => s.data.scale ?? 1));
   if (scales.size > 1) $("lives-missing").textContent += " Some compared runs were shortened, so their events happen earlier on the time axis.";
   if (series.some((s) => s.data && data && !sameCohort(s.data, data))) {
-    $("lives-missing").textContent += " Seed sets or durations differ. Each run uses its own group of expert and baseline trials.";
+    $("lives-missing").textContent += " Some runs use different seeds, durations or simulator versions. Only matched runs show changes by seed.";
   }
 
   if (!data) {
@@ -870,9 +867,27 @@ function lives(entry, data, compared, charts) {
         ${seedTable(data.seeds, flights, "Flight by seed")}` : ""}
       <div class="life-cost">${bits.join("<i>·</i>")}</div>
       ${seedTable(data.seeds, life.per_seed, "Results by seed")}
+      ${changeTables(k, entry, data, compared)}
       ${life.stats_per_seed?.length ? seedTable(data.seeds, life.stats_per_seed, "Brain statistics by seed") :
         stats.length ? `<details><summary>Brain statistics for the first seed</summary><dl class="brain-stats">${stats.map(([n, v]) => `<dt>${esc(n)}</dt><dd>${isNum(v) ? esc(+v.toPrecision(4)) : esc(JSON.stringify(v))}</dd>`).join("")}</dl></details>` : ""}`;
   }
+}
+
+function changeTables(key, entry, data, compared) {
+  const tables = compared.map(({ entry: other, data: reference }) => {
+    const rows = pairedChanges(data, reference, key);
+    if (!rows.length) return "";
+    const names = [entry.name, other.name].map(esc).join(" − ");
+    const signed = value => Math.abs(value) < .0005 ? "0" : (value > 0 ? "+" : "−") + fmt(Math.abs(value), 3);
+    const columns = data.seeds.map(seed => `<th scope="col">Seed ${esc(seed)}</th>`).join("");
+    const body = rows.map(row => `<tr><th scope="row">${esc(row.label)}</th>${
+      row.changes.map(v => `<td title="${esc(v)}">${signed(v)}</td>`).join("")}</tr>`).join("");
+    const note = data.world_stamp && reference.world_stamp ? "" : '<small>An older run has no simulator version.</small>';
+    return `<div class="seed-scroll"><table class="metric-table seed-table">
+      <caption>${names}</caption><thead><tr><th scope="col">Change</th>${columns}</tr></thead>
+      <tbody>${body}</tbody></table>${note}</div>`;
+  }).join("");
+  return tables ? `<details><summary>Changes on the same seeds</summary>${tables}</details>` : "";
 }
 
 function replayLinks(key, seeds, recordings, flights) {

@@ -2239,3 +2239,9 @@ the trap, and a rule: forget physics fast, keep values.
   launch location and the learner's choice to try the motors again.
   L90 records a second problem with trying motors on bodies that do
   not need the loop at all.
+- **20 December, fair comparisons in the viewer.** Each [matched pair
+  of trials](round-3/verification.md#comparing-individual-trials-on-the-dashboard)
+  now shows the difference on the same seed. The new comparison excludes
+  failed trials, detects incompatible simulator versions and never mixes
+  the two memory windows. Checked against all 42 saved files present
+  during development and synthetic cases with incomplete results.
