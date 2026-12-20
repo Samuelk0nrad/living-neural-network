@@ -161,3 +161,49 @@ base model width. Report any extra parameters. Test both a shared readout
 using the current predicted readings and one that also sees recent motion.
 Compare with the first reward-channel approach on paired development trials
 before choosing settings for fresh confirmation. Keep its failure cases.
+
+### Further learning controls after the first 24 comparisons
+
+Keep the same 12 development lives, pretraining episodes, temporal network and
+command schedules. Slow Adam led on return reward in the first screen but
+lost some source accuracy. Two additional paired tests ask whether there is a
+better way to separate lasting learning and short-lived adaptation.
+
+- Hold the Adam scale at 0.0001. Compare a transient displacement which
+  fades with a version which carries some displacement into long-term
+  weights according to successive gradient signs.
+- Fit one shared learning rate or one per parameter tensor on the generated
+  pretraining data. Optimize the loss of later observations after a simulated
+  Adam update on earlier ones. This directly trains the rate against an outcome.
+  The original online gate used agreement between gradients as a proxy.
+  Include the cost of the extra calibration passes. Keep rates fixed in life.
+
+On separately seeded [new arrivals](progression.md), compare carrying a
+learner through six arms with starting from its birth state on each one.
+Test temporal online, slow and frozen weights, the slow GRU and both new pairs.
+Use the paired mean first-five-second reward difference on visits two through
+six as the main outcome, with each position and each training seed reported.
+A persistent advantage on arrivals would give a reason to test for improving
+adaptation on more varied bodies. The old route tests returns to paused bodies.
+
+### Is the objective inferred or memorized?
+
+The absolute reward readout dramatically improves centered targets on slide
+and contact. It can do this by learning one prior, since every generated task
+rewards small offsets. Keep the physics and commands identical, but move the
+most rewarding readings away from zero without telling the network where.
+During a second test reverse this shift after ten seconds. The observation
+function never changes, and no new goal or boundary flag reaches the learner.
+
+Use the same 4,096 generated episodes and four sizes as B. Compare a fixed
+absolute reward function with the same function fitted to a distribution
+of shifted tasks. Give a third model a short-lived adjustment to the very
+same readout, learned through prediction errors on its last eight real rewards.
+Test whether this memory helps with both the original and the varied training
+set. Control for slow versus frozen weights. The readout has no access to the
+generator's choice of channels, offset or reward formula. Test on generated
+slide (2/2), contact (5/4), native arm and tracker, including the original
+tasks so any loss of skill remains visible. Use development seeds 0–2,
+6,000–6,011. Measure whole-visit control and the first and last five seconds
+after a goal reversal. Test static, shifted and reversing rewards on the
+generated bodies only. The native tasks keep their original scores.
