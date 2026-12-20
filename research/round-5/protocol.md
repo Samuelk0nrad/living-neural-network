@@ -1,0 +1,121 @@
+# Round 5 experiment design
+
+Written on 20 December 2026 against `34280d0`, before seeing the new comparisons.
+The [first transfer pilot](../round-4/README.md) found a strong arm result,
+poor drone control and a cost to updating weights. Its test bodies are now
+development cases. Keep the private exam and the original benchmark untouched.
+Do not restart the paused specialists. These three investigations share data,
+models and evaluation. Record failures as well as improvements.
+
+## What counts as evidence
+
+1. **Memory.** Does a single learner adapt to a new body and still control
+   an earlier one on return? Compare scratch, frozen pretraining and online
+   updates. Report the first five seconds of every visit, whole visits,
+   crashes and previous skill. A gain in one body cannot certify generality.
+2. **Architecture.** Can a single set of weights work when the number and
+   order of wires change, and can it choose actions from learned consequences
+   with only reward as the task signal? Test held-out sizes, permutations
+   and actual closed-loop behavior. Accepting a tensor of a new size alone
+   is insufficient evidence.
+3. **Scale.** Which changes help transfer when increasing parameters, the
+   number of distinct examples or diversity separately? Report both prediction
+   and control. Separate the amount of unique experience from optimizer work.
+
+Use simulated data only. Do not select on the confirmation family, inspect its
+measurements before freezing the choices, or train on any test trajectory.
+Test time adaptation may learn only from each actual transition after it happens.
+Only observations, issued commands and, for the reward experiments, observed
+reward enter the learner. No body labels, physics parameters, counterfactual
+targets, test schedules or expert commands. Exclude measurements from
+`lab.bench` rankings.
+
+## A · An uninterrupted life
+
+The main route is **A → B → A → C → B → A**. A is the ordinary arm,
+B is a separately wired arm with an additional 100 ms delay and C is a
+raw planar drone. A and B have independent wiring and goals. Each visit
+lasts 20 seconds, 200 commands held five ticks each. A life lasts two
+simulated minutes. Paused bodies retain pose, goal, time, actuator queue,
+wiring and random streams. The same learner keeps all weights, optimizer
+state, history, recent experience and any recurrent state. It gets no
+switch signal. Each transition starts at the current body's reading. A
+jump between bodies is never trained as a consequence of a motor command.
+Use random exploration for the first eight decisions of the **entire**
+life, then at 15% of decisions, with identical draws across conditions.
+Use two-decision planning and the same 25 candidates for the initial
+two-motor comparisons. Keep reward outside these controllers.
+
+### Controls and measurements
+
+- Before resuming any paused body, fork a copy of the exact learner it
+  last had and the exact paused body. Give that copy the same first five
+  seconds of exploration draws the returning learner gets. It experiences
+  no intervening bodies. Report actual return reward minus the no-gap copy.
+  Never feed a fork back. This measures the cost or benefit of intervening
+  experience, including context and weight changes. Report absolute return
+  skill too. Forgetting nothing is easy for an incompetent controller.
+- Evaluate the same fresh, independent source episodes before and after the
+  life. Measure change in per-trial prediction RMSE. The pure prediction
+  panel never changes weights or recurrent state. Also record first-visit
+  arm and delayed-arm rewards and drone crash counts. Save per-seed outcomes.
+- The initial screen uses three training initializations and four distinct
+  paired lives each, beginning with test seed 3000. Use the same varied-delay
+  round-4 generator with 4,096 episodes of 32 decisions for each pretraining
+  run. Keep minibatches at 128 and use six passes. Include the same temporal
+  model with eight history positions and 96 hidden units, longer context and
+  true recurrence. For update rules compare frozen, original Adam, smaller
+  steps, replay, weight anchoring and adaptive steps. Record actual method
+  definitions and training budgets. Additional ablations must be labeled.
+- Prioritize controls and candidates that improve **absolute first-five-second
+  control on returns** while retaining performance on first encounters.
+  Check the paired no-gap difference, prediction retention and crashes as
+  guardrails. Use separate training and test seeds for confirmation. Report
+  each training-seed mean and paired wins. Averages over adjacent ticks
+  do not create independent replications.
+
+## B · Shared inputs and learned action choice
+
+Give a single predictor batches with different sensor and motor counts.
+All channels of a kind share parameters. Verify gradients, permutation
+equivariance, causal indexing, and that planning never changes learned
+weights or memories. Train on several sizes and test combinations including
+ones absent from pretraining. Compare actual held-out lab sensors with
+generated controls. Use the same controller settings across bodies.
+Separate the following claims.
+
+- Predict changes at new port counts better than persistence.
+- Increase native reward over random or neutral actions. Test the original
+  supplied target objective separately from action values learned from
+  experience. A reward channel is allowed, an index naming the target
+  channels is privileged and must be labeled as a control.
+- Select continuous actions for general motor counts with a bounded search
+  budget. Evaluate multiple steps ahead using private copies of history.
+- Change port counts during one life, retain weights and optimizer, and
+  record what temporal information is lost on a disconnect.
+
+## C · More and different experience
+
+Generate data from procedurally varied physical systems. Keep at least one
+structurally different family completely out of development. Use matched
+initialization, exploration and test seeds across comparisons. For a common
+anchor condition vary **one axis at a time**.
+
+- Small, medium and large width with identical examples.
+- Several unique episode budgets. Match optimizer steps by resampling smaller
+  datasets. Include an equal-pass control so the cost of more training is visible.
+- Fixed versus randomized coefficients and narrow versus mixed families with
+  equal episode counts. Distinguish channel permutations from physical diversity.
+
+Evaluate on an independent source panel and lab bodies with different
+dynamics. Report parameter count, unique transitions and optimizer updates.
+Do not infer a scaling law from a small sweep. Preserve complete run
+configuration and commands with the measurements.
+
+## Confirmation
+
+Before opening the reserved family, record which setting each comparison
+uses, the reason, evaluation measures and new seed ranges. Use the same
+training recipe on fresh seeds and report all held-out results, including
+failures. A confirmatory run can reject the development choice. Use a new
+holdout for any later tuning. Reproduce key outputs from the saved code.
