@@ -24,9 +24,9 @@ is built causally within each episode.
 ### Primary meta-fit
 
 Initialize the existing 3,750-weight Temporal predictor from the shared seed.
-On each sampled episode, calculate the existing predictor's normalized pseudo-Huber delta-prediction loss on the
-16 support rows and one gradient over every weight and bias. Apply one
-SGD-style inner step with fixed alpha=0.001 to a temporary copy of all weights.
+On each sampled episode, calculate the existing predictor's normalized
+pseudo-Huber delta-prediction loss on the 16 support rows and one gradient over every weight and bias. Apply one
+SGD-style inner step with fixed alpha=0.001 or 0.01 to a temporary copy of all weights.
 Calculate query loss on the 16 later rows using that adapted copy. Update the
 real initialization by the query gradient evaluated at adapted weights,
 without differentiating through the inner gradient (first-order MAML).
@@ -41,17 +41,18 @@ or add task labels, reset signals, or extra model components.
 1. **Ordinary pretraining:** same initialization, episodes, support/query
    partition, outer batches, number of passes, and outer Adam updates. For each
    task, compute the prediction gradient at the unadapted initialization on
-   its 32 rows and average across the same 128 episodes. This uses all 131,072
-   rows once per pass (786,432 row presentations total). Meta-fit presents the
-   same support and query rows once each per pass and performs one additional
-   support gradient per task. Report this additional compute explicitly.
+   its 32 rows and average across the same 32 episodes. This uses all 131,072
+   rows once per pass (786,432 row presentations total). Meta-fit also presents
+   all 32 rows per task once each per pass (the 16 support plus 16 query rows),
+   so row presentations match; it performs two gradient evaluations per task
+   rather than one. Report this additional compute explicitly.
 2. **No-inner sham:** same task schedule and compute shape as meta-fit, but
    evaluate the query gradient at the unadapted initialization and discard the
    calculated support gradient. This tests whether any apparent gain comes
    from the split/query objective or simply the extra gradient calculation.
 
-The primary comparison is each meta-fit rate versus ordinary pretraining. The
-sham is a secondary control. Do not use any evaluation trajectory for fitting.
+The primary comparisons are both meta-fit rates versus ordinary pretraining.
+The sham is a secondary control. Do not use any evaluation trajectory for fitting.
 
 ### Evaluation and accounting
 
@@ -64,11 +65,13 @@ whole-visit reward for carried and birth-copy learners separately, then their
 paired difference. This separates initial control skill from any benefit of
 prior adaptation. For return lives report absolute first-five-second reward,
 whole-visit reward, and the paused-copy gap where available. Report per-seed
-means and paired wins, source prediction RMSE before/after, held-out prediction
-error after support adaptation, and crashes. Fresh-episode query prediction
-loss is measured before and after the declared single support update for both
-rates. In progression and return trials use the existing slow online rule
-(rate 0.0001) for every condition. The meta-fit alpha is only the offline
+means and paired wins, source prediction RMSE before and after on independent
+four-family varied physics data, held-out prediction error after support
+adaptation, and crashes.
+Use separate deterministic generator seeds for fitting, source RMSE and the
+fresh adaptation panel. Fresh-episode query prediction loss is measured before
+and after the declared single support update for both rates. In progression
+and return trials use the existing slow online rule (rate 0.0001) for every condition. The meta-fit alpha is only the offline
 training update; it is not the deployment learning rate.
 
 Count generator episodes/transitions, unique rows, row presentations, support
