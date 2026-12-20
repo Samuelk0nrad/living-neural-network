@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ..transfer import TICKS
+from ..worlds.base import DT
 from . import joint
 from .core import train
 from .data import SHAPES, datasets
@@ -111,6 +113,39 @@ def trace(model, name, seed):
     raise RuntimeError("No free choice on this schedule")
 
 
+def record_lifetime(model, seed):
+    """Re-score only issued commands before each update and retain all six live visits."""
+    events = []
+
+    def observe(agent, before, command, random, reward, crashes):
+        prediction = agent.forecasts(before, command[None], horizon=1)[0, 0]
+        if not events or len(events[-1]["commands"]) == STEPS:
+            events.append(
+                {
+                    "updates": agent.optimizer.steps,
+                    "sensors": len(before) - 1,
+                    "motors": len(command),
+                    "commands": [],
+                    "predictions": [],
+                    "rewards": [],
+                    "exploration": [],
+                    "crash_count": [],
+                }
+            )
+        current = events[-1]
+        current["commands"].append(command.tolist())
+        current["predictions"].append(float(prediction))
+        current["rewards"].append(float(reward))
+        current["exploration"].append(bool(random))
+        current["crash_count"].append(int(crashes))
+
+    life = joint.evaluate(model, "slow", "lab", seed, observer=observe)
+    for visit, series in zip(life["visits"], events, strict=True):
+        series["name"] = joint.ROUTES["lab"][visit["body"]]
+        series["summary"] = visit
+    return {"seed": seed, "step_ms": round(TICKS * DT * 1000), "visits": events}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--weights", type=Path, help="Override the saved demonstration model")
@@ -123,6 +158,7 @@ def main():
     group.add_argument(
         "--joint", action="store_true", help="Replay the flexible GRU lifetime or inspect a decision with --body"
     )
+    parser.add_argument("--timeline", action="store_true", help="Include every issued command and outcome with --joint")
     parser.add_argument(
         "--seed", type=int, help="Life seed (6000 for a decision, 3000 for --recurrent, 14000 for --joint)"
     )
@@ -131,6 +167,8 @@ def main():
     if args.recurrent and args.body:
         parser.error("--recurrent uses its own six-visit route")
     whole_joint = args.joint and not args.body
+    if args.timeline and not whole_joint:
+        parser.error("--timeline requires --joint without a single --body")
     default_seed = 3000 if args.recurrent else 14000 if whole_joint else 6000
     seed = args.seed if args.seed is not None else default_seed
     if seed < 0:
@@ -144,7 +182,9 @@ def main():
             model = train_switch(0) if args.recurrent else pretrain()
         save(model, args.train_to)
     model = load(args.train_to or args.weights, recurrent=args.recurrent, wire=args.joint)
-    if whole_joint:
+    if args.timeline:
+        record = record_lifetime(model, seed)
+    elif whole_joint:
         record = joint.evaluate(model, "slow", "lab", seed)
         record["bodies"] = list(joint.ROUTES["lab"])
     elif args.recurrent:

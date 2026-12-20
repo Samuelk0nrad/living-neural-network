@@ -69,6 +69,44 @@ class DemoTests(unittest.TestCase):
                 else:
                     self.assertAlmostEqual(actual[key], value, places=10)
 
+    def test_timeline_contains_only_the_actual_lifetime_before_learning_each_outcome(self):
+        stored = read("wire-life")
+        trace = demo.record_lifetime(demo.load(wire=True), 14000)
+        self.assertEqual(stored["step_ms"], 100)
+        self.assertEqual([v["sensors"] for v in stored["visits"]], [8, 8, 8, 4, 8, 8])
+        self.assertEqual([v["updates"] for v in stored["visits"]], list(range(0, 1200, 200)))
+        self.assertEqual(
+            [v["summary"] for v in stored["visits"]],
+            next(
+                life["visits"]
+                for run in read("joint")["runs"]
+                if run["learned"] and run["switched"]
+                for life in run["lives"]
+                if life["method"] == "slow" and life["seed"] == 14000
+            ),
+        )
+        for i, (actual, expected) in enumerate(zip(trace["visits"], stored["visits"], strict=True)):
+            self.assertEqual(expected["name"], actual["name"])
+            for key in ("commands", "rewards", "predictions", "exploration", "crash_count"):
+                self.assertEqual(len(expected[key]), 200)
+                np.testing.assert_allclose(actual[key], expected[key], rtol=0, atol=1e-10)
+            self.assertEqual(expected["crash_count"][-1], expected["summary"]["crashes"])
+            self.assertTrue(np.all(np.diff(expected["crash_count"]) >= 0))
+            self.assertAlmostEqual(np.mean(expected["rewards"]), expected["summary"]["mean"])
+            draws = demo.schedule(14000, i, 2, 200, grid=False)
+            self.assertEqual([bool(t[0]) for t in draws], expected["exploration"])
+            for k, (explore, random, proposals) in enumerate(draws):
+                if explore:
+                    np.testing.assert_array_equal(expected["commands"][k], random)
+                else:
+                    self.assertTrue(any(np.array_equal(a, expected["commands"][k]) for a in proposals))
+        # An action queried before any command or reward has entered the state.
+        first = stored["visits"][0]
+        arm = demo.make_body("arm", stored["seed"])
+        net = demo.load(wire=True)
+        _, predicted = net.forecast(np.zeros((8, 10)), arm.observation, np.array(first["commands"][:1]))
+        self.assertAlmostEqual(predicted[0], first["predictions"][0])
+
     def test_checkpoint_roundtrip_and_validation(self):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "copy.npz"

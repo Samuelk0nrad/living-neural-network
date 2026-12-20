@@ -49,14 +49,21 @@ def fit(init, learned, switched, *, episodes=EPISODES, epochs=PASSES):
     return (model if learned else model.model), steps
 
 
-def evaluate(model, method, route, seed):
+def evaluate(model, method, route, seed, *, observer=None):
     if method == "neutral":
         agent = Baseline()
     else:
         agent = (WireAgent if isinstance(model, WireMemory) else ValueAgent)(deepcopy(model), method, seed)
     bodies = [_body(route, name, seed, i) for i, name in enumerate(ROUTES[route])]
     visits = lifetime(
-        agent, seed, bodies, horizon=2, grid=False, reward=True, baseline="neutral" if method == "neutral" else None
+        agent,
+        seed,
+        bodies,
+        horizon=2,
+        grid=False,
+        reward=True,
+        baseline="neutral" if method == "neutral" else None,
+        observer=observer,
     )
     return {"seed": seed, "route": route, "method": method, "visits": visits}
 

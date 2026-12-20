@@ -53,7 +53,7 @@ def schedule(seed, visit, motors, steps, *, grid):
     return list(zip(explore, commands, choices, strict=True))
 
 
-def visit_body(agent, body, draws, *, horizon, reward, last_reward):
+def visit_body(agent, body, draws, *, horizon, reward, last_reward, observer=None):
     """Return scores and the reward reading that belongs to this paused body's state."""
     before = body.observation
     if reward:
@@ -65,6 +65,9 @@ def visit_body(agent, body, draws, *, horizon, reward, last_reward):
         if not random:
             command = agent.choose(before, candidates, horizon=horizon, reward=reward)
         last_reward = body.step(command)
+        if observer is not None:
+            # The action is final. The learner still has its exact pre-action state.
+            observer(agent, before, command, random, last_reward, body.crashes - crashes)
         after = body.observation
         if reward:
             after = np.append(after, last_reward)
@@ -82,7 +85,9 @@ def visit_body(agent, body, draws, *, horizon, reward, last_reward):
     }, last_reward
 
 
-def lifetime(agent, seed, bodies, *, horizon=2, grid=True, reward=False, route=ROUTE, steps=STEPS, baseline=None):
+def lifetime(
+    agent, seed, bodies, *, horizon=2, grid=True, reward=False, route=ROUTE, steps=STEPS, baseline=None, observer=None
+):
     """Run a single learner without interruption. No-gap copies never feed back into it."""
     if baseline not in (None, "neutral", "random"):
         raise ValueError("Expected a neutral or random baseline")
@@ -100,7 +105,8 @@ def lifetime(agent, seed, bodies, *, horizon=2, grid=True, reward=False, route=R
         if idx in snapshots:
             copy_scores, _ = visit_body(snapshots.pop(idx), deepcopy(body), draws[:EARLY], **options)
             reference = copy_scores["early"]
-        result, rewards[idx] = visit_body(agent, body, draws, **options)
+        # Record only the continuing life. No private control actions enter its trace.
+        result, rewards[idx] = visit_body(agent, body, draws, observer=observer, **options)
         rows.append({"body": idx, **result, "no_gap": reference})
         if idx in route[visit + 1 :]:
             snapshots[idx] = deepcopy(agent)
