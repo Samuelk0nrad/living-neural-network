@@ -32,6 +32,20 @@ class Predictor:
             np.zeros(6),
         ]
 
+    def save(self, path):
+        np.savez(path, **dict(zip(("w", "b", "v", "c"), self.weights, strict=True)))
+
+    @classmethod
+    def load(cls, path):
+        model = cls(0)
+        with np.load(path, allow_pickle=False) as arrays:
+            for name, weight in zip(("w", "b", "v", "c"), model.weights, strict=True):
+                data = arrays[name]
+                if data.shape != weight.shape or data.dtype != weight.dtype or not np.isfinite(data).all():
+                    raise ValueError(f"Invalid parameter {name}")
+                weight[:] = data
+        return model
+
     def _encode(self, past):
         w, b, v, c = self.weights
         hidden = np.tanh(past @ w + b)

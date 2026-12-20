@@ -73,3 +73,35 @@ untouched set of 32 fresh randomized source episodes per initialization
 without learning. Report the change in prediction RMSE. Larger positive
 values mean more forgetting. This tests immediate retention of a predictive
 skill, not long-term retention of behavior or a multi-body lifetime.
+
+### Reporting clarification after the first run
+
+The implementation pools individual squared errors across both channels and
+time within a trial, takes one square root, then averages those RMSEs across
+trials. The tables do not break out individual axes. Scrambling can change
+which physical axis occupies a channel between seeds.
+
+## Follow-up decided after seeing the pilot
+
+The one-step chooser cannot exploit a command that arrives one decision
+later. Even perfect predictions would tie all choices. Test two general
+changes independently on fresh seeds 2000–2023. The same families now serve
+as development cases. Do not treat this as new evidence on unseen families.
+
+1. With varied training coefficients, either send every command immediately
+   or sample one transport delay per episode, uniformly among 0, 40, 80,
+   120 and 160 ms. Keep the 100 ms test delay out of the training set.
+   Pair every other draw including all generated commands.
+2. Either predict one decision or roll the same network forward twice with
+   each candidate command held constant. Score the final predicted distance,
+   apply only the first command and observe the real result before replanning.
+   Online training still sees only actual transitions.
+
+Cross both factors with frozen and online weights. Repeat the three
+initializations and eight evaluation seeds each, keep all pilot budgets,
+and use the same test interface, paired exploration and retention panel.
+The primary comparison is early reward for online two-step control with
+varied delays against online two-step control with immediate training.
+Check the one-step comparisons, frozen weights, ordinary arm and drone for
+regressions. Keep late reward, crashes and retention visible. This follow-up
+concerns control. The original prediction probe stays unchanged in the pilot.
