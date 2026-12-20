@@ -59,3 +59,18 @@ kept one brain across a tracker, an arm, a quadcopter, a colour scene,
 audio and the original tracker. Short replays matched the benchmark
 commands exactly in four bodies. These checks cover interfaces and timing.
 A full run is required to judge learned behavior.
+
+Two conditions outside the ordinary lives broke the first integration.
+Starting with only an unopened camera gave the core a zero-length vector.
+Replacing equipment on a socket could apply an old layout to new data.
+The encoder now collects frames while the downstream learner has no
+connected inputs or outputs. A socket with a changed shape, modality or
+role gets separate internal wires. A returning device reuses its slots.
+Retaining those slots uses more memory as new equipment appears. The same
+socket and layout do not identify two different physical units.
+
+Tests now cover an idle birth, camera-only startup, 64 to 96 to 64 pixel
+images, motor and sensor substitutions, and malformed inputs rejected
+before detaching a working device. For unchanged layouts the commands and
+forecasts agreed exactly with the corresponding manually connected layers
+in a test with a vector, a motor, a colour camera and two microphones.

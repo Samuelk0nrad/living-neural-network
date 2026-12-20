@@ -76,6 +76,20 @@ pixel values. The viewer and bench check this before attaching the scene.
 Custom brains that can handle such frames directly can declare
 `accepts_large_images = True`.
 
+The combined controller can start with no devices. Call `attach` on a
+replacement device, even when the socket name stays the same. The stack
+recognizes each layout by name, kind, size, modality and shape. A different
+layout gets new internal wires. Plugging the old layout back in reuses its
+wires. Two physically different devices with identical descriptions need
+distinct names if they should keep separate state. Supply image dimensions
+as `(height, width[, channels])` and audio as `(samples,)` or
+`(microphones, samples)`. Values still arrive in flat arrays.
+
+To exercise one brain across five bodies and 21 changes in the viewer's
+simulation, run `PYTHONPATH=. uv run python research/tools/continuous.py stack`.
+This checks the commands and forecasts at every step. It does not measure
+how much skill the controller retains.
+
 Run the short tests with `uv run python -m unittest discover -s lab/tests`.
 
 ## What a brain is

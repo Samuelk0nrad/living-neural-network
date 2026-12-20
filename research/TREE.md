@@ -216,7 +216,7 @@ second run reproduced its first numbers exactly.
 ├─ 1.3  reflex       open        a learned reflex that holds the body: the quadcopter hovers
 │  └─ 1.3.1 reflex2  RUNNING     the same reflex, carrying out requests: fly to the ball
 ├─ 1.4  belief       open        estimates help sonar and a failed camera, verification under way
-└─ leaves L1 to L25, L33 to L40, L48 to L77: ideas, including those now being tested
+└─ leaves L1 to L25, L33 to L40, L48 to L80: ideas, including those now being tested
 S1   stack           combined    eyes → reflex2 → belief → steady, one controller across bodies
 2    reinforcer      open        trial and error with a dopamine signal
 ├─ 2.1  reinforcer2  parked      the repaired learner with a one-step model; one attempt, pass mark 0.40
@@ -1695,6 +1695,22 @@ experiments that could rule these ideas out. They wait for a free place.
   independent variations of the action to reduce the bias from noise in the
   input. Test the strength of the signal and compare it with longer differences
   under L50. A weak instrument can worsen the estimate.
+- **L78. Changing camera meanings.** The first usable visual template can
+  survive a return, even if a different object now matters. Keep one stable
+  template while a candidate learns from recent frames. Compare the two on
+  unseen future frames before replacing the old one. A reversing motor can
+  also make rewards change, so test a reversal as a negative control.
+- **L79. Explore with a new sense without disturbing other motors.** The
+  colour encoder adds exploratory movement while learning. Try restricting
+  that exploration to actuators whose movements affect the image. Compare
+  to equal-energy probes, including a camera that sees unrelated motion.
+  Early correlation can be misleading while the body is falling.
+- **L80. Keep the current computation small after several bodies.** [S1](branches/S1-stack.md)
+  keeps separate slots for returning sensors and actuators. Each new layout
+  grows the dense models, including products of inputs and motors that were
+  never connected together. Measure time, memory and recall after repeated
+  changes. Test an active subset against keeping the full model. A smaller
+  update must still preserve information shared by two bodies.
 
 ### Ideas about the test bench
 

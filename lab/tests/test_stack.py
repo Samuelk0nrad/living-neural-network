@@ -2,6 +2,7 @@ import unittest
 
 import numpy as np
 
+from lab.api import Port
 from lab.brains import load
 from lab.brains.belief import Belief
 from lab.brains.eyes import Eyes
@@ -10,14 +11,17 @@ from lab.brains.steady import Steady
 from lab.camera import check_camera
 from lab.life import Life, Phase, live
 from lab.watch.session import Session
+from lab.worlds import DT
 
 
 class CompositionTests(unittest.TestCase):
     def test_order_and_removal(self):
         stack = load("stack")(1)
-        for expected in [Eyes, Reflex2, Belief, Steady]:
-            stack = stack.inner
-            self.assertIsInstance(stack, expected)
+        self.assertIsInstance(stack.inner, Eyes)
+        reflex = stack.inner.inner.inner  # the connection guard sits below the encoder
+        self.assertIsInstance(reflex, Reflex2)
+        self.assertIsInstance(reflex.inner, Belief)
+        self.assertIsInstance(reflex.inner.inner, Steady)
         bare = load("stack:vision=None,balance=None,estimate=None")(1)
         self.assertIsInstance(bare.inner, Steady)
         with self.assertRaises(ValueError):
@@ -41,6 +45,76 @@ class CompositionTests(unittest.TestCase):
         for spec in ("planner", "steady", "stack:vision=None", "reflex2:inner='eyes'"):
             with self.assertRaisesRegex(ValueError, "49,152"):
                 check_camera(load(spec)(0))
+
+    def test_idle_birth_and_camera_before_any_other_device(self):
+        stack = load("stack")(1)
+        for _ in range(10):
+            self.assertEqual(stack.step({}, 0, DT), {})
+        for n in (64, 96, 64):
+            stack.attach(Port("video", "sensor", n * n * 3, "image", (n, n, 3)))
+            for value in (0, 0, 0.3, 0.6):
+                image = np.full(n * n * 3, value)
+                self.assertEqual(stack.step({"video": image}, .1, DT), {})
+            stack.detach("video")
+        self.assertEqual(len(stack.slots), 2)
+        self.assertEqual(len(stack.inner.eyes), 2)
+        self.assertEqual(sorted(eye.n for eye in stack.inner.eyes.values()), [2, 4])
+        stack.attach(Port("motor", "actuator", 2))
+        self.assertEqual(stack.step({}, .1, DT)["motor"].shape, (2,))
+
+    def test_new_sensor_and_motor_on_the_same_socket(self):
+        stack = load("stack")(2)
+        for size in (2, 5, 2):
+            stack.attach(Port("plug", "sensor", size))
+            stack.step({"plug": np.ones(size)}, 0, DT)
+            self.assertEqual(stack.prediction["plug"].shape, (size,))
+            stack.attach(Port("plug", "actuator", size))
+            self.assertEqual(stack.step({}, 0, DT)["plug"].shape, (size,))
+            self.assertNotIn("plug", stack.prediction or {})
+            stack.detach("plug")
+            self.assertEqual(stack.step({}, 0, DT), {})
+        self.assertEqual(len(stack.slots), 4)
+
+    def test_bad_shape_does_not_detach_previous_device(self):
+        stack = load("stack")(3)
+        stack.attach(Port("wire", "actuator", 2))
+        for port in (
+            Port("wire", "sensor", 5, "image", (8, 8, 3)),
+            Port("wire", "sensor", 49152, "image"),
+            Port("wire", "sensor", 49152, "image", (49152,)),
+            Port("wire", "sensor", 4096, "audio"),
+        ):
+            with self.subTest(port=port), self.assertRaises(ValueError):
+                stack.attach(port)
+        self.assertEqual(stack.step({}, 0, DT)["wire"].shape, (2,))
+        bare = load("stack:vision=None")(0)
+        with self.assertRaisesRegex(ValueError, "microphone has 4,096"):
+            bare.attach(Port("sound", "sensor", 4096, "audio", (2, 2048)))
+
+    def test_socket_names_preserve_actions_and_predictions(self):
+        manual = Eyes(4, inner=Reflex2(4, inner=Belief(4, inner=Steady(4))))
+        combined = load("stack")(4)
+        rng = np.random.default_rng(42)
+        ports = [
+            Port("sensor", "sensor", 3),
+            Port("thrust", "actuator", 2),
+            Port("video", "sensor", 32 * 32 * 3, "image", (32, 32, 3)),
+            Port("mic", "sensor", 64, "audio", (2, 32)),
+        ]
+        for count, port in enumerate(ports, 1):
+            manual.attach(port)
+            combined.attach(port)
+            for _ in range(8):
+                senses = {p.name: rng.random(p.size) for p in ports[:count] if p.kind == "sensor"}
+                feeling = rng.normal()
+                expected = manual.step(senses, feeling, DT)
+                actual = combined.step(senses, feeling, DT)
+                self.assertEqual(actual.keys(), expected.keys())
+                for key in expected:
+                    np.testing.assert_array_equal(actual[key], expected[key])
+                self.assertEqual(combined.prediction.keys(), manual.prediction.keys())
+                for key in manual.prediction:
+                    np.testing.assert_array_equal(combined.prediction[key], manual.prediction[key])
 
     def test_rejecting_an_oversized_input_preserves_live_brain(self):
         session = Session("steady", "tracker", 2)
