@@ -47,8 +47,10 @@ Keep up to 16 non-overlapping lifetime blocks, each 16 transitions long. A
 block is eligible only after it has matured outside the learner's 16-transition
 recent window. A pending slot holds the just-completed block until it no longer
 overlaps the recent window; pending experience is not also sampled as replay.
-The reservoir and diverse conditions see the same eligible block stream, and
-both compute/cache one compact signature at admission: the normalized flattened
+The reservoir and diverse conditions use the same eligibility timing and
+capacity, though realized commands and therefore block contents may diverge
+after their different replay updates. Both compute/cache one compact signature
+when each block matures: the normalized flattened
 GRU readout weight and bias gradient from that block's original loss. This
 signature is computed once for both methods and never recomputed. It is not
 used to change the learner's update.
