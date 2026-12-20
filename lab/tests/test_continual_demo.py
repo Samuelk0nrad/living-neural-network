@@ -4,11 +4,13 @@ from pathlib import Path
 
 import numpy as np
 
-from lab.continual import demo, joint
+from lab.continual import balanced, demo, joint, rover_replay
 from lab.continual.gated import RecurrentAgent
-from lab.continual.lifetime import lifetime, standard_bodies
+from lab.continual.lifetime import EARLY, ROUTE, STEPS, lifetime, standard_bodies
 from lab.continual.results import read
 from lab.continual.value import ValuePredictor
+from lab.transfer import TICKS
+from lab.worlds.base import closeness
 
 
 class DemoTests(unittest.TestCase):
@@ -106,6 +108,56 @@ class DemoTests(unittest.TestCase):
         net = demo.load(wire=True)
         _, predicted = net.forecast(np.zeros((8, 10)), arm.observation, np.array(first["commands"][:1]))
         self.assertAlmostEqual(predicted[0], first["predictions"][0])
+
+    def test_tracker_readout_is_the_one_used_by_the_centered_checkpoint(self):
+        net = demo.load(centered=True)
+        record = read("centered-decision")
+        actual = demo.trace(net, "tracker", 27100)
+        self.assertEqual(record.keys(), actual.keys())
+        self.assertEqual(record["body"], actual["body"])
+        self.assertTrue(record["frozen"])
+        self.assertEqual(len(record["gains"]), len(record["readings"]))
+        for key in actual.keys() - {"body"}:
+            np.testing.assert_allclose(actual[key], record[key], rtol=0, atol=1e-12)
+        self.assertEqual(actual["chosen"], np.argmax(np.sum(actual["forecasts"], axis=1)))
+        original = next(t for r in read("center-check")["runs"] if r["centered"] and r["init"] == 200
+                        for t in r["native"] if t["body"] == "tracker" and t["seed"] == 27100)
+        replay = balanced.visit(net, demo.make_body("tracker", 27100), 27100)
+        for key in ("early", "mean", "late"):
+            self.assertAlmostEqual(original[key], replay[key], places=10)
+        for key, value in replay["gain"].items():
+            self.assertAlmostEqual(value, original["gain"][key], places=10)
+        for options in ({"centered": True, "wire": True}, {"centered": True, "recurrent": True}):
+            with self.assertRaises(ValueError):
+                demo.load(**options)
+        with self.assertRaises(ValueError):
+            demo.load(demo.CENTERED)
+        with self.assertRaises(ValueError):
+            demo.load(demo.JOINT, centered=True)
+
+    def test_paired_rover_replay_decodes_all_rewards_and_resumes_paused_poses(self):
+        stored = read("rover-life")
+        original = next(r for r in read("fresh")["runs"]
+                        if r["program"] == "joint" and r["init"] == rover_replay.INIT)
+        self.assertEqual(stored["seed"], rover_replay.SEED)
+        self.assertEqual(stored["step_ms"], 20)
+        self.assertEqual(set(stored["cases"]), {"learned_slow", "fixed_slow", "learned_frozen", "fixed_frozen"})
+        for name, series in stored["cases"].items():
+            life = next(t for t in original["cases"][name]["trials"] if t["seed"] == stored["seed"])
+            self.assertEqual([r["summary"] for r in series], life["visits"])
+            end = {}
+            for idx, row in zip(ROUTE, series, strict=True):
+                poses = np.asarray(row["pose"])
+                self.assertEqual(poses.shape, (STEPS * TICKS + 1, 3))
+                self.assertTrue(np.isfinite(poses).all())
+                if idx in end:
+                    np.testing.assert_array_equal(end[idx], poses[0])
+                end[idx] = poses[-1]
+                distances = np.linalg.norm(poses[1:, :2], axis=1)
+                scores = np.array([closeness(d, 0.4) for d in distances]).reshape(STEPS, TICKS).mean(1)
+                for key, period in (("mean", scores), ("early", scores[:EARLY]), ("late", scores[STEPS // 2:])):
+                    # The saved x and y coordinates are rounded to the nearest micrometre.
+                    self.assertAlmostEqual(period.mean(), row["summary"][key], delta=4e-6)
 
     def test_checkpoint_roundtrip_and_validation(self):
         with tempfile.TemporaryDirectory() as work:

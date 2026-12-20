@@ -10,7 +10,8 @@ import numpy as np
 
 from ..transfer import TICKS
 from ..worlds.base import DT
-from . import joint
+from . import balanced, joint
+from .context import ContextAgent
 from .core import train
 from .data import SHAPES, datasets
 from .gated import GatedModel, RecurrentAgent
@@ -27,6 +28,8 @@ RECURRENT = FOLDER / "switch-gru-0.npz"
 GRU_FORMAT = "round-5.switch-gru.1"
 JOINT = FOLDER / "wire-gru-70.npz"
 JOINT_FORMAT = "round-5.wire-gru.1"
+CENTERED = FOLDER / "centered-motion-200.npz"
+CENTERED_FORMAT = "round-5.centered-motion.1"
 
 
 def pretrain():
@@ -39,7 +42,14 @@ def pretrain():
 def save(model, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if isinstance(model, WireMemory) and (model.width, model.history) == (46, 8):
+    if (
+        isinstance(model, balanced.BalancedProbe)
+        and model.centered
+        and model.mode == "motion"
+        and (model.width, model.history, model.readout[0].size, model.penalty) == (48, 8, 24, 0.01)
+    ):
+        version = CENTERED_FORMAT
+    elif isinstance(model, WireMemory) and (model.width, model.history) == (46, 8):
         version = JOINT_FORMAT
     elif isinstance(model, GatedModel) and model.width == 32:
         version = GRU_FORMAT
@@ -55,11 +65,13 @@ def save(model, path):
         np.savez(stream, format=version, **{f"w{i}": w for i, w in enumerate(model.weights)})
 
 
-def load(path=None, *, recurrent=False, wire=False):
+def load(path=None, *, recurrent=False, wire=False, centered=False):
     """Load fixed-shape numeric weights only. No optimizer or previous life is restored."""
-    if wire and recurrent:
+    if sum((wire, recurrent, centered)) > 1:
         raise ValueError("Select exactly one demonstration architecture")
-    if wire:
+    if centered:
+        model, version, default = balanced.BalancedProbe(200, "motion", True), CENTERED_FORMAT, CENTERED
+    elif wire:
         model, version, default = WireMemory(70), JOINT_FORMAT, JOINT
     elif recurrent:
         model, version, default = GatedModel(0), GRU_FORMAT, RECURRENT
@@ -80,7 +92,11 @@ def load(path=None, *, recurrent=False, wire=False):
 def trace(model, name, seed):
     """Stop at the first free choice. Record only the outcome of the action actually taken."""
     wire = isinstance(model, WireMemory)
-    agent = (WireAgent if wire else ValueAgent)(model, "slow", seed)
+    weighted = isinstance(model, balanced.BalancedProbe)
+    if weighted:
+        agent = ContextAgent(model, "frozen", seed)
+    else:
+        agent = (WireAgent if wire else ValueAgent)(model, "slow", seed)
     body = make_body(name, seed)
     agent.connect(len(body.observation) + 1, body.motors)
     before = np.append(body.observation, 0.0)
@@ -90,6 +106,7 @@ def trace(model, name, seed):
             chosen = int(forecast.sum(axis=1).argmax())
             action = proposals[chosen]
             state = agent.past.T.tolist() if wire else None
+            gains = model.adjust(agent.memory, agent.past)[-1][:, 0].tolist() if weighted else None
         reward = body.step(action)
         after = np.append(body.observation, reward)
         agent.observe(action, after - before, before=before)
@@ -107,6 +124,7 @@ def trace(model, name, seed):
                 "chosen": chosen,
                 "observed": reward,
                 "next": after[:-1].tolist(),
+                **({"gains": gains, "frozen": True} if weighted else {}),
                 **({"state": state, "next_state": agent.past.T.tolist()} if wire else {}),
             }
         before = after
@@ -155,12 +173,13 @@ def main():
     parser.add_argument("--body", choices=(*LAYOUTS, *PUBLIC), help="Inspect one action on this interface")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--recurrent", action="store_true", help="Replay the GRU on the six-visit arm and drone route")
+    group.add_argument("--centered", action="store_true", help="Inspect centered motion weights on the tracker")
     group.add_argument(
         "--joint", action="store_true", help="Replay the flexible GRU lifetime or inspect a decision with --body"
     )
     parser.add_argument("--timeline", action="store_true", help="Include every issued command and outcome with --joint")
     parser.add_argument(
-        "--seed", type=int, help="Life seed (6000 for a decision, 3000 for --recurrent, 14000 for --joint)"
+        "--seed", type=int, help="Trial seed (6000 for a decision, 3000 recurrent, 14000 joint life, 27100 centered)"
     )
     parser.add_argument("--output", type=Path, help="Write the record to a JSON file")
     args = parser.parse_args()
@@ -169,19 +188,21 @@ def main():
     whole_joint = args.joint and not args.body
     if args.timeline and not whole_joint:
         parser.error("--timeline requires --joint without a single --body")
-    default_seed = 3000 if args.recurrent else 14000 if whole_joint else 6000
+    default_seed = 3000 if args.recurrent else 14000 if whole_joint else 27100 if args.centered else 6000
     seed = args.seed if args.seed is not None else default_seed
     if seed < 0:
         parser.error("--seed must be nonnegative")
     if args.train_to and args.weights:
         parser.error("Choose either --train-to or --weights")
     if args.train_to:
-        if args.joint:
+        if args.centered:
+            model, _ = balanced.fit(200, "motion", True)
+        elif args.joint:
             model, _ = joint.fit(70, learned=True, switched=True)
         else:
             model = train_switch(0) if args.recurrent else pretrain()
         save(model, args.train_to)
-    model = load(args.train_to or args.weights, recurrent=args.recurrent, wire=args.joint)
+    model = load(args.train_to or args.weights, recurrent=args.recurrent, wire=args.joint, centered=args.centered)
     if args.timeline:
         record = record_lifetime(model, seed)
     elif whole_joint:
@@ -191,7 +212,7 @@ def main():
         rows = lifetime(RecurrentAgent(model, "slow", seed), seed, standard_bodies(seed))
         record = {"seed": seed, "bodies": ["arm", "delayed_arm", "raw_drone"], "visits": rows}
     else:
-        record = trace(model, args.body or "arm", seed)
+        record = trace(model, args.body or ("tracker" if args.centered else "arm"), seed)
     if args.output:
         args.output.parent.mkdir(exist_ok=True, parents=True)
         args.output.write_text(json.dumps(record, allow_nan=False, indent=2) + "\n")
