@@ -32,6 +32,8 @@ def sources():
     lab = ROOT / "lab"
     files = {lab / f"{stem}.py" for stem in ("api", "camera", "layers", "life", "plugs", "watch/session")}
     files.update((lab / "worlds").glob("*.py"))
+    if "lab.watch.storage" in sys.modules:
+        files.add(lab / "watch/storage.py")
     for name, module in tuple(sys.modules.items()):
         if name == "network" or name == "lab.brains" or name.startswith("lab.brains."):
             if getattr(module, "__file__", None):

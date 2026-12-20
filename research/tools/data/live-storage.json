@@ -1,0 +1,355 @@
+{
+  "brain": "stack",
+  "seed": 0,
+  "ticks": 138,
+  "visits": [
+    {
+      "layout": "tracker",
+      "tick": 6,
+      "sensors": 4,
+      "motors": 2,
+      "columns": [
+        149,
+        29
+      ],
+      "dense_bytes": 184336,
+      "stored_bytes": 184336,
+      "weight_bytes": 5000,
+      "estimator_covariance_bytes": 7920,
+      "estimator_dense_bytes": 7744
+    },
+    {
+      "layout": "tracker:y_motor=False",
+      "tick": 12,
+      "sensors": 8,
+      "motors": 3,
+      "columns": [
+        291,
+        57
+      ],
+      "dense_bytes": 703440,
+      "stored_bytes": 703440,
+      "weight_bytes": 19080,
+      "estimator_covariance_bytes": 14784,
+      "estimator_dense_bytes": 51200
+    },
+    {
+      "layout": "tracker:blink=True",
+      "tick": 18,
+      "sensors": 13,
+      "motors": 5,
+      "columns": [
+        527,
+        89
+      ],
+      "dense_bytes": 2285200,
+      "stored_bytes": 984888,
+      "weight_bytes": 55520,
+      "estimator_covariance_bytes": 29200,
+      "estimator_dense_bytes": 212992
+    },
+    {
+      "layout": "tracker:camera=False,retina=True",
+      "tick": 24,
+      "sensors": 29,
+      "motors": 7,
+      "columns": [
+        1037,
+        183
+      ],
+      "dense_bytes": 8870864,
+      "stored_bytes": 1904232,
+      "weight_bytes": 242048,
+      "estimator_covariance_bytes": 347072,
+      "estimator_dense_bytes": 2021184
+    },
+    {
+      "layout": "tracker:camera=False,ears=True",
+      "tick": 30,
+      "sensors": 47,
+      "motors": 9,
+      "columns": [
+        1717,
+        267
+      ],
+      "dense_bytes": 24155024,
+      "stored_bytes": 2988104,
+      "weight_bytes": 647728,
+      "estimator_covariance_bytes": 790128,
+      "estimator_dense_bytes": 8133632
+    },
+    {
+      "layout": "tracker:camera=False,sonar=True",
+      "tick": 36,
+      "sensors": 51,
+      "motors": 11,
+      "columns": [
+        2125,
+        295
+      ],
+      "dense_bytes": 36821200,
+      "stored_bytes": 3287784,
+      "weight_bytes": 869360,
+      "estimator_covariance_bytes": 796864,
+      "estimator_dense_bytes": 10604736
+    },
+    {
+      "layout": "tracker:sonar=True",
+      "tick": 42,
+      "sensors": 57,
+      "motors": 13,
+      "columns": [
+        2661,
+        337
+      ],
+      "dense_bytes": 57555920,
+      "stored_bytes": 3822568,
+      "weight_bytes": 1216112,
+      "estimator_covariance_bytes": 816016,
+      "estimator_dense_bytes": 14942208
+    },
+    {
+      "layout": "cartpole",
+      "tick": 48,
+      "sensors": 62,
+      "motors": 14,
+      "columns": [
+        3047,
+        369
+      ],
+      "dense_bytes": 75362960,
+      "stored_bytes": 4164824,
+      "weight_bytes": 1514264,
+      "estimator_covariance_bytes": 831344,
+      "estimator_dense_bytes": 19166432
+    },
+    {
+      "layout": "drone",
+      "tick": 54,
+      "sensors": 70,
+      "motors": 16,
+      "columns": [
+        3771,
+        419
+      ],
+      "dense_bytes": 115168016,
+      "stored_bytes": 4991832,
+      "weight_bytes": 2115112,
+      "estimator_covariance_bytes": 884200,
+      "estimator_dense_bytes": 27606880
+    },
+    {
+      "layout": "drone:raw=True",
+      "tick": 60,
+      "sensors": 78,
+      "motors": 18,
+      "columns": [
+        4559,
+        469
+      ],
+      "dense_bytes": 168035536,
+      "stored_bytes": 5347032,
+      "weight_bytes": 2848568,
+      "estimator_covariance_bytes": 937920,
+      "estimator_dense_bytes": 38220000
+    },
+    {
+      "layout": "forager",
+      "tick": 66,
+      "sensors": 94,
+      "motors": 20,
+      "columns": [
+        5745,
+        575
+      ],
+      "dense_bytes": 266685200,
+      "stored_bytes": 5435728,
+      "weight_bytes": 4324840,
+      "estimator_covariance_bytes": 1152696,
+      "estimator_dense_bytes": 65696224
+    },
+    {
+      "layout": "arm",
+      "tick": 72,
+      "sensors": 102,
+      "motors": 22,
+      "columns": [
+        6693,
+        619
+      ],
+      "dense_bytes": 361435280,
+      "stored_bytes": 5450576,
+      "weight_bytes": 5466440,
+      "estimator_covariance_bytes": 1207288,
+      "estimator_dense_bytes": 84095328
+    },
+    {
+      "layout": "quad",
+      "tick": 78,
+      "sensors": 123,
+      "motors": 26,
+      "columns": [
+        8851,
+        745
+      ],
+      "dense_bytes": 631161808,
+      "stored_bytes": 6983696,
+      "weight_bytes": 8715344,
+      "estimator_covariance_bytes": 1977680,
+      "estimator_dense_bytes": 146673072
+    },
+    {
+      "layout": "quad:course='open'",
+      "tick": 84,
+      "sensors": 144,
+      "motors": 30,
+      "columns": [
+        11345,
+        871
+      ],
+      "dense_bytes": 1035741328,
+      "stored_bytes": 8512848,
+      "weight_bytes": 13076408,
+      "estimator_covariance_bytes": 2753224,
+      "estimator_dense_bytes": 234457344
+    },
+    {
+      "layout": "quad:course='mixed'",
+      "tick": 90,
+      "sensors": 165,
+      "motors": 34,
+      "columns": [
+        14175,
+        997
+      ],
+      "dense_bytes": 1615397072,
+      "stored_bytes": 10042000,
+      "weight_bytes": 18718976,
+      "estimator_covariance_bytes": 3533920,
+      "estimator_dense_bytes": 351714000
+    },
+    {
+      "layout": "quad:course='pillars'",
+      "tick": 96,
+      "sensors": 186,
+      "motors": 38,
+      "columns": [
+        17341,
+        1123
+      ],
+      "dense_bytes": 2415771280,
+      "stored_bytes": 11571152,
+      "weight_bytes": 25812392,
+      "estimator_covariance_bytes": 4319768,
+      "estimator_dense_bytes": 502708896
+    },
+    {
+      "layout": "scene",
+      "tick": 102,
+      "sensors": 188,
+      "motors": 40,
+      "columns": [
+        18333,
+        1137
+      ],
+      "dense_bytes": 2699133264,
+      "stored_bytes": 11640384,
+      "weight_bytes": 27581928,
+      "estimator_covariance_bytes": 4327696,
+      "estimator_dense_bytes": 523058112
+    },
+    {
+      "layout": "scene:twin=True",
+      "tick": 108,
+      "sensors": 190,
+      "motors": 42,
+      "columns": [
+        19341,
+        1151
+      ],
+      "dense_bytes": 3003192656,
+      "stored_bytes": 11716560,
+      "weight_bytes": 29407528,
+      "estimator_covariance_bytes": 4335720,
+      "estimator_dense_bytes": 543944160
+    },
+    {
+      "layout": "rough:body='drone'",
+      "tick": 114,
+      "sensors": 198,
+      "motors": 44,
+      "columns": [
+        21025,
+        1201
+      ],
+      "dense_bytes": 3547944208,
+      "stored_bytes": 12250080,
+      "weight_bytes": 33313208,
+      "estimator_covariance_bytes": 4401872,
+      "estimator_dense_bytes": 616115808
+    },
+    {
+      "layout": "rough:body='arm'",
+      "tick": 120,
+      "sensors": 206,
+      "motors": 46,
+      "columns": [
+        22773,
+        1245
+      ],
+      "dense_bytes": 4161276432,
+      "stored_bytes": 12265824,
+      "weight_bytes": 37539864,
+      "estimator_covariance_bytes": 4465216,
+      "estimator_dense_bytes": 694404576
+    },
+    {
+      "layout": "rough:body='cartpole'",
+      "tick": 126,
+      "sensors": 211,
+      "motors": 47,
+      "columns": [
+        23787,
+        1277
+      ],
+      "dense_bytes": 4539616784,
+      "stored_bytes": 12274080,
+      "weight_bytes": 40162672,
+      "estimator_covariance_bytes": 4490416,
+      "estimator_dense_bytes": 745758400
+    },
+    {
+      "layout": "rough:body='quad',course='open',noise=0.01,delay=1,lag=0.0,toss=1.0",
+      "tick": 132,
+      "sensors": 232,
+      "motors": 51,
+      "columns": [
+        27867,
+        1403
+      ],
+      "dense_bytes": 6228304784,
+      "stored_bytes": 13807392,
+      "weight_bytes": 51732376,
+      "estimator_covariance_bytes": 5288032,
+      "estimator_dense_bytes": 988342272
+    },
+    {
+      "layout": "tracker",
+      "tick": 138,
+      "sensors": 232,
+      "motors": 51,
+      "columns": [
+        27867,
+        1403
+      ],
+      "dense_bytes": 6228304784,
+      "stored_bytes": 13268128,
+      "weight_bytes": 51732376,
+      "estimator_covariance_bytes": 5288032,
+      "estimator_dense_bytes": 988342272
+    }
+  ],
+  "layouts": 22,
+  "ticks_per_visit": 6,
+  "faults": 0
+}

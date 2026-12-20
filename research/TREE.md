@@ -2171,3 +2171,17 @@ the trap, and a rule: forget physics fast, keep values.
 - **20 December, simple picture layer.** The updated memory measurement
   for [senses](results/senses.json) reproduced the original trajectories.
   The revised memory score is 0.18783 and overall is 0.28975.
+- **20 December, keeping unused wires affordable.** The [viewer study](branches/S1-stack.md#memory-across-many-bodies)
+  tested L80 and L87 together. After 22 short visits the controller and
+  estimator stored 18.21 MiB of covariance data and indices. Their original
+  dimensions would require 6,882.33 MiB. Weights and other arrays remain
+  separate. The 138-tick inventory repeated exactly, including return to the
+  original tracker. No learning rule changed. The single-body dense bench
+  remains the control. Long returns and fully active devices need separate
+  checks.
+- **20 December, measurement interruption.** At 15:25 UTC several
+  unrelated experiment terminals received a termination signal. The cause
+  is unknown. The lead retained completed trials and restarted interrupted
+  ones, keeping the seed cohorts and independent checkpoint labels. The
+  first complete route comparison survived and was kept. The first compact
+  restart comparison had no completed record and was started from birth.

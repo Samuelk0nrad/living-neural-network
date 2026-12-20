@@ -59,12 +59,12 @@ def main():
 
     from .archive import LifeFile
     from .server import make_app
-    from .session import Session
+    from .storage import LiveSession
 
     with ExitStack() as context:
         try:
             archive = context.enter_context(LifeFile(args.keep)) if args.keep is not None else None
-            session = Session(args.brain, args.world, args.seed, archive=archive)
+            session = LiveSession(args.brain, args.world, args.seed, archive=archive)
         except (ValueError, SyntaxError, TypeError, OSError) as error:
             parser.error(str(error))
         if archive is not None:

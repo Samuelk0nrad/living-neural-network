@@ -112,3 +112,58 @@ next readings and sent identical commands at every step. The longer
 with an extra restart during camera learning. It compares all of the
 above plus the actual motor outputs, feeling and comparison trajectories
 against one uninterrupted session. The files it writes are temporary.
+
+### Memory across many bodies
+
+Each body gets its own wiring in the viewer. Keeping all those wires can
+make the model allocate a matrix for pairs of features that have never
+been active together. This can prevent a long session from continuing.
+Two representations in the [live viewer](../../lab/watch/storage.py)
+preserve the existing calculations.
+
+- Steady already sets links between its active and inactive features
+  to zero on a change of layout. The viewer stores each surviving square
+  section and its column numbers, and supplies the prior diagonal for
+  columns without updates. Planning may read an arbitrary subset without
+  changing that partition. A learner that keeps its cross terms continues
+  to use dense storage.
+- Belief needs those cross terms. For each sensor it stores every pair of
+  columns that sensor has ever used, including earlier combinations it
+  does not currently see. Wires that have never participated in an update
+  for that sensor still have their initial uncertainty. The first update
+  involving one allocates its row and column.
+
+The [inventory](../tools/data/live-storage.json) followed the viewer menu
+in order, spent six ticks on each of 22 layouts and returned to the first
+tracker. All 138 ticks had correctly sized finite commands and forecasts
+where supplied, with no wiring faults. These short visits test allocation.
+The colour cameras are still exploring at six ticks. They have not opened
+the learned visual features. The two camera tasks and the long restart
+test examine those separately.
+
+| Number of layouts | Controller dense MiB | Controller stored MiB | Estimator dense MiB | Estimator stored MiB |
+|---:|---:|---:|---:|---:|
+| 1 | 0.18 | 0.18 | 0.007 | 0.008 |
+| 5 | 23.04 | 2.85 | 7.76 | 0.75 |
+| 10 | 160.25 | 5.10 | 36.45 | 0.89 |
+| 15 | 1,540.56 | 9.58 | 335.42 | 3.37 |
+| 22 | 5,939.77 | 13.17 | 942.56 | 5.04 |
+
+The numbers cover only covariance matrices and their indexing arrays.
+The dense columns are calculated from the original dimensions and item
+size. The stored columns count actual array bytes. Other costs remain.
+For instance, Steady's model weights alone occupied another 49.34 MiB at
+the last new layout. An earlier sizing pass assumed both colour encoders
+had opened. That would have required about 6.5 GiB just for the two dense
+controller matrices. The table reports the actual six-tick protocol.
+
+```sh
+PYTHONPATH=. uv run python research/tools/live_storage.py
+PYTHONPATH=. uv run python -m unittest lab.tests.test_storage
+```
+
+The independent repeat matched the inventory byte for byte. The dense
+learner remains the control in the benchmark. Tests compare every weight
+and uncertainty after partially overlapping layouts, a full return,
+random subsets, new sensors, failures, a save and restoration. Covering
+all devices used at once would still require large dense blocks.
