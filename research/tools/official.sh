@@ -21,6 +21,6 @@ lives=all
 if [ "${CAMERA:-0}" = 1 ]; then lives=all,camera; fi
 uv run -m lab.bench "$spec" --lives "$lives,exam" --jobs "$jobs" --name "$name" --resume "official-$name"
 if [ -f "$results/$name-builder.json" ]; then
-    PYTHONPATH=. uv run python research/tools/compare.py "$name-builder" "$name"
+    PYTHONPATH=. uv run python research/tools/compare.py "$name-builder" "$name" --verify
 fi
 PYTHONPATH=. uv run python research/tools/show.py --seeds "$name"

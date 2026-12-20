@@ -170,8 +170,9 @@ remove the noise and the lateness, which leaves "slow motors only" (+0.11 in the
 drone with the old planner inside). The slow motors are the core's own business: it
 has to know what it commanded a moment ago (L40).
 
-The same question for the repaired core `steady`, each ingredient alone (last 5
-minutes, 3 seeds; raw output in `tools/data/parts-steady-*.txt`):
+The same question for the repaired core `steady`. The last five minutes of
+three full-length seeds are recorded in `tools/data/parts-steady-*.txt`
+and `tools/data/parts2-steady-*.txt`.
 
 | | drone | arm | cartpole (the three seeds) |
 |---|---|---|---|
@@ -179,7 +180,12 @@ minutes, 3 seeds; raw output in `tools/data/parts-steady-*.txt`):
 | noise only | +0.18 | +0.26 | +0.39 (0.33, 0.54, 0.30) |
 | late readings only | +0.74 | +0.65 | +0.80 (0.80, 0.77, 0.83) |
 | slow motors only | +0.69 | +0.62 | +0.64 (0.75, 0.47, 0.70) |
+| late readings and slow motors | +0.48 | +0.48 | +0.67 (0.76, 0.55, 0.72) |
 | all three (the bench's life) | +0.02 | +0.06 | +0.37 |
+
+The missing combination was finished on 20 December. Holding delay and
+motor lag fixed, adding noise costs 0.46 on the drone, 0.42 on the arm
+and 0.30 on the cartpole. This is the comparison that motivates `echo`.
 
 `steady` no longer loses everything to late readings or slow motors alone, as the
 planner did in the drone. The noise alone still takes most of what it can do, in all
@@ -1749,12 +1755,14 @@ Not done:
   differ by up to 0.06;
 - from 1.1 and 1.3.1: the milliseconds per tick are wall time and depend on how busy
   the machine is; the time the process itself used would not;
-- known flaws: the `junk` part of the plug score is divided by another life's number;
-  `exam_rough` is mild; the "visible" number of `blink` is the mean over all ticks,
-  hidden ones included; the live
-  viewer has no drawing for the small picture of `see`, the sound and the exam
-  bodies (the rough bodies can be watched since 19 December: they are drawn as the
-  body behind the noisy nerves; `scene` is drawn with its picture).
+- On 20 December the viewer gained the small retina and four microphone traces.
+  It uses the same first-body wiring and random baseline as the single-body bench.
+  An extra sensor read at startup used to shift the audio noise by a frame.
+  The results dashboard now separates partial groups and the old memory measure,
+  and shows the metrics and internal statistics of each seed.
+- Known flaws include the `junk` ratio depending on another life, the mild
+  disturbance in `exam_rough`, the `visible` number of `blink` including hidden
+  ticks, and no drawing of the exam bodies.
 
 ## What the levels taught
 
@@ -1948,3 +1956,10 @@ the trap, and a rule: forget physics fast, keep values.
   `echo`. The lead restarted verification and the no-noise comparison, added
   checkpoints for completed seeds, repaired the empty cartpole comparison and
   began the two-life memory refresh. L63–L67 preserve the unchosen belief ideas.
+- **20 December, integration check.** The planned layers were connected as
+  [stack](../lab/brains/stack.py). It ran 0.4% of each of the 24 public lives,
+  seed 2, without a brain exception or malformed command. This tests that the
+  interfaces fit. No claim about learned performance follows from such short
+  runs. The viewer now replays single-body commands exactly in the short
+  tests on a tracker, sound, junk sensors and a quadcopter among obstacles.
+  All three original reflex2 submissions are preserved as `*-builder.json`.

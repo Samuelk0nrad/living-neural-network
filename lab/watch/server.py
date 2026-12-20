@@ -13,6 +13,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
+from ..suite import partial_scores
 from .session import BODIES, SPEEDS, Session, parse_body
 
 STATIC = Path(__file__).parent / "static"
@@ -47,8 +48,12 @@ def glossary() -> dict:
 def summary(data: dict) -> dict:
     """The part of a result file the overview needs."""
     lives = {}
+    legacy = False
     for name, life in data.get("lives", {}).items():
         curve = [v for v in life.get("curve") or [] if v is not None]
+        metrics = life.get("metrics") or {}
+        if any(k.endswith("kept") and k[:-4] + "held" not in metrics for k in metrics):
+            legacy = True
         lives[name] = {
             "mean": sum(curve) / len(curve) if curve else None,
             "ms_per_tick": life.get("ms_per_tick"),
@@ -56,7 +61,11 @@ def summary(data: dict) -> dict:
             "crashed": not life.get("metrics") and bool(life.get("errors")),
         }
     keys = ("brain", "seeds", "scale", "scores", "crashed")
-    return {**{k: data.get(k) for k in keys}, "lives": lives}
+    return {
+        **{k: data.get(k) for k in keys}, "lives": lives,
+        "partial": partial_scores(lives, data.get("scores") or {}),
+        "legacy_memory": legacy,
+    }
 
 
 def result_path(name: str) -> Path:
@@ -121,8 +130,13 @@ def results_routes(app: FastAPI, session: Session):
                 session.reset_clock()
             return session.error
 
-        error = await asyncio.to_thread(restart)
-        return {"ok": not error, "error": error.strip().splitlines()[-1] if error else ""}
+        try:
+            error = await asyncio.to_thread(restart)
+        except (ValueError, SyntaxError, TypeError) as problem:
+            raise HTTPException(400, str(problem)) from problem
+        if error:
+            raise HTTPException(400, error.strip().splitlines()[-1])
+        return {"ok": True, "error": ""}
 
 
 def make_app(session: Session) -> FastAPI:

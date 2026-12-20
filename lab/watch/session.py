@@ -20,6 +20,7 @@ from collections import deque
 import numpy as np
 
 from ..brains import load
+from ..camera import check_camera
 from ..life import Wanderer, Wiring
 from ..worlds import DT, WORLDS
 from ..worlds import cartpole as cartpole_module
@@ -39,6 +40,10 @@ BODIES = {
     "tracker": "tracker",
     "tracker:y_motor=False": "tracker · one thruster",
     "tracker:blink=True": "tracker · blinking target",
+    "tracker:camera=False,retina=True": "tracker · 9×9 picture",
+    "tracker:camera=False,ears=True": "tracker · microphones",
+    "tracker:camera=False,sonar=True": "tracker · sonar only",
+    "tracker:sonar=True": "tracker · camera and sonar",
     "cartpole": "cartpole",
     "drone": "drone",
     "drone:raw=True": "drone · raw rotors",
@@ -46,6 +51,7 @@ BODIES = {
     "arm": "arm",
     "quad": "quad · 3D drone",
     "quad:course='open'": "quad · open room",
+    "quad:course='mixed'": "quad · obstacle course",
     "quad:course='pillars'": "quad · pillars",
     "scene": "scene · the tracker with a camera picture",
     "scene:twin=True": "scene · camera picture, with a twin of the target",
@@ -124,10 +130,14 @@ class Body:
         world_seed = seed * 1000 + index
         make = WORLDS[self.world_name]
         self.world = make(seed=world_seed, **options)
-        self.wiring = Wiring(seed, key)
+        # A fresh body must match the benchmark for this seed, whichever
+        # display name or option spelling the viewer used to select it.
+        self.wiring = Wiring(seed, f"#{index}")
         self.shadows = {policy: make(seed=world_seed, **options) for policy in ("expert", "still", "random")}
-        self.wanderer = Wanderer(world_seed)
-        self.senses = self.world.sense()
+        self.wanderer = Wanderer(seed)
+        # Session.sync takes the first reading. Some sensors draw fresh noise
+        # on every call, so sampling here too would skip the first audio frame.
+        self.senses: dict[str, np.ndarray] = {}
         self.flips: dict[str, bool] = {}
         self.swaps: dict[str, bool] = {}
         self.window = np.zeros((WINDOW, 4))  # valence of brain, expert, still, random
@@ -213,12 +223,19 @@ class Session:
 
     def start(self, spec: str, seed: int, world: str):
         """A new life: new brain, new bodies, empty charts."""
+        name, _ = parse_body(world)
+        try:
+            brain = load(spec)(int(seed))
+        except Exception as error:
+            raise ValueError(f"Cannot create {spec!r}: {error}") from error
+        if name == "scene":
+            check_camera(brain)
         self.spec, self.seed = spec, int(seed)
         self.bodies: dict[str, Body] = {}
         self.body: Body | None = None
         self.attached: dict = {}
         self.error = ""
-        self.brain = None
+        self.brain = brain
         self.ticks = 0
         self.valence = 0.0
         self.commands: dict[str, np.ndarray] = {}
@@ -234,10 +251,6 @@ class Session:
         self.rate_log.clear()
         self.stats: dict = {}
         self.stats_at = 0.0
-        try:
-            self.brain = load(spec)(self.seed)
-        except Exception:
-            self.fail(traceback.format_exc())
         self.enter(world)
         self.mark(f"new brain {spec} · seed {self.seed}")
 
@@ -265,10 +278,13 @@ class Session:
         body.senses = body.world.sense()
 
     def enter(self, key: str):
+        if parse_body(key)[0] == "scene":
+            check_camera(self.brain)
         if key not in self.bodies:
             self.bodies[key] = Body(key, self.seed, len(self.bodies))
         self.body = self.bodies[key]
         self.valence = 0.0
+        self.commands, self.actions = {}, {}
         self.sync()
 
     def mark(self, label: str, kind: str = "info"):
@@ -511,10 +527,18 @@ class Session:
             alias, order, sign = body.wiring.plugs[port.name]
             item = {"alias": alias, "name": port.name, "size": port.size, "modality": port.modality}
             if port.kind == "sensor":
-                item["values"] = rounded(seen[alias])
+                values = seen[alias]
+                # The full colour frame is already sent in view.picture. A bar for
+                # each of 49,152 values used more bandwidth than the picture itself.
+                if port.modality == "image" and port.size > 1024:
+                    image = values.reshape(port.shape)
+                    bands = image.reshape(port.shape[0], -1, port.shape[-1] if image.ndim == 3 else 1)
+                    values = bands.mean(axis=1).ravel()
+                    item["summary"] = "row means"
+                item["values"] = rounded(values)
                 item["failed"] = port.name in body.wiring.failed
                 guess = prediction.get(alias) if isinstance(prediction, dict) else None
-                if guess is not None and np.size(guess) == port.size:
+                if guess is not None and np.size(guess) == len(values) == port.size:
                     item["prediction"] = rounded(guess)
                 sensors.append(item)
             else:
@@ -540,13 +564,20 @@ class Session:
         if name == "tracker":
             camera = world.has["camera"] and "camera" not in body.wiring.failed
             view["sees"] = bool(camera and (not world.blink or world.visible))
-            view["sonar"] = rounded(world.pos + world.sonar_reading) if world.has["sonar"] else None
+            sonar = world.has["sonar"] and "sonar" not in body.wiring.failed
+            view["sonar"] = rounded(world.pos + world.sonar_reading) if sonar else None
+            for sensor in ("retina", "ears"):
+                if sensor in body.senses:
+                    values = body.senses[sensor]
+                    view[sensor] = rounded(np.zeros_like(values) if sensor in body.wiring.failed else values)
             view["has"] = dict(world.has)
             view["thrust"] = rounded(world._thrust(self.actions)) if self.actions else [0, 0]
         elif name == "scene":
             view["thrust"] = rounded(world.body._thrust(self.actions)) if self.actions else [0, 0]
             n = world.pixels
             picture = np.asarray(body.senses["picture"]).reshape(n, n, 3)[::-1]  # row 0 is the lowest y: top row first
+            if "picture" in body.wiring.failed:
+                picture = np.zeros_like(picture)
             pixels = (np.clip(picture, 0.0, 1.0) * 255).astype(np.uint8)
             view["picture"] = {"n": n, "rgb": base64.b64encode(pixels.tobytes()).decode()}
         elif name == "cartpole":

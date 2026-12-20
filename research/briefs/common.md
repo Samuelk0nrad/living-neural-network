@@ -59,8 +59,8 @@ you believe, and say so when a claim does not hold.
   `network.py` and everything else outside `lab/` and `research/`,
   `research/tree.json`, `research/TREE.md`, `research/briefs/`, `research/tools/`. If you think one of
   them has a bug or a missing hook, say so in your final message; do not change it.
-- No git commits, no pushes, no stash, no checkout, no branch changes. The working
-  tree is shared and nothing here is committed yet.
+- The working tree is shared. Only the lead commits and pushes. Keep other
+  builders' changes intact.
 
 ## The exam rule
 
@@ -107,11 +107,10 @@ OMP_NUM_THREADS=1 uv run -m lab.bench "<layer>:inner='<brain>'" --lives pilot --
 PYTHONPATH=. OMP_NUM_THREADS=1 uv run python path/to/your/script.py     # own scripts, from the repo root
 ```
 
-- The machine has 28 cores, shared by up to three builders and the project lead. Use
-  at most 6 jobs at a time (one bench run with `--jobs 6`, or the same number of own
-  processes), unless your brief gives a lower limit for the start. When a branch is
-  handed in, the lead runs the whole bench on it with 10 to 12 processes for about an
-  hour; the machine is then full and everything is slower.
+- This machine has 28 logical CPUs. Sustained runs on the fast cores reached
+  100 °C on 20 December. Current builders share the cooler cores with the lead.
+  Prefix long commands here with `nice -n 8 taskset -c 16-27`, use the number
+  of workers agreed with the lead and keep NumPy at one thread per worker.
 - A full life is 60,000 ticks or more. At 3 ms per tick that is 3 minutes per seed, so
   a full-length run of a few lives takes many minutes. Run long things in the
   background with a generous timeout (the default background limit of 30 minutes has
@@ -130,8 +129,11 @@ PYTHONPATH=. OMP_NUM_THREADS=1 uv run python path/to/your/script.py     # own sc
   `--per-seed` prints them. Look at the seeds one by one before you believe a mean: in
   several lives two good seeds and one that sits at a wall give a mean that describes
   none of them.
-- Results are written at the end of a bench run only. `lab.bench.run(...)` from a
-  script saves nothing; `lab.life.live(life, seed, brain=...)` runs one life and gives
+- The bench publishes the final file atomically at the end. Use
+  `--resume <branch>-builder` to save a checkpoint after each successful
+  life and seed. `lab.bench.run(..., resume="...")` can do the same from a
+  script. Leave `official-*` labels for the independent check.
+  `lab.life.live(life, seed, brain=...)` runs one life and gives
   you the record. `watch=` gives a function the world at every tick: for measuring
   only, never for a brain. Examples: `research/round-2/experiments/` and
   `research/branches/1.3-experiments/`.

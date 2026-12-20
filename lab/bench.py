@@ -20,6 +20,7 @@ for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 import argparse  # noqa: E402
 import hashlib  # noqa: E402
 import json  # noqa: E402
+import re  # noqa: E402
 import time  # noqa: E402
 from concurrent.futures import ProcessPoolExecutor, as_completed  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -27,9 +28,12 @@ from pathlib import Path  # noqa: E402
 import numpy as np  # noqa: E402
 
 from .brains import load  # noqa: E402
+from .camera import check_camera  # noqa: E402
 from .checkpoint import completed_life  # noqa: E402
 from .life import Record, live  # noqa: E402
-from .suite import CAMERA, EXAM, LIVES, MEMORY, PROPERTIES, Performance, measure, properties, segment_means  # noqa: E402
+from .suite import (  # noqa: E402
+    CAMERA, EXAM, LIVES, MEMORY, PROPERTIES, Performance, measure, partial_scores, properties, segment_means,
+)
 from .worlds import DT  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
@@ -92,6 +96,8 @@ def _one_life(job, resume=None):
     spec, life_name, seed, scale, stamp = job
     life = LIVES[life_name].scaled(scale)
     brain = load(spec)(seed)
+    if life_name in CAMERA:
+        check_camera(brain)
     if resume:
         record, reused = completed_life(CACHE, resume, stamp, spec, life, seed, brain)
         if reused:
@@ -104,6 +110,19 @@ def _one_life(job, resume=None):
 def run(spec: str, lives: list[str], seeds: list[int], scale: float = 1.0, jobs: int | None = None,
         quiet=False, resume: str | None = None):
     """Run `spec` through `lives` and return the full result dictionary."""
+    if not seeds or min(seeds) < 0 or len(set(seeds)) != len(seeds):
+        raise ValueError("Choose distinct, non-negative seeds.")
+    if not lives or len(set(lives)) != len(lives):
+        raise ValueError("Choose one or more distinct lives.")
+    if jobs is not None and jobs < 1:
+        raise ValueError("--jobs must be positive.")
+    if not np.isfinite(scale) or scale <= 0:
+        raise ValueError("--scale must be positive and finite.")
+    for name in lives:
+        for phase in LIVES[name].scaled(scale).phases:
+            ticks = [0, *(round(m * 60 / DT) for m, _ in phase.events), round(phase.minutes * 60 / DT)]
+            if any(a >= b for a, b in zip(ticks, ticks[1:])):
+                raise ValueError(f"--scale is too small for {name}. Every segment needs at least one tick.")
     stamp = _source_stamp()
     work = [(spec, life, seed, scale, stamp) for life in lives for seed in seeds]
     # Start expensive image lives early. Collect in completion order, score in seed order.
@@ -111,7 +130,7 @@ def run(spec: str, lives: list[str], seeds: list[int], scale: float = 1.0, jobs:
     records: dict[str, dict[int, Record]] = {life: {} for life in lives}
     references: dict[str, dict[int, dict]] = {life: {} for life in lives}
     started = time.perf_counter()
-    with ProcessPoolExecutor(max_workers=jobs or min(len(work), os.cpu_count() or 1)) as pool:
+    with ProcessPoolExecutor(max_workers=min(len(work), jobs or os.process_cpu_count() or 1)) as pool:
         futures = [pool.submit(_one_life, job, resume) for job in work]
         for done, future in enumerate(as_completed(futures), 1):
             life, seed, record, ref = future.result()
@@ -157,12 +176,15 @@ def run(spec: str, lives: list[str], seeds: list[int], scale: float = 1.0, jobs:
 
 
 def show(result: dict, per_seed: bool = False) -> None:
+    def fmt(metrics):
+        return "  ".join(f"{key} {value:+.2f}" if value is not None else f"{key} n/a" for key, value in metrics.items())
+
     print(f"\n{result['brain']}   (seeds {result['seeds']}, scale {result['scale']})")
     for life, data in result["lives"].items():
         if data["metrics"] is None:
             print(f"  {life:12s} CRASHED: {data['errors'][0].strip().splitlines()[-1]}")
             continue
-        numbers = "  ".join(f"{key} {value:+.2f}" for key, value in data["metrics"].items())
+        numbers = fmt(data["metrics"])
         extra = f"  [{data['ms_per_tick']:.2f} ms/tick"
         if data["prediction_skill"] is not None:
             extra += f", prediction {data['prediction_skill']:+.2f}"
@@ -171,9 +193,26 @@ def show(result: dict, per_seed: bool = False) -> None:
         print(f"  {life:12s} {numbers}{extra}]")
         if per_seed:
             for seed, alone in zip(result["seeds"], data.get("per_seed") or []):
-                print(f"  {'':12s} seed {seed}: " + "  ".join(f"{key} {value:+.2f}" for key, value in alone.items()))
+                print(f"  {'':12s} seed {seed}: {fmt(alone)}")
     scores = result["scores"]
-    print("  " + "  ".join(f"{key} {scores[key]:.2f}" for key in (*PROPERTIES, "overall", "rough", "camera", "exam") if key in scores))
+    partial = partial_scores(result["lives"], scores)
+    print("  " + "  ".join(f"{key} {scores[key]:.2f}{'*' if key in partial else ''}"
+                            for key in (*PROPERTIES, "overall", "rough", "camera", "exam") if key in scores))
+    if partial:
+        print("  * Measured on only part of the group.")
+
+
+def result_name(brain, name, scale, first_seed, count):
+    """Keep distinct seed cohorts and quick runs out of the default result file."""
+    if name is None:
+        name = re.sub(r"[^\w.-]+", "-", brain.replace("=", "").replace("'", "")).strip("-")
+        if first_seed or count != 3:
+            name += f"-seeds-{first_seed}-{first_seed + count - 1}"
+    if not re.fullmatch(r"[\w.-]+", name) or name in (".", ".."):
+        raise ValueError("Use letters, numbers, underscores, dots or dashes in --name.")
+    if scale != 1.0:
+        name += f"-x{scale:g}"
+    return name
 
 
 def main():
@@ -185,6 +224,7 @@ def main():
         help="comma-separated life names and groups: 'all' (default: every standard life), 'camera', 'exam'",
     )
     parser.add_argument("--seeds", type=int, default=3, help="how many seeds (default 3)")
+    parser.add_argument("--first-seed", type=int, default=0, help="first seed in the run, e.g. 3 for seeds 3, 4, 5")
     parser.add_argument("--scale", type=float, default=1.0, help="multiply every duration (0.25 = quick look)")
     parser.add_argument("--jobs", type=int, default=None, help="parallel processes")
     parser.add_argument("--name", default=None, help="name of the result file (default: the brain spec)")
@@ -193,15 +233,17 @@ def main():
     args = parser.parse_args()
 
     lives = choose_lives(args.lives)
-    result = run(args.brain, lives, list(range(args.seeds)), args.scale, args.jobs, resume=args.resume)
+    try:
+        name = result_name(args.brain, args.name, args.scale, args.first_seed, args.seeds)
+        seeds = list(range(args.first_seed, args.first_seed + args.seeds))
+        result = run(args.brain, lives, seeds, args.scale, args.jobs, resume=args.resume)
+    except ValueError as error:
+        parser.error(str(error))
     show(result, args.per_seed)
     RESULTS.mkdir(parents=True, exist_ok=True)
-    name = args.name or args.brain.replace(":", "-").replace("=", "").replace(",", "-")
-    if args.scale != 1.0:
-        name += f"-x{args.scale:g}"
     path = RESULTS / f"{name}.json"
     draft = path.with_suffix(f".{os.getpid()}.tmp")
-    draft.write_text(json.dumps(result, indent=1))
+    draft.write_text(json.dumps(result, indent=1, allow_nan=False))
     draft.replace(path)
     print(f"  saved {path}")
 

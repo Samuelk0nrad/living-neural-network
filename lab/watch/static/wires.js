@@ -47,7 +47,7 @@ function portHead(ctx, port, y, w, flags) {
 }
 
 function bars(ctx, port, y, w, color, marks) {
-  const n = port.size;
+  const n = port.values?.length || port.size;
   const slot = Math.min(30, (w - 2 * PAD) / n);
   const barW = Math.max(1, slot - (slot > 12 ? 6 : slot > 5 ? 2 : 1));
   const mid = y + BARS / 2;
@@ -99,6 +99,7 @@ export function drawWires(ctx, w, wires) {
   y += SECTION;
   for (const port of wires.sensors) {
     const flags = port.failed ? [["failed", COLORS.danger]] : [];
+    if (port.summary && !port.failed) flags.push([port.summary, COLORS.dim]);
     portHead(ctx, port, y, w, flags);
     bars(ctx, port, y + HEAD, w, port.failed ? COLORS.faint : COLORS.accent, [["prediction", "#f4f9ff"]]);
     y += HEAD + BARS + GAP;

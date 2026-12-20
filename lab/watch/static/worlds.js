@@ -123,7 +123,11 @@ function arrow(ctx, x, y, dx, dy, color) {
 }
 
 function tracker(ctx, w, h, v, trail) {
-  const f = frame(w, h, { x0: -1.6, x1: 1.6, y0: -1.6, y1: 1.6 });
+  const sensory = v.retina || v.ears;
+  const beside = sensory && w > 1.35 * h;
+  const side = beside ? Math.min(196, w * 0.32) : 0;
+  const bottom = sensory && !beside ? Math.min(122, h * 0.3) : 0;
+  const f = frame(w - side, h, { x0: -1.6, x1: 1.6, y0: -1.6, y1: 1.6 }, bottom);
   ctx.fillStyle = "rgba(132, 176, 255, 0.035)";
   ctx.strokeStyle = COLORS.hairlineStrong;
   ctx.lineWidth = 1;
@@ -137,7 +141,12 @@ function tracker(ctx, w, h, v, trail) {
   if (v.sees) crosshair(ctx, f.x(tx), f.y(ty), 0.08 * f.s, COLORS.spike);
   else {
     crosshair(ctx, f.x(tx), f.y(ty), 0.08 * f.s, COLORS.faint, true);
-    label(ctx, "unseen", f.x(tx), f.y(ty) + 0.17 * f.s, COLORS.faint);
+    label(ctx, sensory ? "target" : "unseen", f.x(tx), f.y(ty) + 0.17 * f.s, COLORS.faint);
+  }
+  if (sensory && v.decoy) {
+    const [x, y] = v.decoy;
+    crosshair(ctx, f.x(x), f.y(y), 0.065 * f.s, COLORS.inh, true);
+    label(ctx, "decoy", f.x(x), f.y(y) + 0.17 * f.s, COLORS.inh);
   }
   if (v.sonar) {
     const [sx, sy] = v.sonar;
@@ -159,6 +168,45 @@ function tracker(ctx, w, h, v, trail) {
   ctx.strokeStyle = COLORS.accent;
   ctx.lineWidth = 2;
   ctx.stroke();
+  if (sensory) {
+    const size = Math.max(18, beside ? Math.min(side - 28, h - 92) : bottom - 30);
+    const x = beside ? w - side / 2 - size / 2 : (w - size) / 2;
+    const y = beside ? (h - size + TOP) / 2 : h - size - 12;
+    if (v.retina) retina(ctx, x, y, size, v.retina);
+    else microphones(ctx, x, y, size, v.ears);
+  }
+}
+
+// These displays use the actual readings, including noise and cable faults.
+function retina(ctx, x, y, size, values) {
+  label(ctx, "9 × 9 sensor", x + size / 2, y - 10);
+  const cell = size / 9;
+  for (let row = 0; row < 9; row++) {
+    for (let col = 0; col < 9; col++) {
+      const i = ((8 - row) * 9 + col) * 2;
+      const a = values[i], b = values[i + 1];
+      ctx.fillStyle = `rgb(${9 + 245 * b}, ${20 + 210 * a}, ${37 + 195 * a + 45 * b})`;
+      ctx.fillRect(x + col * cell, y + row * cell, cell - 0.5, cell - 0.5);
+    }
+  }
+}
+
+function microphones(ctx, x, y, size, values) {
+  label(ctx, "4 microphones · 20 ms", x + size / 2, y - 10);
+  const count = values.length / 4;
+  for (let channel = 0; channel < 4; channel++) {
+    const mid = y + (channel + 0.5) * size / 4;
+    ctx.fillStyle = "rgba(132, 176, 255, 0.07)";
+    ctx.fillRect(x, mid - size / 8, size, size / 4 - 1);
+    ctx.strokeStyle = COLORS.accent;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < count; i++) {
+      const value = values[channel * count + i];
+      ctx.lineTo(x + i * size / (count - 1), mid - Math.tanh(value) * size / 9);
+    }
+    ctx.stroke();
+  }
 }
 
 // One thing on the scene's table, drawn as a sign of itself: its shape in its two colours.
@@ -542,7 +590,8 @@ export function facts(view) {
       const devices = Object.entries(view.has)
         .filter(([, on]) => on)
         .map(([name]) => name);
-      return `devices: ${devices.join(", ") || "none"}${view.sees ? "" : " · target unseen"}`;
+      const hint = view.retina ? " · blue target, red decoy" : view.ears ? " · two sound sources" : "";
+      return `devices: ${devices.join(", ") || "none"}${hint || (view.sees ? "" : " · target unseen")}`;
     }
     case "scene":
       return `a colour picture from above instead of the target's position · ${view.things.length} other things on the floor`;

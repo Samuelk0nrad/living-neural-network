@@ -899,6 +899,22 @@ body.results-page {
   margin-top: 4px;
   max-width: 360px;
 }
+.seed-scroll {
+  overflow: auto;
+  margin: 6px 0 12px;
+}
+.seed-table {
+  max-width: 620px;
+}
+.seed-table th:not(:first-child) {
+  padding-left: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+.seed-table tbody th {
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
 .life .error {
   margin: 0 0 4px;
 }

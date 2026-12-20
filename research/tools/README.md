@@ -8,7 +8,9 @@ lead's alone.
 |---|---|
 | `official.sh <brain> [name]` | the official measurement of a handed-in brain: every standard life and the exam, three seeds, full length, merged into one result file; the builder's own file is kept as `<name>-builder.json` and compared. `CAMERA=1` adds the camera lives |
 | `merge.py <base> <extra>` | merges a run on further lives into a brain's result file and recomputes the scores |
-| `compare.py <a> <b>` | lists every number that differs between two result files (the same code has to reproduce exactly) |
+| `compare.py <a> <b> --verify` | checks the brain, scale, seed list, metrics per seed and pooled, curves, events, command faults, errors, jerk, prediction and shared statistics. The repeat must include every original life. Wall time is excluded. It reports when the two memory windows differ |
+| `refresh_memory.py --jobs 3 <names>` | reruns the two memory lives, verifies the unchanged measurements, preserves old scores under `memory_v1` and replaces the result atomically |
+| `spans.py` | simulates two actions from identical states to check how well an action's effect can be predicted at different horizons. It counts surviving pairs |
 | `show.py [--wide] [--seeds] <names>` | prints result files as tables, side by side or with every seed alone |
 | `warm.py <processes>` | computes the bench's reference runs ahead of time; needed after any change in `lab/worlds/` or `lab/life.py` |
 | `rekey.py <old stamp> <new stamp>` | after a change that only adds something (a new world, a new option that existing lives do not use): copies the cached reference runs of the lives that did not change to the new stamp, so that they are not all computed again. The stamp is what `lab.bench._source_stamp()` returns: note it before the change (the stamps so far are in `research/TREE.md`, "Ideas about the test bench"). Check a few lives afresh afterwards. Never after a change to an existing body or to `lab/life.py` |

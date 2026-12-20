@@ -87,7 +87,28 @@ LIVES = {
 }
 
 PROPERTIES = ("competence", "speed", "adaptation", "plug", "memory", "state", "senses", "flight")
+# Partial runs are useful to a builder, but they must not compete with complete scores.
+REQUIRED = {
+    "competence": SOLO,
+    "speed": SOLO,
+    "adaptation": ("motor_flip", "arm_flip", "rule_swap"),
+    "plug": ("plug_sensor", "plug_motor", "lose_sensor", "junk", "tracker"),
+    "memory": MEMORY,
+    "state": ("blink",),
+    "senses": SENSES,
+    "flight": FLIGHT,
+    "rough": ROUGH,
+    "camera": CAMERA,
+    "exam": EXAM,
+}
+REQUIRED["overall"] = tuple(dict.fromkeys(life for key in PROPERTIES for life in REQUIRED[key]))
 BIN = round(10 / DT)  # learning curves are stored in 10-second bins
+
+
+def partial_scores(lives, scores) -> dict[str, list[str]]:
+    """For each incomplete score, list the lives still needed to compare it."""
+    missing = {key: [life for life in REQUIRED[key] if life not in lives] for key in scores if key in REQUIRED}
+    return {key: absent for key, absent in missing.items() if absent}
 
 
 def segment_means(record: Record, seconds=False) -> list[dict]:
@@ -120,9 +141,10 @@ class Performance:
                 self.floor[key, i] = max(mean["random"], mean["still"])
                 self.ceiling[key, i] = mean["expert"]
 
-    def __call__(self, segment: int, first: float | None = None, last: float | None = None, tagged=False) -> float:
+    def __call__(self, segment: int, first: float | None = None, last: float | None = None, tagged=False) -> float | None:
         """Performance in a segment, or in its first / last minutes; mean over seeds."""
-        return float(np.mean(self.per_seed(segment, first, last, tagged)))
+        values = self.per_seed(segment, first, last, tagged)
+        return float(np.mean(values)) if values else None
 
     def per_seed(self, segment, first=None, last=None, tagged=False) -> list[float]:
         s = self.segments[segment]
@@ -138,6 +160,10 @@ class Performance:
             valence = record.valence[start:stop]
             if tagged:
                 valence = valence[record.tags[start:stop] == 1]
+                if not len(valence):
+                    continue  # a shortened blink run may finish before the first blackout
+            if ceiling == floor:
+                raise ValueError(f"No gap between reference policies in segment {segment}. Increase --scale.")
             values.append((float(valence.mean()) - floor) / (ceiling - floor))
         return values
 
@@ -150,16 +176,29 @@ class Performance:
         Needs reference runs that keep every second (the lives in MEMORY).
         """
         s = self.segments[segment]
-        length = round((s.stop - s.start) * DT)
+        ticks = s.stop - s.start
+        step = round(1 / DT)
+        length = (ticks + step - 1) // step
+        if not length:
+            raise ValueError("A memory segment must contain at least one tick. Increase --scale.")
         if from_end:
             start, stop = length - stop, length - start
         start = min(max(start, 0), length - 1)  # a shortened life (`--scale`) can be shorter than the stretch
         stop = min(max(stop, start + 1), length)
+        # A scaled life may end partway through its last second. Count the same
+        # ticks in both the references and the brain, without touching the next body.
+        weights = None
+        if stop == length and ticks % step:
+            weights = [step] * (stop - start - 1) + [ticks % step]
         mean = {}
         for policy in ("expert", "random", "still"):
-            mean[policy] = np.mean([np.mean(ref[policy][segment]["seconds"][start:stop]) for ref in self.references])
+            mean[policy] = np.mean([
+                np.average(ref[policy][segment]["seconds"][start:stop], weights=weights) for ref in self.references
+            ])
         floor, ceiling = max(mean["random"], mean["still"]), mean["expert"]
-        lo, hi = s.start + round(start / DT), s.start + round(stop / DT)
+        if ceiling == floor:
+            raise ValueError("No reference gap in a memory window. Increase --scale.")
+        lo, hi = s.start + start * step, min(s.stop, s.start + stop * step)
         value = np.mean([record.valence[lo:hi].mean() for record in self.records])
         return float((value - floor) / (ceiling - floor))
 
@@ -206,7 +245,7 @@ def memory(p: Performance, first: int, again: int, before: int) -> tuple[float, 
     return kept, clip(then / trained)
 
 
-def measure(name: str, p: Performance) -> dict[str, float]:
+def measure(name: str, p: Performance) -> dict[str, float | None]:
     """The numbers one life contributes."""
     if name in SOLO or name in SENSES or name in FLIGHT or name in ROUGH or name in CAMERA or name in EXAM:
         return {"learn": p(0), "final": p(0, last=5)}
@@ -242,8 +281,8 @@ def measure(name: str, p: Performance) -> dict[str, float]:
 def properties(lives: dict[str, dict[str, float]]) -> dict[str, float]:
     """One score between 0 and 1 per property we want from a living brain, and their mean.
 
-    Properties whose lives were not run are left out; `overall` only exists when all of
-    them are there. A result with rough lives also gets `rough`, one with camera lives
+    An individual property on a subset of its lives is a provisional score.
+    `overall` requires all the standard lives. A result with rough lives also gets `rough`, one with camera lives
     `camera` and one with exam lives `exam`; all three are kept out of `overall`. A new
     property needs a name in PROPERTIES and a line in `scores` below.
     """
@@ -258,7 +297,7 @@ def properties(lives: dict[str, dict[str, float]]) -> dict[str, float]:
     def known(life, prefix):
         """Knew it at once on the return and still knew it half a minute later."""
         if life not in lives or f"{prefix}held" not in lives[life]:
-            return None  # not run, or measured before 19 December 2026 with the 30-second windows: no score
+            return None  # missing, or measured with the old 30-second windows
         return lives[life][f"{prefix}kept"] * lives[life][f"{prefix}held"]
 
     clean = get("tracker", "final")
@@ -282,7 +321,10 @@ def properties(lives: dict[str, dict[str, float]]) -> dict[str, float]:
         "flight": mean(get(life, "final") for life in FLIGHT),
     }
     scores = {k: v for k, v in scores.items() if v is not None}
-    if all(key in scores for key in PROPERTIES):
+    complete_memory = all(known(life, prefix) is not None for life, prefix in (
+        ("two_bodies", "a_"), ("two_bodies", "b_"), ("motor_flip", ""),
+    ))
+    if complete_memory and set(PROPERTIES) <= scores.keys() and set(REQUIRED["overall"]) <= lives.keys():
         scores["overall"] = float(np.mean([scores[key] for key in PROPERTIES]))
     rough = mean(get(life, "final") for life in ROUGH)
     if rough is not None:

@@ -11,18 +11,33 @@ uv run -m lab.bench "name:option=1.5" --name x  # constructor options, own resul
 uv run -m lab.bench noise --lives arm --per-seed # also print every seed alone
 uv run -m lab.bench senses --lives camera       # the lives with a real colour picture
 uv run -m lab.bench senses --lives all,camera   # groups and single lives can be mixed
+uv run -m lab.bench stack --lives pilot,course --resume flight --jobs 3 --name stack-flight
+uv run -m lab.bench stack --lives camera --first-seed 3 --seeds 3 --resume fresh-camera
 ```
 
-Results are printed and saved to `research/results/<name>.json`. The printed numbers
-are means over the seeds. The file also holds every seed alone (`per_seed`, on the same
-scale, so that their mean is the printed number) and each seed's own statistics of the
-brain (`stats_per_seed`): a mean of three can hide one seed that failed.
+Results are printed and saved to `research/results/<name>.json`. Each life also has
+individual measurements (`per_seed`) and brain diagnostics (`stats_per_seed`).
+Within a run, every seed uses the same pooled expert and baseline values. Compare
+brains using matching sets of seeds and durations. For nonlinear quantities such
+as memory, applying a ratio to averages can differ from averaging the ratios.
+An asterisk on a printed score marks a partial group. Overall requires complete
+coverage of all eight standard groups.
+
+With `--resume LABEL`, a completed life and seed are saved under `lab/.cache/runs/`.
+Repeat the command to reuse compatible trajectories. Use separate labels for a
+builder and an independent reproduction. A changed world, life, brain, model
+weight file, seed, scale or runtime can invalidate a checkpoint. Changing only
+the scoring can reuse it. A stopped life starts again from birth. The cache
+stores its observations and summary, never a trained brain. Use a distinct
+`--name` when measuring a subset to keep an existing full result.
 
 ## Watching a brain live
 
 ```sh
 uv run -m lab.watch planner --world drone       # opens http://127.0.0.1:8770
 uv run -m lab.watch planner --world "tracker:blink=True" --seed 3
+uv run -m lab.watch stack --world "quad:course='mixed'" --seed 0
+uv run -m lab.watch stack --results
 ```
 
 One brain in one body, drawn in the browser while it lives. The page shows the body,
@@ -32,6 +47,28 @@ pause, step and speed up time, move the brain into another body and back, revers
 swap motor cables, kill and heal sensors, trigger the world's events (plug in a
 thruster, swap food and poison, ...), let the expert drive for comparison, and start
 over with a newborn brain.
+
+For a fresh single-body run the first body, controls and random baseline match
+the benchmark for the same options and seed. The live performance display looks
+back 30 seconds. The bench scores whole segments, pools references over seeds and
+introduces scheduled events. Switching bodies manually keeps the brain and the
+state of each body. Time in another body does not advance the old one.
+
+### Combined controller
+
+The `stack` specification is built from existing layers. Readings go through
+`eyes`, `reflex2`, `belief`, then `steady`. The balance loop needs the raw
+motion readings to detect a fall before the estimator fills gaps. Commands
+travel back the other way. For comparisons, use e.g.
+`"stack:vision='senses',estimate=None"` or `"stack:balance=None"`.
+The keywords are `vision`, `balance`, `estimate` and `core`. The first three
+can be disabled separately. Keep a picture front end for the colour camera.
+An unprepared dense model would try to allocate a matrix over all 49,152
+pixel values. The viewer and bench check this before attaching the scene.
+Custom brains that can handle such frames directly can declare
+`accepts_large_images = True`.
+
+Run the short tests with `uv run python -m unittest discover -s lab/tests`.
 
 ## What a brain is
 
@@ -147,7 +184,7 @@ Eight scores between 0 and 1 come out, and their mean is the overall score:
 - **speed**: performance averaged over those whole lives, so early learning counts
 - **adaptation**: performance after a motor is reversed or the rule changes
 - **plug**: gain from a new sensor, use of a new motor, surviving a lost sensor (against what a hand-written controller gets from the sonar alone), ignoring junk
-- **memory**: when it returns to an earlier body or wiring: is it at once as good as when it left (the first 5 seconds, where a newcomer counts as 0), and is it still that good half a minute later; only counts for what was learned in the first place. Measured this way since 19 December 2026
+- **memory**: average of the skill recalled in the first five seconds multiplied by the skill retained over seconds 5–30, for each of three returns. Unlearned skills score zero. This measure was installed on 20 December 2026
 - **state**: tracking while the target is invisible
 - **senses**: performance in the last 5 minutes of `see` and `hear`, steering by raw picture and raw sound
 - **flight**: performance in the last 5 minutes of `pilot` and `course`, flying the raw quadcopter

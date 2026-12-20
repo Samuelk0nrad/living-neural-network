@@ -22,7 +22,7 @@ const STATUS = {
   side: "a side experiment: no branch of the tree points to it",
 };
 
-const EXTRA_SCORES = { overall: "the mean of all the other scores: one number for the whole brain" };
+const EXTRA_SCORES = { overall: "the mean of the eight standard scores" };
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) =>
@@ -134,9 +134,24 @@ function lifeWords(key) {
   return g ? { happens: g.happens, shows: g.shows } : null;
 }
 
+function rankable(e) {
+  const s = e.summary;
+  return e.official && isNum(s?.scores?.overall) && s.scale === 1 && !s.partial?.overall && !s.legacy_memory;
+}
+
 function best() {
-  const scored = ENTRIES.filter((e) => e.official && isNum(e.summary?.scores?.overall));
+  const scored = ENTRIES.filter(rankable);
   return scored.sort((a, b) => b.summary.scores.overall - a.summary.scores.overall)[0] || null;
+}
+
+function scoreNote(s, key) {
+  if (s?.partial?.[key]) return `Partial run. Missing ${s.partial[key].map(humanize).join(", ")}.`;
+  if (s?.legacy_memory && (key === "memory" || key === "overall")) return "Uses the original 30-second memory test.";
+  return "";
+}
+
+function sameCohort(a, b) {
+  return a && b && a.scale === b.scale && JSON.stringify(a.seeds) === JSON.stringify(b.seeds);
 }
 
 function lengthNote(scale) {
@@ -145,7 +160,8 @@ function lengthNote(scale) {
 }
 
 // What a life's metric means, in a few words. Unknown metrics get none.
-function metricWords(life, key) {
+function metricWords(life, key, legacy = false) {
+  if (legacy && key.endsWith("kept")) return "original memory test, measured over the first 30 seconds after returning";
   const body = key.match(/^([a-z])_(trained|back|kept|held)$/);
   if (body) {
     const name = `body ${body[1].toUpperCase()}`;
@@ -360,13 +376,14 @@ function table(host, id, rows, columns, side) {
           const v = s ? c.get(e) : null;
           if (c.crashed?.(e)) return `<td class="cell missing" title="${esc(`${e.name} crashed in ${c.label}`)}">crash</td>`;
           if (!isNum(v)) return `<td class="cell missing" title="${esc(`${e.name}: ${c.label} not measured`)}">–</td>`;
-          return `<td class="cell ${c.strong ? "strong" : ""}" style="${shade(v)}" title="${esc(`${e.name} · ${c.label}: ${fmt(v, 3)}`)}">${fmt(v)}</td>`;
+          const note = scoreNote(s, c.key);
+          return `<td class="cell ${c.strong ? "strong" : ""}" style="${note ? "" : shade(v)}" title="${esc(`${e.name} · ${c.label}: ${fmt(v, 3)} ${note}`)}">${fmt(v)}${note ? "†" : ""}</td>`;
         })
         .join("");
       const run = side ? `<td class="col-run"><code title="${esc(e.spec)}">${esc(e.spec)}</code></td>` : "";
       return `<tr data-key="${esc(e.key)}">
           <th class="col-name" scope="row"><a href="#${encodeURIComponent(e.key)}">${swatch(e.color)}<span class="name">${esc(e.name)}</span></a>
-          ${e.official ? statusChip(e.status) : ""}${note}${crashed}</th>${run}${cells}</tr>`;
+          ${e.official ? statusChip(e.status) : ""}${note}${crashed}${s?.legacy_memory ? '<span class="tag">† 30 s memory</span>' : ""}${Object.keys(s?.partial || {}).length ? '<span class="tag">† partial</span>' : ""}</th>${run}${cells}</tr>`;
     })
     .join("");
   host.innerHTML = rows.length
@@ -520,20 +537,22 @@ async function brainPage(entry, vsKeys) {
           ${short ? `<span class="tag">${short} trial run</span>` : ""}</div>
         ${entry.title ? `<p class="hero-sub">${esc(entry.title)}</p>` : ""}
         ${entry.lesson ? `<p class="lesson"><span>Lesson</span>${esc(entry.lesson)}</p>` : ""}
+        ${s?.legacy_memory ? '<p class="warn">† This run used the original 30-second memory test. Its memory and overall scores are excluded from the current ranking.</p>' : ""}
+        ${Object.keys(s?.partial || {}).length ? `<p class="warn">† Incomplete groups include ${esc(Object.keys(s.partial).join(", "))}. Hover a marked value for the missing trials.</p>` : ""}
         ${short ? `<p class="warn">A shortened trial run: every life was ${short} than on the full bench. The numbers are rough and not comparable with full runs.</p>` : ""}
         ${!s ? `<p class="warn">Not measured yet: there is no file research/results/${esc(entry.resultName || entry.name)}.json.</p>` : ""}
         <dl class="facts">
           ${parent ? `<div><dt>${entry.parent ? "Grows from" : "Variant of"}</dt><dd><a href="#${encodeURIComponent(parent.key)}">${swatch(parent.color)}${esc(parent.name)}</a></dd></div>` : ""}
           ${entry.children?.length ? `<div><dt>Children</dt><dd>${entry.children.map((c) => `<a href="#${encodeURIComponent(c.key)}">${swatch(c.color)}${esc(c.name)}</a>`).join(" ")}</dd></div>` : ""}
           <div><dt>Brain</dt><dd><code>${esc(entry.spec)}</code></dd></div>
-          ${s ? `<div><dt>Measured</dt><dd>${esc(when)} · ${s.seeds?.length ?? "?"} seeds · ${Object.keys(s.lives || {}).length} lives · file <code>${esc(entry.result)}.json</code></dd></div>` : ""}
+          ${s ? `<div><dt>Measured</dt><dd>${esc(when)} · seeds ${esc(s.seeds?.join(", ") ?? "?")} · ${Object.keys(s.lives || {}).length} lives · file <code>${esc(entry.result)}.json</code></dd></div>` : ""}
         </dl>
       </div>
       <div class="watch">
         <h2>Watch it live</h2>
         <p>Starts a newborn <code>${esc(entry.spec)}</code> in the body you pick and opens the live view.</p>
         <div class="chips" id="watch-bodies">${bodies.map(([k, label]) => `<button class="chip" data-world="${esc(k)}">${esc(label)}</button>`).join("")}</div>
-        <label class="seed">seed <input id="watch-seed" type="number" value="0" min="0" /></label>
+        <label class="seed">seed <input id="watch-seed" type="number" value="${esc(s?.seeds?.[0] ?? 0)}" min="0" /></label>
       </div>
     </section>
     <section class="panel card">
@@ -632,7 +651,7 @@ function scoreBars(entry, parent, top, compared) {
   add(top, "best");
   if (top === entry) {
     // This is the best brain: show the next best for context.
-    const next = ENTRIES.filter((e) => e.official && e !== entry && isNum(e.summary?.scores?.overall)).sort(
+    const next = ENTRIES.filter((e) => e !== entry && rankable(e)).sort(
       (a, b) => b.summary.scores.overall - a.summary.scores.overall,
     )[0];
     add(next, "next best");
@@ -646,17 +665,19 @@ function scoreBars(entry, parent, top, compared) {
       const mineV = entry.summary?.scores?.[k];
       const parentV = parent?.summary?.scores?.[k];
       const delta =
-        isNum(mineV) && isNum(parentV) && Math.abs(mineV - parentV) >= 0.005
+        isNum(mineV) && isNum(parentV) && sameCohort(entry.summary, parent.summary) &&
+        !scoreNote(entry.summary, k) && !scoreNote(parent.summary, k) && Math.abs(mineV - parentV) >= 0.005
           ? `<span class="delta">${mineV > parentV ? "▲" : "▼"} ${fmt(Math.abs(mineV - parentV))} vs ${esc(parent.name)}</span>`
           : "";
       const bars = rows
         .map((r) => {
           const v = r.e.summary?.scores?.[k];
-          const width = isNum(v) ? clamp01(v) * 100 : 0;
-          return `<div class="bar-row ${r.e === entry ? "is-me" : ""}" title="${esc(`${r.e.name} · ${k}: ${isNum(v) ? fmt(v, 3) : "not measured"}`)}">
+          const note = scoreNote(r.e.summary, k);
+          const width = isNum(v) && !note ? clamp01(v) * 100 : 0;
+          return `<div class="bar-row ${r.e === entry ? "is-me" : ""}" title="${esc(`${r.e.name} · ${k}: ${isNum(v) ? fmt(v, 3) : "not measured"} ${note}`)}">
             <span class="who">${swatch(r.e.color, r.dash)}<span>${esc(r.e.name)}</span>${r.label ? `<small>${esc(r.label)}</small>` : ""}</span>
             <span class="track"><span class="fill" style="width:${width}%;background:${r.e.color}"></span></span>
-            <b class="${isNum(v) ? "" : "missing"}">${isNum(v) ? fmt(v) : "–"}</b>
+            <b class="${isNum(v) ? "" : "missing"}">${isNum(v) ? fmt(v) : "–"}${note ? "†" : ""}</b>
           </div>`;
         })
         .join("");
@@ -721,6 +742,9 @@ function lives(entry, data, compared, charts) {
   $("lives-missing").textContent = data && notRun.length ? `Not run in this result: ${notRun.map(humanize).join(", ")}.` : "";
   const scales = new Set(series.filter((s) => s.data).map((s) => s.data.scale ?? 1));
   if (scales.size > 1) $("lives-missing").textContent += " Some compared runs were shortened, so their events happen earlier on the time axis.";
+  if (series.some((s) => s.data && data && !sameCohort(s.data, data))) {
+    $("lives-missing").textContent += " Seed sets or durations differ. Each run uses its own group of expert and baseline trials.";
+  }
 
   if (!data) {
     host.innerHTML = `<p class="empty">${entry.summary ? "Could not load the result file." : "No results yet."}</p>`;
@@ -770,8 +794,26 @@ function lives(entry, data, compared, charts) {
     card.querySelector("footer").innerHTML = `
       ${crashed ? `<p class="error">${esc(lastLine(life.errors[0]))}</p>` : ""}
       <div class="life-cost">${bits.join("<i>·</i>")}</div>
-      ${stats.length ? `<details><summary>the brain's own numbers</summary><dl class="brain-stats">${stats.map(([n, v]) => `<dt>${esc(n)}</dt><dd>${isNum(v) ? esc(+v.toPrecision(4)) : esc(JSON.stringify(v))}</dd>`).join("")}</dl></details>` : ""}`;
+      ${seedTable(data.seeds, life.per_seed, "Results by seed")}
+      ${life.stats_per_seed?.length ? seedTable(data.seeds, life.stats_per_seed, "Brain statistics by seed") :
+        stats.length ? `<details><summary>Brain statistics for the first seed</summary><dl class="brain-stats">${stats.map(([n, v]) => `<dt>${esc(n)}</dt><dd>${isNum(v) ? esc(+v.toPrecision(4)) : esc(JSON.stringify(v))}</dd>`).join("")}</dl></details>` : ""}`;
   }
+}
+
+function seedTable(seeds, rows, title) {
+  if (!rows?.length || rows.length !== seeds?.length) return "";
+  const keys = [...new Set(rows.flatMap((row) => Object.keys(row || {})))];
+  if (!keys.length) return "";
+  const head = seeds.map((seed) => `<th scope="col">Seed ${esc(seed)}</th>`).join("");
+  const body = keys.map((key) => {
+    const values = rows.map((row) => {
+      const v = row?.[key];
+      return isNum(v) ? `<td title="${esc(v)}">${esc(+v.toPrecision(4))}</td>` : '<td class="missing">–</td>';
+    }).join("");
+    return `<tr><th scope="row">${esc(humanize(key))}</th>${values}</tr>`;
+  }).join("");
+  return `<details><summary>${esc(title)}</summary><div class="seed-scroll"><table class="metric-table seed-table">
+    <thead><tr><th scope="col">Measure</th>${head}</tr></thead><tbody>${body}</tbody></table></div></details>`;
 }
 
 function metricsTable(lifeName, life, series) {
@@ -783,10 +825,15 @@ function metricsTable(lifeName, life, series) {
     : "";
   const rows = keys
     .map((k) => {
-      const words = metricWords(lifeName, k);
+      const legacy = k.endsWith("kept") && !(k.slice(0, -4) + "held" in life.metrics);
+      const words = metricWords(lifeName, k, legacy);
       const values = series
         .map((s, i) => {
-          const v = s.data?.lives?.[lifeName]?.metrics?.[k];
+          const row = s.data?.lives?.[lifeName]?.metrics;
+          if (row && k.endsWith("kept") && legacy !== !(k.slice(0, -4) + "held" in row)) {
+            return '<td class="missing" title="Different memory windows">–</td>';
+          }
+          const v = row?.[k];
           return `<td class="${i === 0 ? "me" : ""} ${isNum(v) ? "" : "missing"}" title="${esc(`${s.e.name} · ${k}: ${isNum(v) ? fmt(v, 3) : "not measured"}`)}">${isNum(v) ? fmt(v) : "–"}</td>`;
         })
         .join("");

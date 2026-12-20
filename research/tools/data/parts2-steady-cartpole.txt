@@ -1,0 +1,2 @@
+steady in the cartpole, seeds [0, 1, 2]: whole life / last 5 minutes (per seed)
+  late + slow motors +0.66 / +0.67   (+0.76  +0.55  +0.72)

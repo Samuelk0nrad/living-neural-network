@@ -1,15 +1,41 @@
 # Living Neural Network
 
-A network of leaky integrate-and-fire neurons placed in a cube and wired by
-distance (`network.py`).
+Two connected experiments explore what a continuously learning brain can do.
+The [lab](lab/README.md) gives different controllers unfamiliar sensors and
+motors. The original spiking network lets you watch neurons and synapses.
 
-## Live dashboard
+## Watch a brain learn a body
+
+Run these commands separately from the project root.
+
+```sh
+uv run -m lab.watch stack --world "quad:course='mixed'" --seed 0
+uv run -m lab.watch stack --world scene --seed 0
+uv run -m lab.watch stack --results
+```
+
+In the first view the brain commands four individual rotors. The simulator
+provides no self-balancing controller. It returns the vehicle to the room
+after a crash so learning can continue. Watch the target counter as well as
+time airborne. A long flight can be a hover.
+
+Try a different body in the live view to keep the same brain. **Fresh brain**
+starts a new life. The results view opens saved measurements immediately,
+including the learning curves and individual trials. The [research tree](research/TREE.md)
+records the evidence for each approach, failures and unused ideas.
+
+`stack` joins the picture and sound front end, a learned balance loop, a
+sensor estimator and the online planner. It is an experiment in simulation.
+The image encoder uses [pretrained weights](lab/brains/weights/squeezenet1_1.txt).
+Its online learner still needs to discover which object matters in each life.
+
+## Watch the spiking network
 
 ```sh
 uv run -m dashboard
 ```
 
-Opens <http://127.0.0.1:8765>: a 3D view of the neurons, their connections and
+Opens a 3D view at <http://127.0.0.1:8765> of the neurons, their connections and
 the spikes travelling between them, with live charts and sliders for the
 network settings. `--port`, `--host` and `--no-browser` change how it starts.
 
