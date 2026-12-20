@@ -119,13 +119,18 @@ def fit(init, case, *, episodes=joint.EPISODES, epochs=joint.PASSES):
     return model, updates
 
 
-def measure(init, case):
+def measure(init, case, *, confirm=False, archive=None):
     model, steps = fit(init, case)
+    if archive and confirm and init == 230 and case == "mixed":
+        from .demo import save
+
+        save(model, archive)
     methods = (*joint.METHODS, "neutral") if case == "teacher" else joint.METHODS
     lives = []
-    for route, offset in (("lab", 26000), ("generated", 26100)):
-        start = offset + (init - INITS.start) * LIVES
-        for seed, method in product(range(start, start + LIVES), methods):
+    base, first, count = (30000, 230, 8) if confirm else (26000, INITS.start, LIVES)
+    for route, offset in (("lab", base), ("generated", base + 100)):
+        start = offset + (init - first) * count
+        for seed, method in product(range(start, start + count), methods):
             lives.append(joint.evaluate(model, method, route, seed))
     return {
         "init": init,
@@ -137,13 +142,22 @@ def measure(init, case):
 
 
 if __name__ == "__main__":
-    args = arguments(__doc__).parse_args()
+    from functools import partial
+
+    parser = arguments(__doc__)
+    parser.add_argument("--confirm", action="store_true", help="Repeat the two fixed conditions with new trials")
+    parser.add_argument("--archive", help="Save the first mixed confirmation model for replay")
+    args = parser.parse_args()
+    if args.archive and not args.confirm:
+        parser.error("--archive requires --confirm")
+    seeds = range(230, 236) if args.confirm else INITS
+    cases = ("teacher", "mixed") if args.confirm else CASES
     run(
         args,
-        [(i, c) for c in CASES for i in INITS],
-        measure,
+        [(i, c) for c in cases for i in seeds],
+        partial(measure, confirm=args.confirm, archive=args.archive),
         depth=DEPTH,
-        cases=CASES,
+        cases=cases,
         episodes=joint.EPISODES,
         epochs=joint.PASSES,
         shapes=SHAPES,
