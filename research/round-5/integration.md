@@ -129,3 +129,39 @@ before computing paired changes against the two interventions. Report
 all six training-seed means and both unit settings. Do not select settings
 on the tether. These diagnostics cannot establish causal understanding,
 even if the alignment matters.
+
+## Can varied training units prevent the loss?
+
+A gain assigned to its own wire beat both interventions in each of six
+training runs at the original units. Reducing the three extra readings
+to one quarter of their size removed that consistent advantage. Make
+one final development comparison without adding parameters. Compare the
+same weighted model trained on the same physical episodes, commands and
+reward labels with two ways of presenting the sensor readings.
+
+- Use the original readings.
+- For each wire in each episode independently, keep the original units
+  half the time. Otherwise multiply all readings on that wire by a fixed
+  factor sampled uniformly in log space from 0.25 to 4. Use stream 708
+  keyed by training seed and layout. Generate the labels before this
+  transformation. Apply it to every type of wire, including the two
+  involved in the goal. The model never receives the factors.
+
+Keep 4,096 episodes, eight passes, 4,058 parameters, and frozen deployment
+with reward memory. Use training seeds 60–65, four matched instances each,
+13000–13023. Scramble five readings as before. Use the same three motors,
+four development families and reversal task. Test the original readings,
+the three extras reduced to one quarter, and a fresh independent factor
+on **every** wire from 0.25 to 4 using stream 709. Report paired change
+in last-ten-second reward separately for each test, averaging within
+instances across families. Improvement on the rescaled extras and on
+fresh random units without losing performance in the original units
+would support this data change.
+
+Also report mean reward over fresh whole 20-second visits to every
+public body in B using seeds 13100–13123 with the original native
+rewards, wiring, exploration draws and two-step planner. A separate
+comparison with zero commands gives an absolute reference. This check
+asks whether the same change generalizes beyond these synthetic tasks.
+It cannot validate deployment on hardware. The reserved cable remains
+closed. Keep every result and leave the dashboard's reference model alone.
