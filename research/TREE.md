@@ -219,7 +219,7 @@ second run reproduced its first numbers exactly.
 ├─ 1.3  reflex       open        a learned reflex that holds the body: the quadcopter hovers
 │  └─ 1.3.1 reflex2  RUNNING     the same reflex, carrying out requests: fly to the ball
 ├─ 1.4  belief       open        estimates help sonar and a failed camera, verification under way
-└─ leaves L1 to L25, L33 to L40, L48 to L85: ideas, including those now being tested
+└─ leaves L1 to L25, L33 to L40, L48 to L87: ideas, including those now being tested
 S1   stack           combined    eyes → reflex2 → belief → steady, one controller across bodies
 2    reinforcer      open        trial and error with a dopamine signal
 ├─ 2.1  reinforcer2  parked      the repaired learner with a one-step model; one attempt, pass mark 0.40
@@ -1743,6 +1743,19 @@ experiments that could rule these ideas out. They wait for a free place.
   request is obeyed. An error in the estimate could discourage precisely
   the new movements needed to escape. Re-probe when confidence is low.
 
+- **L86. Distinguish a bad launch from a bad route.** On the first three
+  obstacle flights, many impacts happen while the balance loop is absent.
+  After detecting a rescue, compare a quick check of a saved loop with a
+  completely new motor trial. Compare an actual motor failure with a fall
+  that left the machine unchanged. Reinstating a broken loop immediately
+  can cause a whole series of crashes. Test this with L50 on rough sensors.
+- **L87. Keep uncertainty only where a sensor has evidence.** The current
+  estimator allocates a large matrix for every channel of every old
+  sensor, even for combinations it has never experienced. Allocate each
+  sensor's uncertainty only for columns it has actually used. Do not lose
+  the cross terms between two sensors when one disappears. Compare
+  predictions after a return against the original dense model, wire by wire.
+
 ### Ideas about the test bench
 
 Done since round 1: junk devices, memory measured in the first seconds after a return,
@@ -2147,3 +2160,14 @@ the trap, and a rule: forget physics fast, keep values.
   separate temporary learner. The benchmark has no access to these saves.
   A multi-process check of 19 restarts is in progress. A separate inventory
   of all 22 body layouts exposed a storage problem in S1, tracked under L80.
+- **20 December, testing the warning on new flights.** In 141 fresh
+  [copied situations](round-3/flight-evidence.md), reversing the last
+  request prevented 12 windows with a collision and introduced five over
+  four seconds. Reversing the order of the previous commands and shuffling
+  them gave identical impact flags on all 258 original and fresh windows.
+  This closes L83 for these conditions. Test the simpler reversal across
+  ten uninterrupted minutes of changed flight. Local changes cannot
+  establish what happens along a whole route.
+- **20 December, simple picture layer.** The updated memory measurement
+  for [senses](results/senses.json) reproduced the original trajectories.
+  The revised memory score is 0.18783 and overall is 0.28975.

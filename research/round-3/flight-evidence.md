@@ -240,3 +240,75 @@ export PYTHONPATH=.
 uv run python research/tools/flight_timing.py --run 0 1 2
 uv run python research/tools/flight_timing.py --run 3 4 5
 ```
+
+### Fresh layouts and the limit of a short intervention
+
+On seeds 3–5 the same cutoff produced 141 windows. In 117 the balance
+loop was active at the start. In all 28,200 unchanged ticks the simulated
+state matched the original flight. The absolute counts follow.
+
+| Request | By one second | By four seconds | Avoided by four seconds | New by four seconds | Change in mean valence |
+|---|---:|---:|---:|---:|---:|
+| Unchanged | 37 | 64 | 0 | 0 | 0 |
+| Release | 30 | 64 | 4 | 4 | −0.00302 |
+| Negate last | 30 | 57 | 12 | 5 | +0.01285 |
+| Random, same size | 33 | 68 | 3 | 7 | −0.00500 |
+| Reverse and negate history | 29 | 55 | 12 | 3 | +0.01509 |
+| Shuffle and negate history | 29 | 55 | 12 | 3 | +0.01515 |
+| Best in hindsight, including individual axes | 26 | 49 | 15 | 0 | +0.03016 |
+
+On the three individual seeds, negating the last request prevented 7, 5
+and 0 windows and caused 4, 1 and 0 new ones. In 24 of the 37 original
+one-second impact windows the alternative never reached the balance loop.
+In seed 5 none of the 27 windows with a four-second impact could be
+completely cleared, even by choosing in hindsight. The shorter one-second
+test made six of those windows look salvageable.
+
+Across both sets the reversed and shuffled sequences agreed on **every**
+binary collision outcome at one and four seconds. This closes the claim
+that sequence order helped in this test. Reversing the most recent request
+had a smaller net benefit than either history variant, but only two out
+of 258 four-second window outcomes differed. These paired rows share
+flights and must not be treated as 258 independent experiments.
+
+### Changing the rest of the route
+
+A request can divert the pilot away from a wall and toward another one.
+To check that, keep one uninterrupted first half and branch at minute ten.
+Compare the original pilot, release, negating the last request and the
+random size-matched control. Keep the four-second spacing, half-second
+intervention and threshold calibrated on seeds 0–2 unchanged. The primary
+test is negating the last request against the original pilot. Count actual
+crashes across the entire remaining ten minutes. Also report targets
+reached, average valence, time airborne and changes by seed. The request
+pilot is `reflex2:inner='tumble'` throughout.
+
+This test uses the real range readings at full precision. It deliberately
+selects the range channels and excludes the low feeling of a collision
+or relaunch from the three samples needed to issue a warning. Consequently
+its alert times can differ slightly from the earlier reconstruction from
+rounded video. It neither looks at a future frame nor changes motor
+commands directly. It is an experiment with a known sensor layout,
+outside the general learner. Validate the entire unmodified second half
+against uninterrupted play at each tick. Use the original six seeds,
+then a separate set of six unused layout seeds 12–17 with the same choices.
+Seeds 6–11 remain available to evaluate future controllers.
+
+Run the route comparison with the following commands. Each output file
+includes the results for every intervention on one layout.
+
+```sh
+export PYTHONPATH=.
+uv run python research/tools/flight_follow.py --run 0 1 2 3 4 5
+uv run python research/tools/flight_follow.py --run 12 13 14 15 16 17
+```
+
+### Early timing results
+
+For the first 28 matched incidents, a perfect selector of these requests
+could avoid 15, 18, 22 and 22 impacts at 0.5, 1, 2 and 3 seconds of lead,
+respectively. The median best displacement grew from 8 to 33 centimetres.
+Negating the most recent request avoided 11, 11, 12 and 13. In the 24
+short flights, 22 did not pass a request to the loop in the last half
+second. Only one could be kept clear through the following second. A
+warning can only help if some action is still possible.

@@ -1,4 +1,5 @@
 import base64
+from collections import deque
 import copy
 import gzip
 import json
@@ -11,12 +12,34 @@ from lab.life import live
 from lab.replay import Recorder
 from lab.suite import DT, LIVES
 from research.tools.flight_actions import PUSH, SIGNAL, STEPS, future, menu, moments, state, summarize
+from research.tools.flight_follow import CHOICES, cue, run as follow_route
 from research.tools.flight_paths import audit, nearest
 from research.tools.flight_timing import LEADS, assess, incidents
 from research.tools.flight_warnings import Trial, count, quiet, signals, thresholds
 
 
 class PathTests(unittest.TestCase):
+    def test_route_warning_uses_three_live_samples_and_drops_stale_approaches(self):
+        readings = dict(lidar=np.array([.1, .2]), updown=np.array([.3, .4]))
+        peaks = deque(maxlen=3)
+        for tick in range(1, 15):
+            self.assertFalse(cue(peaks, tick, readings, 0., .98))
+        readings["lidar"][0] = .6
+        self.assertTrue(cue(peaks, 15, readings, 0., .98))
+        self.assertFalse(cue(peaks, 20, readings, -1., .98))
+        readings["lidar"][0] = 1.
+        self.assertFalse(cue(peaks, 25, readings, 0., .98))
+        self.assertFalse(cue(peaks, 30, readings, 0., .98))
+        self.assertTrue(cue(peaks, 35, readings, 0., .98))
+
+    def test_no_alert_reproduces_the_entire_route_in_every_arm(self):
+        result = follow_route(0, 10., scale=.008)
+        self.assertEqual(result["checked_ticks"], 240)
+        base = result["choices"]["continue"]
+        self.assertEqual(base["alerts"], 0)
+        for label in CHOICES:
+            self.assertEqual(result["choices"][label], base)
+
     def test_timing_pairs_same_impacts_and_separates_short_flights(self):
         film = {"ticks": 2000, "frames": [
             {"tick": t, "down": x} for t, x in (
