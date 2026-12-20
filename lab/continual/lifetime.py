@@ -68,7 +68,10 @@ def visit_body(agent, body, draws, *, horizon, reward, last_reward):
         after = body.observation
         if reward:
             after = np.append(after, last_reward)
-        agent.observe(command, after - before)
+        if reward:
+            agent.observe(command, after - before, before=before)
+        else:
+            agent.observe(command, after - before)
         scores.append(last_reward)
         before = after
     return {

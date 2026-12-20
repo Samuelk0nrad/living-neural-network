@@ -15,7 +15,9 @@ def with_reward(observation, rewards):
     return np.concatenate((observation, signal[:, :, None]), axis=2)
 
 
-def datasets(seed, episodes, *, history=8, shapes=((2, 2),), rich=True, varied=True, pool=None, reward=False):
+def datasets(
+    seed, episodes, *, history=8, shapes=((2, 2),), rich=True, varied=True, pool=None, reward=False, prepare=None
+):
     """Keep family blocks and RNG streams identical across paired comparisons."""
     stride = len(FAMILIES) * len(shapes)
     pool = episodes if pool is None else pool
@@ -35,10 +37,10 @@ def datasets(seed, episodes, *, history=8, shapes=((2, 2),), rich=True, varied=T
                 sensors=sensors,
                 motors=motors,
             )
-            if reward:
+            if reward and prepare is None:
                 obs = with_reward(obs, scores)
             n = episodes // stride
-            blocks.append((obs[:n], actions[:n]))
+            blocks.append((obs[:n], actions[:n], scores[:n]))
         joined = [np.concatenate(parts) for parts in zip(*blocks, strict=True)]
-        result.append(transitions(*joined, history))
+        result.append(prepare(*joined, history) if prepare else transitions(*joined[:2], history))
     return result

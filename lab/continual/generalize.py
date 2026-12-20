@@ -35,7 +35,7 @@ class Baseline:
     def choose(self, observation, candidates, **options):
         return np.zeros(candidates.shape[1])
 
-    def observe(self, action, change):
+    def observe(self, action, change, *, before=None):
         pass
 
 

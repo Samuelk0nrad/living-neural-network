@@ -65,7 +65,7 @@ class PortPredictor:
         command = np.tanh(actions[..., None] * wa + ba)
         message = (motor * command).sum(axis=1) / np.sqrt(motors)
         hidden = np.tanh(local + shared[:, None] + gain * message[:, None])
-        return hidden @ out + bias, (x, u, state, gain, motor, command, message, hidden)
+        return hidden @ out + bias, (x, u, state, gain, motor, actions, command, message, hidden)
 
     def predict(self, past, actions):
         """Return (batch, sensors) deltas. One history can serve many candidates."""
@@ -82,11 +82,17 @@ class PortPredictor:
             raise ValueError("Expected one raw change per sensor and command")
         past = np.broadcast_to(past, (batch, *past.shape[1:]))
         predicted, cache = self._forward(past, actions)
-        x, u, state, gain, motor, command, message, hidden = cache
-        _, _, context, _, _, _, _, out, _ = self.weights
         error = predicted - delta / SCALE
         norm = np.hypot(1, error)
         grad = error / (norm * error.size)
+        return float(np.mean(norm - 1)), self._backward(cache, grad)
+
+    def _backward(self, cache, grad):
+        """Propagate a gradient on normalized change, including any downstream loss."""
+        x, u, state, gain, motor, actions, command, message, hidden = cache
+        _, _, context, _, _, _, _, out, _ = self.weights
+        sensors = grad.shape[1]
+        motors = command.shape[1]
 
         # The local features reach the output directly and through all sensors.
         inner = grad[..., None] * out * (1 - hidden**2)
@@ -109,7 +115,7 @@ class PortPredictor:
             hidden.reshape(-1, self.width).T @ grad.ravel(),
             np.array([grad.sum()]),
         ]
-        return float(np.mean(norm - 1)), gradients
+        return gradients
 
     def rollout(self, past, commands):
         """Predict raw (batch, steps, sensors) changes on private, imagined histories."""

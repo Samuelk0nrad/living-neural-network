@@ -99,7 +99,7 @@ class Agent:
         # optimizer statistics and replay survive. Same-shape changes are invisible.
         self.past = np.zeros((self.model.history, sensors + motors))
 
-    def observe(self, action, change):
+    def observe(self, action, change, *, before=None):
         self.learning.observe(self.past, action, change)
         self.past = advance(self.past, action, change)
 
