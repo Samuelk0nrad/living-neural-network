@@ -109,6 +109,36 @@ intervention as controls. Count collisions over several horizons together
 with progress to the target. Stopping all motion can reduce impacts while
 making navigation useless.
 
+### Results on fresh flights
+
+The [next six recorded flights](../results/reflex2-tumble-fresh.json)
+used seeds 3–5. The signals and thresholds stayed as recorded in commit
+`3b75051`. Over the final ten minutes per seed, the open room had one
+target hit and six crashes. The mixed room had one hit and 90 crashes.
+The nearest surfaces there were 38 internal obstacles, 27 floors, 22 walls
+and three ceilings. Only four of 58 targets introduced and resolved in the
+late window were observed within a metre. One reached the scoring zone and
+stayed long enough. These three obstacle layouts proved difficult for
+the same reason as the first group in at least one respect. Sustained
+approaches were rare.
+
+| Calibration | Signal | Early by seed (26, 19, 45 crashes) | Early / 90 | Of 38 obstacles | Only in last 0.2 s | False alarm time |
+|---|---|---|---:|---:|---:|---:|
+| 1% | Peak | 8, 8, 7 | 23 | 17 | 13 | 0.56% |
+| 1% | Peak plus change | 1, 6, 5 | 12 | 5 | 40 | 0.89% |
+| 1% | Each ray plus change | 6, 9, 7 | 22 | 11 | 24 | 1.09% |
+| 1% | Old peak | 1, 0, 0 | 1 | 1 | 2 | 1.43% |
+| 5% | Peak | 12, 13, 12 | 37 | 27 | 19 | 3.11% |
+| 5% | Peak plus change | 17, 18, 21 | 56 | 31 | 32 | 3.43% |
+| 5% | Each ray plus change | 11, 9, 24 | 44 | 14 | 11 | 4.51% |
+| 5% | Old peak | 2, 1, 1 | 4 | 2 | 2 | 4.81% |
+
+The weaker performance of extrapolation at the strict cutoff repeated.
+The looser peak-plus-change alert still gave more early warnings than
+the peak alone on all three seeds. Even then, 32 crashes were flagged
+only in the last fifth of a second. Treating every alarm as an instruction
+to brake could still be harmful.
+
 ```sh
 export PYTHONPATH=.
 uv run python research/tools/flight_paths.py reflex2-tumble

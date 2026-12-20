@@ -23,6 +23,8 @@ Where the details are:
 | the raw idea lists of the four models | `round-1/ideas-*.md`, `round-2/ideas-*.md` |
 | how the ideas were sorted and judged | `round-1/evaluation.md`, `round-2/evaluation.md` |
 | candidates after the three current experiments, with papers, risks and controls | [round 3](round-3/evaluation.md) |
+| seed choices, independent checks and how to interpret the runs | [verification](round-3/verification.md) |
+| crash locations, approaches, and the timing of warnings | [flight evidence](round-3/flight-evidence.md) |
 | the test scripts behind the round-2 diagnoses | `round-2/experiments/` |
 | the exact task every builder was given | `briefs/` |
 | the measuring scripts of a branch | `branches/<id>-experiments/` |
@@ -2098,3 +2100,12 @@ the trap, and a rule: forget physics fast, keep values.
   brain. On the shared CPU the run took 24 min 32 s for 200 s of simulated
   time. The full S1 study has begun on 84 separate trials. The results
   page tracks new bench commands and keeps pending runs out of the scores.
+- **20 December, warning check on new layouts.** [Six fresh flights](results/reflex2-tumble-fresh.json)
+  kept the previous calibration. The loose peak-plus-change cue warned
+  0.2–1 second before 56 of 90 late mixed-room crashes, including 31 of
+  38 obstacle contacts. It was active during 3.43% of otherwise clear
+  samples. With the strict cutoff it warned for only 12 of 90 crashes.
+  Stale readings warned for four and one, respectively. All variants
+  and definitions are in [flight evidence](round-3/flight-evidence.md).
+  This warrants testing whether a command can still make a difference in
+  copies of the measured states. It is not a measured reduction in crashes.
