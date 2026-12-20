@@ -20,7 +20,7 @@ The protocol therefore tests one held-out objective family and reports
 reward prediction separately from control. Inverse-reward identifiability
 results show that policies can be compatible with multiple reward functions;
 claims must remain bounded by the observations and task distribution
-([Skalse et al., Identifiability in IRL](https://arxiv.org/abs/2106.03498)).
+([Cao, Cohen and Szpruch, Identifiability in IRL](https://arxiv.org/abs/2106.03498)).
 
 ## Matched pretraining
 
@@ -31,12 +31,16 @@ episodes of 32 decisions, eight passes, 128 examples per minibatch, and
 8,192 Adam updates. The baseline uses exactly that existing centered-motion
 recipe and labels.
 
+Use a separate random stream keyed by training seed, 755, sensor count
+and motor count for choosing the relabeled episodes and their functions.
 For the diverse condition, retain the baseline labels on half of the
 episodes. Relabel the other half with a seeded random smooth scalar function
-of the same first two readings, sampled independently for each episode.
-Generate a small number of random Fourier features with independently drawn
-frequencies and phases; sum their cosine features and map the result through
-`tanh` to keep labels bounded. Keep function parameters hidden from the model.
+of the same first `min(2, sensors)` readings, sampled independently for each
+episode. Use exactly 12 random Fourier features, frequencies drawn from
+`Normal(0, 2²)` and phases from `Uniform(-pi, pi)`. Average the cosine features
+and apply `tanh(2 * mean(cosine))` to keep labels bounded in `[-1, 1]`. Keep
+function parameters hidden from the model. The number of features and scales
+are fixed before evaluation.
 The same physical observations and commands are used for both conditions;
 only the scalar reward labels differ. Do not include an annulus, ring,
 preferred radius, evaluation goal, test seed or test function parameters in
@@ -67,15 +71,18 @@ exploration commands remain paired.
 
 Closed-loop action differences can change the states available for reward
 prediction. Therefore also measure inference on a pre-generated, common
-exploratory trajectory for each family and seed. At every query, use the
-actual next readings as input to the frozen reward model and compute RMSE
-against the actual held-out reward. Compare a cold query with zero prior
-outcomes and a warm query with the latest eight genuine outcomes. Both use
-the same current and motion history; the cold condition masks only reward
-labels from the context. The query outcome itself must not enter the context.
-Report these prediction metrics separately from control. State coverage and
-the count of available queries must be identical across the two pretraining
-conditions and context budgets.
+exploratory trajectory for each family and evaluation seed plus 1,000 (seeds
+35000–35023). Drive it with the scheduled random command stream and record the
+initial reading before the first command. Update motion history after each
+transition with the same `core.advance` normalization as the live agent.
+Score the first query only after eight complete outcomes have entered context;
+exclude those eight warmup queries. For both center and ring labels separately,
+use actual next readings as input to the frozen reward model and compute RMSE.
+Compare a cold query with the same readings and motion history but all reward
+validity bits masked, and a warm query with the latest eight genuine outcomes.
+The query outcome itself must not enter context. Report center and ring warm
+and cold RMSE separately from control. State coverage and the 192 available
+queries must be identical across both pretraining conditions.
 
 ## Primary comparisons and interpretation
 

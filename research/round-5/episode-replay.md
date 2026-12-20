@@ -40,7 +40,10 @@ actions and changes and its original starting hidden state. Thus each replay
 update batches the recent 16-row sequence with one retained measured 16-row
 block; it does not replay a block as if it were recent or recompute its hidden
 state after later weight changes. Both replay methods perform the same number
-and shape of gradient evaluations and Adam steps. Frozen and slow conditions
+and shape of gradient evaluations and Adam steps. Both evaluate the
+recent window on its own once more at a block boundary when replay is
+active, to obtain an unmixed gradient signature. This extra pass never
+changes the weights. Frozen and slow conditions
 are retained as controls for update effects and for the value of replay.
 
 Keep up to 16 non-overlapping lifetime blocks, each 16 transitions long. A
@@ -49,8 +52,8 @@ recent window. A pending slot holds the just-completed block until it no longer
 overlaps the recent window; pending experience is not also sampled as replay.
 The reservoir and diverse conditions use the same eligibility timing and
 capacity, though realized commands and therefore block contents may diverge
-after their different replay updates. Both compute/cache one compact signature
-when each block matures: the normalized flattened
+after their different replay updates. Both cache one compact signature
+when each block is completed: the normalized flattened
 GRU readout weight and bias gradient from that block's original loss. This
 signature is computed once for both methods and never recomputed. It is not
 used to change the learner's update.
@@ -103,7 +106,7 @@ high-level idea that gradient diversity can guide memory selection, but uses a
 simpler, explicitly defined block-level replacement rule. It does not claim
 to implement GSS. The signatures may reflect loss scale or local dynamics
 rather than useful experience; because signatures are cached at block
-admission, they may also become stale as the learner changes. The equal
+completion, they may also become stale as the learner changes. The equal
 replay-batch design isolates memory selection at matched update count and
 replay length, while the retained hidden state is necessarily the state
 recorded when the block was observed.
