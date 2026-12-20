@@ -89,15 +89,20 @@ class ValueAgent(Agent):
         # The last channel from the environment is the observed scalar reward.
         super().connect(sensors - 1, motors)
 
-    def choose(self, observation, candidates, *, horizon, reward=True):
+    def forecasts(self, observation, candidates, *, horizon):
+        """One predicted reward per candidate and step. Preserve the measured history."""
         past, readings = self.past, observation[:-1]
-        scores = np.zeros(len(candidates))
+        scores = np.empty((len(candidates), horizon))
         for t in range(horizon):
             delta, predicted = self.model.forecast(past, readings, candidates)
-            scores += predicted
+            scores[:, t] = predicted
             if t + 1 < horizon:
                 past = advance(past, candidates, delta)
                 readings = readings + delta
+        return scores
+
+    def choose(self, observation, candidates, *, horizon, reward=True):
+        scores = self.forecasts(observation, candidates, horizon=horizon).sum(axis=1)
         return candidates[np.argmax(scores)].copy()
 
     def observe(self, action, change, *, before):
