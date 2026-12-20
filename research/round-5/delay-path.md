@@ -6,12 +6,12 @@ training cut the delayed arm's two-step prediction error from 0.10102 to
 cut it further to 0.04800. The correct history lost all 48 comparisons.
 On the ordinary arm the correct history won all 48 comparisons, but
 varying delay raised error from 0.12572 to 0.18218.
-These are paired means from the [recorded trials](data/delay-check.json).
+These are paired means from the [recorded trials](./data/delay-check.json).
 
 On a different training distribution, the [four-step loss](multistep.md)
 helped delayed control and hurt ordinary control in the
-[first run](data/multistep.json). Both directions were weaker in the
-[second run](data/mixed-horizon.json). Here we test whether learning
+[first run](./data/multistep.json). Both directions were weaker in the
+[second run](./data/mixed-horizon.json). Here we test whether learning
 to predict cumulative motion with varied delays improves sensitivity
 to the timing of past actions and whether that helps closed-loop control.
 

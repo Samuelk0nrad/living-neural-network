@@ -7,8 +7,7 @@ command, their shared history cannot distinguish them.
 
 ## What the experiments measured
 
-- **Randomizing timing helped a physical arm.** In [Peng et al.,
-  tables II–III](https://arxiv.org/pdf/1710.06537#page=7), a Fetch arm
+- **Randomizing timing helped a physical arm.** In [Peng et al., tables II–III](https://arxiv.org/pdf/1710.06537#page=7), a Fetch arm
   pushed a puck to its goal in 89% of 28 trials after simulation training
   with varied dynamics. Fixing the interval between actions in training
   cut success to 29% in 17 trials. Neither result measures learning speed.
@@ -31,8 +30,7 @@ command, their shared history cannot distinguish them.
   trained a model to adapt using about 90 minutes of **real** motion on
   three surfaces. With a leg missing, the robot tracked paths better
   than with ordinary online updates.
-- **Real data corrected a false forecast.** In the [Simulation Distillation
-  preprint](https://arxiv.org/pdf/2603.15759#page=3), updating only the
+- **Real data corrected a false forecast.** In the [Simulation Distillation preprint](https://arxiv.org/pdf/2603.15759#page=3), updating only the
   dynamics model improved performance across four tasks with 15–30
   minutes of hardware data. On [one held-out slippery-slope run](https://arxiv.org/pdf/2603.15759#page=8)
   the model began predicting foot slip. Its internal prediction loss on
