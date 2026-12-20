@@ -5,6 +5,8 @@ import numpy as np
 from ..worlds.base import DT
 from . import TICKS
 
+TRAIN_DELAYS = (0, 2, 4, 6, 8)  # Simulator ticks. Five ticks is reserved for evaluation.
+
 
 def _wiring(rng, count):
     """A signed permutation of the two channels, held fixed through each episode."""
@@ -14,12 +16,13 @@ def _wiring(rng, count):
 
 
 def generate(
-    rng: np.random.Generator, count: int, steps: int, *, randomized: bool = True
+    rng: np.random.Generator, count: int, steps: int, *, randomized: bool = True, vary_delay: bool = False
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return target offsets (count, steps + 1, 2) and commands (count, steps, 2).
 
-    Command t drives the transition from offset t to t + 1. With the same seed,
+    Command t is sent at offset t, before observing offset t + 1. With the same seed,
     fixed and randomized runs share bodies, poses, goals, wiring and commands.
+    In the timing follow-up each body also has its own hidden transport delay.
     """
     if count < 1 or steps < 1:
         raise ValueError("count and steps must be positive")
@@ -54,11 +57,19 @@ def generate(
         np.clip(x, -1.5, 1.5, out=x)
 
     commands = rng.uniform(-1.0, 1.0, (steps, count, 2))
+    forces = np.matvec(motors, gain * commands)
+    if vary_delay:
+        delays = rng.choice(TRAIN_DELAYS, count)
+        bodies = np.arange(count)
+        # A leading zero represents the neutral command before the first sample.
+        queued = np.concatenate((np.zeros((1, count, 2)), forces))
     offsets = np.empty((steps + 1, count, 2))
     offsets[0] = np.matvec(sensors, goal - pos)
-    for t, command in enumerate(commands):
-        force = np.matvec(motors, gain * command)
-        for _ in range(TICKS):
+    for t, force in enumerate(forces):
+        for tick in range(TICKS):
+            if vary_delay:
+                sent = (t * TICKS + tick - delays) // TICKS
+                force = queued[np.maximum(0, sent + 1), bodies]
             # A zero stiffness disconnects the payload completely. Otherwise the
             # two masses exchange equal and opposite forces through a spring.
             spring = stiffness * (load - pos)

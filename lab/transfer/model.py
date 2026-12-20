@@ -93,7 +93,10 @@ class Adam:
 class Learner:
     """A fresh lifetime with optional weight updates and always-current history."""
 
-    def __init__(self, model: Predictor, *, frozen=False):
+    def __init__(self, model: Predictor, *, frozen=False, horizon=1):
+        if horizon < 1:
+            raise ValueError("Planning horizon must be positive")
+        self.horizon = horizon
         self.model = model
         self.optimizer = None if frozen else Adam(model, 0.001)
         self.past = np.zeros(4 * HISTORY)
@@ -101,7 +104,16 @@ class Learner:
         self.seen = 0
 
     def choose(self, observation):
-        forecast = observation + self.model.predict(self.past, GRID)
+        past = self.past
+        change = self.model.predict(past, GRID)
+        forecast = observation + change
+        for _ in range(1, self.horizon):
+            # Roll out a private history per candidate. Imagined transitions
+            # never reach the optimizer or the actual lifetime's memory.
+            previous = np.broadcast_to(past, (len(GRID), self.past.size))
+            past = np.column_stack((previous[:, 4:], GRID, np.clip(change / SCALE, -4, 4)))
+            change = self.model.predict(past, GRID)
+            forecast += change
         return GRID[np.argmin(np.sum(forecast**2, axis=1))].copy()
 
     def observe(self, action, delta):

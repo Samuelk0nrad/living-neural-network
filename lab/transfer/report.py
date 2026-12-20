@@ -22,7 +22,9 @@ def report(data):
     lines = [
         "# Transfer pilot measurements",
         "",
-        f"Each of {len(runs)} initializations used {data['episodes']:,} episodes per pretraining condition.",
+        f"Training used {data['episodes']:,} episodes per condition for each of {len(runs)} training seeds."
+        if len(runs) > 1
+        else f"Training used {data['episodes']:,} episodes per condition with one training seed.",
         "Each row averages trial measurements. Compare rewards within a single scenario.",
         "The first five seconds are the primary test. Higher rewards and lower errors are better.",
         "See the [protocol](protocol.md), [paired trials](pilot.json) and [interpretation](README.md).",
@@ -89,8 +91,52 @@ def report(data):
     return "\n".join(lines) + "\n"
 
 
+def timing_report(data):
+    lines = [
+        "# Timing follow-up",
+        "",
+        "All training runs vary the physical coefficients. Only the transport delay distribution",
+        "changes between immediate and varied training. One step is 100 ms. Higher reward is better.",
+        "See the [design](protocol.md#follow-up-decided-after-seeing-the-pilot), [raw trials](timing.json)",
+        "and [interpretation](README.md).",
+    ]
+    for name, title in SCENARIOS.items():
+        groups = [[t["conditions"] for t in run["trials"] if t["scenario"] == name] for run in data["runs"]]
+        trials = [t for group in groups for t in group]
+        lines += [
+            "",
+            f"## {title}",
+            "",
+            "| Training delay | Steps | Weights | First 5 s | All 20 s | Last 10 s | Crashes | Source RMSE before → after |",
+            "|---|---:|---|---:|---:|---:|---:|---:|",
+        ]
+        for key in trials[0]:
+            delay, horizon, weights = key.split("_")
+            early, overall, late, crashes, before, after = (
+                mean(t[key][field] for t in trials)
+                for field in ("early_reward", "reward", "late_reward", "crashes", "source_before", "source_after")
+            )
+            lines.append(
+                f"| {delay.title()} | {horizon} | {weights} | {early:+.3f} | {overall:+.3f} | "
+                f"{late:+.3f} | {crashes:.2f} | {before:.4f} → {after:.4f} |"
+            )
+        lines += ["", "Effect of varying training delay with two-step planning and online updates", ""]
+        for label, field in (("First 5 s", "early_reward"), ("Last 10 s", "late_reward")):
+            margins = [
+                [t["varied_2_online"][field] - t["immediate_2_online"][field] for t in group] for group in groups
+            ]
+            changes = [x for group in margins for x in group]
+            separate = ", ".join(f"{mean(part):+.3f}" for part in margins)
+            lines.append(
+                f"- {label} averaged {mean(changes):+.3f} with gains in {sum(x > 0 for x in changes)}/{len(trials)} "
+                f"trials. Changes by training seed were {separate}."
+            )
+    return "\n".join(lines) + "\n"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     args = parser.parse_args()
-    print(report(json.loads(args.input.read_text())), end="")
+    data = json.loads(args.input.read_text())
+    print(timing_report(data) if "training_delays_ticks" in data else report(data), end="")

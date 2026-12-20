@@ -78,15 +78,20 @@ def retention(model, source):
     return rmse(model.predict(past, actions) - delta)
 
 
+def exploration(seed):
+    rng = np.random.default_rng([seed, 5])
+    commands = rng.uniform(-1, 1, (DECISIONS, 2))
+    explore = rng.random(DECISIONS) < 0.15
+    explore[:HISTORY] = True
+    return commands, explore
+
+
 def evaluate(name, seed, conditions, source):
     # Different random streams for the replay and the closed loop. Neither continuation
     # nor counterfactual data from the prediction test can enter the control trial.
     replay = np.random.default_rng([seed, 4]).uniform(-1, 1, (DECISIONS, 2))
     delta, effect = probe(name, seed, replay)
-    rng = np.random.default_rng([seed, 5])
-    commands = rng.uniform(-1, 1, (DECISIONS, 2))
-    explore = rng.random(DECISIONS) < 0.15
-    explore[:HISTORY] = True
+    commands, explore = exploration(seed)
     results = {
         "neutral": control(name, seed, np.zeros_like(commands), explore),
         "random": control(name, seed, commands, explore),

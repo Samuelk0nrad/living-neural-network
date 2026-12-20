@@ -9,7 +9,7 @@ from lab.transfer.evaluate import evaluate, probe
 from lab.transfer.generate import generate
 from lab.transfer.heldout import SCENARIOS, Trial
 from lab.transfer.model import Predictor, examples
-from lab.transfer.report import report
+from lab.transfer.report import report, timing_report
 
 
 class TransferEvaluationTests(unittest.TestCase):
@@ -57,7 +57,11 @@ class TransferEvaluationTests(unittest.TestCase):
         folder = Path(__file__).resolve().parents[2] / "research" / "round-4"
         data = json.loads((folder / "pilot.json").read_text())
         self.assertEqual(report(data), (folder / "results.md").read_text())
+        timing = json.loads((folder / "timing.json").read_text())
+        self.assertEqual(timing_report(timing), (folder / "timing.md").read_text())
         for scenario in SCENARIOS:
+            followup = [t for run in timing["runs"] for t in run["trials"] if t["scenario"] == scenario]
+            self.assertEqual([t["seed"] for t in followup], list(range(2000, 2024)))
             trials = [t for run in data["runs"] for t in run["trials"] if t["scenario"] == scenario]
             self.assertEqual([t["seed"] for t in trials], list(range(1000, 1024)))
             for trial in trials:

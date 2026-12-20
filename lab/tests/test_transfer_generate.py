@@ -1,13 +1,26 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 from lab.transfer import TICKS
-from lab.transfer.generate import generate
+from lab.transfer.generate import TRAIN_DELAYS, generate
 from lab.worlds.base import DT
 
 
 class GenerateTests(unittest.TestCase):
+    def test_transport_delay_shifts_physics_without_relabelling_commands(self):
+        self.assertNotIn(TICKS, TRAIN_DELAYS)
+        self.assertEqual(TRAIN_DELAYS, (0, 2, 4, 6, 8))
+        original, commands = generate(np.random.default_rng(42), 16, 20, randomized=False)
+        # Midpoint worlds start at equilibrium. An extra decision of latency
+        # should shift the entire trajectory by one, even across a collision.
+        for n in (0, 1, 2):
+            with patch("lab.transfer.generate.TRAIN_DELAYS", (n * TICKS,)):
+                delayed, sent = generate(np.random.default_rng(42), 16, 20, randomized=False, vary_delay=True)
+            np.testing.assert_array_equal(sent, commands)
+            np.testing.assert_array_equal(delayed[:, n:], original[:, : original.shape[1] - n])
+
     def test_paired_runs_keep_the_same_inputs_even_across_batches(self):
         fixed, varied, replay = (np.random.default_rng(42) for _ in range(3))
         for _ in range(2):

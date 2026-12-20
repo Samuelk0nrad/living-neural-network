@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 
 from lab.transfer.generate import generate
-from lab.transfer.model import Learner, Predictor, examples
+from lab.transfer.model import GRID, Learner, Predictor, examples
 from lab.transfer.train import pretrain
 
 
@@ -39,6 +39,25 @@ class TransferModelTests(unittest.TestCase):
             low, _ = model.loss_and_gradients(*self.data)
             weight[:] = original
             self.assertAlmostEqual((high - low) / (2 * epsilon), np.sum(grad * direction), places=7)
+
+    def test_longer_planning_uses_private_histories_and_never_learns_from_imagination(self):
+        agent = Learner(Predictor(4), horizon=2)
+        agent.observe(self.commands[0, 0], self.obs[0, 1] - self.obs[0, 0])
+        past = agent.past.copy()
+        scores = []
+        for action in GRID:
+            branch = copy.deepcopy(agent)
+            branch.optimizer = None
+            forecast = self.obs[0, 1].copy()
+            for _ in range(2):
+                change = branch.model.predict(branch.past, action[None])[0]
+                forecast += change
+                branch.observe(action, change)
+            scores.append(forecast @ forecast)
+        np.testing.assert_array_equal(agent.choose(self.obs[0, 1]), GRID[np.argmin(scores)])
+        np.testing.assert_array_equal(past, agent.past)
+        self.assertEqual(agent.optimizer.steps, 1)
+        self.assertEqual(agent.seen, 1)
 
     def test_whole_model_learns_and_frozen_copy_only_updates_history(self):
         initial = Predictor(4)

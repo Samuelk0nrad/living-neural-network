@@ -12,10 +12,10 @@ BATCH = 128
 EPOCHS = 6
 
 
-def pretrain(seed, episodes, *, randomized=True):
+def pretrain(seed, episodes, *, randomized=True, vary_delay=False):
     # Independent streams keep the matched comparisons paired even as sampling changes.
     rng = np.random.default_rng([seed, 1])
-    data = examples(*generate(rng, episodes, STEPS, randomized=randomized))
+    data = examples(*generate(rng, episodes, STEPS, randomized=randomized, vary_delay=vary_delay))
     model = Predictor(seed)
     optimizer = Adam(model, 0.002)
     shuffle = np.random.default_rng([seed, 2])

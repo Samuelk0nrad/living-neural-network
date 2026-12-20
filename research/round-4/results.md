@@ -1,6 +1,6 @@
 # Transfer pilot measurements
 
-Each of 3 initializations used 4,096 episodes per pretraining condition.
+Training used 4,096 episodes per condition for each of 3 training seeds.
 Each row averages trial measurements. Compare rewards within a single scenario.
 The first five seconds are the primary test. Higher rewards and lower errors are better.
 See the [protocol](protocol.md), [paired trials](pilot.json) and [interpretation](README.md).
