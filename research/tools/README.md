@@ -1,0 +1,17 @@
+# The project lead's tools
+
+Small scripts the lead uses to measure and compare brains. All run from the repository
+root. Builders may use `show.py` and `compare.py`; `official.sh` runs the exam and is the
+lead's alone.
+
+| script | what it does |
+|---|---|
+| `official.sh <brain> [name]` | the official measurement of a handed-in brain: every standard life and the exam, three seeds, full length, merged into one result file; the builder's own file is kept as `<name>-builder.json` and compared. `CAMERA=1` adds the camera lives |
+| `merge.py <base> <extra>` | merges a run on further lives into a brain's result file and recomputes the scores |
+| `compare.py <a> <b>` | lists every number that differs between two result files (the same code has to reproduce exactly) |
+| `show.py [--wide] [--seeds] <names>` | prints result files as tables, side by side or with every seed alone |
+| `warm.py <processes>` | computes the bench's reference runs ahead of time; needed after any change in `lab/worlds/` or `lab/life.py` |
+| `rekey.py <old stamp> <new stamp>` | after a change that only adds something (a new world, a new option that existing lives do not use): copies the cached reference runs of the lives that did not change to the new stamp, so that they are not all computed again. The stamp is what `lab.bench._source_stamp()` returns: note it before the change (the stamps so far are in `research/TREE.md`, "Ideas about the test bench"). Check a few lives afresh afterwards. Never after a change to an existing body or to `lab/life.py` |
+| `rough.py <names>` | the four rough lives beside the same bodies with exact senses |
+| `rough_parts.py <brain> <body> <processes>` | a brain behind each ingredient of a rough life alone (noise, late readings, slow motors) and together |
+| `memory_windows.py <brain> [processes]` | what a brain still knows when it returns to a body or a wiring: the bench's comparison with windows of 2 to 30 seconds, each stretch against the expert in the same seconds, and what happens in the two minutes after the return. Without a number of processes it prints again from the saved run in `data/` |

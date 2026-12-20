@@ -1,0 +1,33 @@
+squeezenet1_1.npz: the early part of SqueezeNet 1.1, trained on ImageNet photographs.
+
+What: the convolution weights and biases of SqueezeNet 1.1 up to fire block 5
+(torchvision's `features.0`, `features.3`, `features.4`, `features.6`, `features.7`:
+the first 3x3 convolution with 64 filters and fire blocks 2 to 5). 0.5 MB, float32,
+in PyTorch's layout (out, in, k, k). The rest of the network (fire 6 to 9 and the
+classifier) is not kept. Used by lab/brains/eyes.py; frozen for every life, never
+trained or tuned on the lab's lives (rule 3 in lab/README.md).
+
+Where from: torchvision's pretrained weights,
+  https://download.pytorch.org/models/squeezenet1_1-b8a52dc0.pth
+  (sha256 b8a52dc049b60e4b6ab68ad0df457362afab8b6304b2febdc1650a5dab4d7e7b,
+  4,958,839 bytes, downloaded 19 December 2026). torchvision reports 58.2 % top-1
+  accuracy on ImageNet for these weights.
+
+The network: Iandola, Han, Moskewicz, Ashraf, Dally, Keutzer, "SqueezeNet:
+AlexNet-level accuracy with 50x fewer parameters and <0.5MB model size" (2016);
+version 1.1 from the authors' repository https://github.com/forresti/SqueezeNet
+(BSD 2-Clause licence).
+
+Licence: torchvision, which publishes these weights, is under the BSD 3-Clause
+licence (https://github.com/pytorch/vision/blob/main/LICENSE). The weights were
+trained on ImageNet, whose images have terms of their own for non-commercial
+research; this is a hobby project.
+
+How converted: research/branches/1.2.1-experiments/convert.py reads the .pth file
+(a zip with a pickle and one raw file per tensor) by hand with NumPy, no PyTorch, and
+saves the tensors of the layers above with np.savez, names with "." replaced by "_".
+research/branches/1.2.1-experiments/check_network.py runs the whole network from the
+.pth file through the same NumPy convolutions as eyes.py on a few photographs: a jet
+in a hangar comes out as "warplane", a jet in the sky as "wing" / "warplane", a flag as
+"umbrella" / "flagpole", a landscape as "valley". So the layout and the convolutions
+are right.

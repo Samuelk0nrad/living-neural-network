@@ -1,0 +1,3 @@
+planner in the cartpole, seeds [0, 1, 2]: whole life / last 5 minutes (per seed)
+  noise + slow motors +0.38 / +0.37   (+0.39  +0.34  +0.38)
+  late + slow motors +0.41 / +0.38   (+0.45  +0.39  +0.30)

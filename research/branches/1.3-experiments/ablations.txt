@@ -1,0 +1,8 @@
+abl-ownall reflex:own_only=False
+abl-held reflex:learn_held=True
+abl-wipe reflex:keep=False
+abl-noenv reflex:envelope=0.0
+abl-noint reflex:integral=0.0
+abl-noprobe reflex:probe=0.0
+abl-nosettle reflex:settle_ticks=0
+abl-nosmooth reflex:smooth=1.0

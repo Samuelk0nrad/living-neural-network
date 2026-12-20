@@ -1,0 +1,106 @@
+/* The 3D stage of the quad world (loaded by quad3d.js). */
+
+.quad-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+.quad-canvas:active {
+  cursor: grabbing;
+}
+
+.quad-hud {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  pointer-events: none;
+}
+.quad-hud-item {
+  padding: 6px 10px 7px;
+  border: 1px solid var(--hairline);
+  border-radius: 9px;
+  background: rgba(7, 15, 31, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  min-width: 74px;
+}
+.quad-hud-item dt {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.quad-hud-item dd {
+  margin: 1px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.quad-hud-item.is-bad {
+  border-color: rgba(255, 107, 107, 0.6);
+}
+.quad-hud-item.is-bad dd {
+  color: var(--danger);
+}
+
+.quad-controls {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.quad-controls .segmented {
+  background: rgba(7, 15, 31, 0.72);
+}
+.quad-toggles .chip {
+  background: rgba(7, 15, 31, 0.72);
+}
+.quad-controls[hidden],
+.quad-hud[hidden],
+.quad-banner[hidden],
+.quad-flash[hidden] {
+  display: none;
+}
+
+.quad-banner {
+  position: absolute;
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--danger);
+  border: 1px solid rgba(255, 107, 107, 0.5);
+  background: rgba(40, 8, 12, 0.7);
+  pointer-events: none;
+}
+
+/* A red flash over the whole stage at the moment of a crash. */
+.quad-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, rgba(255, 107, 107, 0.05) 30%, rgba(255, 60, 70, 0.45) 100%);
+}
+.quad-flash.is-flashing {
+  animation: quad-flash 0.9s ease-out;
+}
+@keyframes quad-flash {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

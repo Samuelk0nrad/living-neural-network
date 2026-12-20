@@ -1,0 +1,5 @@
+steady in the cartpole, seeds [0, 1, 2]: whole life / last 5 minutes (per seed)
+  exact              +0.62 / +0.62   (+0.82  +0.27  +0.78)
+  noise only         +0.44 / +0.39   (+0.33  +0.54  +0.30)
+  late only          +0.78 / +0.80   (+0.80  +0.77  +0.83)
+  slow motors only   +0.65 / +0.64   (+0.75  +0.47  +0.70)

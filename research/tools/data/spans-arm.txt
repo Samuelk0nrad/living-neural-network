@@ -1,0 +1,69 @@
+
+arm, exact, driven by the expert (seeds [0, 1, 2]; spans in ticks of 0.02 s)
+A. error of the forecast against the reading without noise (root mean square)
+  span                      1        2        5       12       25       50
+  the true change      0.0346   0.0610   0.1311   0.2502   0.3644   0.4338
+  now                  0.0346   0.0610   0.1311   0.2502   0.3644   0.4338
+  tick                 0.0237   0.0363   0.0615   0.0939   0.1326   0.1842
+  tick+echo            0.0203   0.0285   0.0439   0.0674   0.1033   0.1487
+  span                 0.0237   0.0360   0.0602   0.0899   0.1390   0.2211
+  span+echo            0.0203   0.0285   0.0446   0.0704   0.1238   0.2136
+  clean                0.0203   0.0285   0.0446   0.0704   0.1238   0.2136
+B. the difference two commands make: relative error (0 exact, 1 as wrong as 'none')
+  span                      1        2        5       12       25       50
+  the true difference   0.0736   0.1327   0.2496   0.3676   0.5019   0.6912
+  tick                   0.36     0.35     0.31     0.30     0.35     0.45   (size it says: 0.0594 0.1094 0.2180 0.3462 0.4772 0.7014)
+  tick+echo              0.22     0.23     0.22     0.26     0.33     0.44   (size it says: 0.0710 0.1266 0.2400 0.3539 0.4823 0.7183)
+  span                   0.36     0.36     0.33     0.35     0.47     0.70   (size it says: 0.0594 0.1084 0.2164 0.3356 0.4506 0.6481)
+  span+echo              0.22     0.23     0.22     0.30     0.45     0.69   (size it says: 0.0710 0.1276 0.2464 0.3448 0.4446 0.6462)
+  clean                  0.22     0.23     0.22     0.30     0.45     0.69   (size it says: 0.0710 0.1276 0.2464 0.3448 0.4446 0.6462)
+C. the same with lessons from the last seconds only: relative error at spans of 12 / 25 ticks
+  seconds of lessons            20            60           200           480
+  tick                 1.84 / 2.42   0.40 / 0.52   0.31 / 0.37   0.30 / 0.35
+  tick+echo            1.75 / 1.75   0.36 / 0.49   0.27 / 0.34   0.26 / 0.33
+
+arm, noise only, driven by the expert (seeds [0, 1, 2]; spans in ticks of 0.02 s)
+A. error of the forecast against the reading without noise (root mean square)
+  span                      1        2        5       12       25       50
+  the true change      0.0346   0.0610   0.1311   0.2502   0.3644   0.4338
+  now                  0.0609   0.0789   0.1403   0.2551   0.3676   0.4366
+  tick                 0.0534   0.0597   0.0801   0.1151   0.1593   0.2137
+  tick+echo            0.0401   0.0475   0.0659   0.0945   0.1303   0.1730
+  span                 0.0534   0.0588   0.0748   0.0994   0.1446   0.2237
+  span+echo            0.0401   0.0462   0.0608   0.0863   0.1345   0.2187
+  clean                0.0203   0.0285   0.0446   0.0704   0.1238   0.2136
+B. the difference two commands make: relative error (0 exact, 1 as wrong as 'none')
+  span                      1        2        5       12       25       50
+  the true difference   0.0736   0.1327   0.2496   0.3676   0.5019   0.6912
+  tick                   0.32     0.31     0.28     0.30     0.41     0.47   (size it says: 0.0671 0.1212 0.2305 0.3405 0.4316 0.5480)
+  tick+echo              0.45     0.36     0.27     0.28     0.35     0.44   (size it says: 0.0763 0.1429 0.2453 0.3449 0.4654 0.6784)
+  span                   0.32     0.33     0.33     0.35     0.47     0.69   (size it says: 0.0671 0.1144 0.2186 0.3344 0.4475 0.6426)
+  span+echo              0.45     0.34     0.28     0.32     0.46     0.69   (size it says: 0.0763 0.1320 0.2513 0.3521 0.4492 0.6424)
+  clean                  0.22     0.23     0.22     0.30     0.45     0.69   (size it says: 0.0710 0.1276 0.2464 0.3448 0.4446 0.6462)
+C. the same with lessons from the last seconds only: relative error at spans of 12 / 25 ticks
+  seconds of lessons            20            60           200           480
+  tick                 2.01 / 2.75   0.40 / 0.54   0.32 / 0.43   0.30 / 0.41
+  tick+echo            1.15 / 1.71   0.39 / 0.52   0.29 / 0.37   0.28 / 0.35
+
+arm, all three, driven by the expert (seeds [0, 1, 2]; spans in ticks of 0.02 s)
+A. error of the forecast against the reading without noise (root mean square)
+  span                      1        2        5       12       25       50
+  the true change      0.0297   0.0526   0.1174   0.2424   0.3723   0.4337
+  now                  0.0582   0.0726   0.1276   0.2476   0.3757   0.4365
+  tick                 0.0544   0.0620   0.0885   0.1371   0.1895   0.2405
+  tick+echo            0.0419   0.0506   0.0743   0.1163   0.1667   0.2057
+  span                 0.0544   0.0609   0.0787   0.1091   0.1488   0.2066
+  span+echo            0.0419   0.0491   0.0663   0.0955   0.1341   0.1991
+  clean                0.0194   0.0277   0.0442   0.0718   0.1173   0.1924
+B. the difference two commands make: relative error (0 exact, 1 as wrong as 'none')
+  span                      1        2        5       12       25       50
+  the true difference   0.0000   0.0000   0.0644   0.2488   0.4329   0.6522
+  tick                      -        -     1.12     0.34     0.46     0.60   (size it says: 0.0285 0.0550 0.1246 0.2417 0.3750 0.5305)
+  tick+echo                 -        -     0.79     0.32     0.40     0.50   (size it says: 0.0225 0.0361 0.0848 0.2414 0.3889 0.5599)
+  span                      -        -     1.33     0.37     0.43     0.64   (size it says: 0.0285 0.0560 0.1396 0.2825 0.4308 0.6184)
+  span+echo                 -        -     0.80     0.36     0.42     0.63   (size it says: 0.0225 0.0328 0.0820 0.2670 0.4437 0.6143)
+  clean                     -        -     0.61     0.32     0.41     0.63   (size it says: 0.0095 0.0195 0.0746 0.2648 0.4459 0.6243)
+C. the same with lessons from the last seconds only: relative error at spans of 12 / 25 ticks
+  seconds of lessons            20            60           200           480
+  tick                 2.06 / 2.47   0.47 / 0.63   0.35 / 0.48   0.34 / 0.46
+  tick+echo            1.50 / 1.63   0.46 / 0.57   0.33 / 0.41   0.32 / 0.40

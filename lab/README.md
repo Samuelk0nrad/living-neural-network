@@ -1,0 +1,182 @@
+# The lab
+
+A test bench for brains that are meant to live: run forever, learn all the time, take
+whatever sensors and motors are plugged in, and work in any body.
+
+```sh
+uv run -m lab.bench noise                       # all lives except the exam, 3 seeds
+uv run -m lab.bench noise --lives tracker,arm   # only some lives
+uv run -m lab.bench noise --scale 0.25          # every life four times shorter
+uv run -m lab.bench "name:option=1.5" --name x  # constructor options, own result file
+uv run -m lab.bench noise --lives arm --per-seed # also print every seed alone
+uv run -m lab.bench senses --lives camera       # the lives with a real colour picture
+uv run -m lab.bench senses --lives all,camera   # groups and single lives can be mixed
+```
+
+Results are printed and saved to `research/results/<name>.json`. The printed numbers
+are means over the seeds. The file also holds every seed alone (`per_seed`, on the same
+scale, so that their mean is the printed number) and each seed's own statistics of the
+brain (`stats_per_seed`): a mean of three can hide one seed that failed.
+
+## Watching a brain live
+
+```sh
+uv run -m lab.watch planner --world drone       # opens http://127.0.0.1:8770
+uv run -m lab.watch planner --world "tracker:blink=True" --seed 3
+```
+
+One brain in one body, drawn in the browser while it lives. The page shows the body,
+the cables between body and brain, the valence, and the brain's performance on the
+bench's scale (0 = doing nothing or flailing, 1 = the expert). From the page you can
+pause, step and speed up time, move the brain into another body and back, reverse or
+swap motor cables, kill and heal sensors, trigger the world's events (plug in a
+thruster, swap food and poison, ...), let the expert drive for comparison, and start
+over with a newborn brain.
+
+## What a brain is
+
+A class in `lab/brains/<name>.py`, exported as `BRAIN`, derived from `lab.api.Brain`:
+
+```python
+def attach(self, port)            # port.name, .kind ("sensor" | "actuator"), .size, .modality, .shape
+def detach(self, name)
+def step(self, senses, valence, dt) -> commands   # dicts of name -> vector; commands in [-1, 1]
+```
+
+`step` is called 50 times per simulated second (`dt` = 0.02) for the brain's whole
+life. `valence` is the only task signal: one number from the body, good when positive,
+bad when negative. A brain may set `self.prediction` to what it expects `senses` to be
+at the next step (a dict with the same names); the bench then scores its forecasts.
+
+`lab/plugs.py` has the bookkeeping most brains need: `Plugboard` (one long vector for
+all sensors, one for all motors, stable slots), `Scaler` (running normalisation) and
+`grown` (enlarge an array when a port appears).
+
+## The rules
+
+1. **No knowledge of the worlds.** A brain must not import `lab.worlds`, and must not
+   guess the world from port names, sizes or value ranges. Port names are opaque and
+   the elements of vector ports are shuffled and sign-flipped differently in every
+   life. Using a port's kind, size, modality and shape to build generic machinery is
+   fine.
+2. **One set of numbers for everything.** The same code and the same hyperparameters
+   in every world and every life.
+3. **It lives.** Created once, never reset, learning never switched off, nothing
+   loaded from an earlier run. One exception, for front ends: a ready-made network
+   whose weights were trained elsewhere, on data that has nothing to do with this lab
+   (a public picture network trained on photographs, say). Its weights are read once
+   from a file in `lab/brains/weights/`, stay frozen for the whole life and are never
+   tuned on the lab's lives; where they come from is written next to them.
+4. **Honest randomness.** All random numbers come from `self.rng`.
+5. **Speed** is not a goal, but a tick should stay under about 5 ms on one core (10 ms
+   in the bodies with many senses: `forager`, `see`, `hear`, `quad`; 20 ms in `scene`,
+   where a picture network has to look at 128×128 pixels) so that the bench remains
+   usable.
+
+## The worlds (`lab/worlds/`)
+
+| world | body | senses | motors | feels good when |
+|---|---|---|---|---|
+| `tracker` | puck with two thrusters | target offset, own velocity; or instead of the offset a 9×9 picture (`retina`) or four microphones (`ears`), with a decoy around | 2 | it sits on the moving target |
+| `cartpole` | cart with a pole | pole angle and spin, cart position and speed | 1 | the pole stands; a fall hurts for a second |
+| `drone` | planar drone with a flight controller | tilt, spin, velocity, target offset, height | 2 (tilt, throttle) | it hovers at the target; a crash hurts |
+| `forager` | two-wheeled creature | 16-pixel colour eye, bumper | 2 wheels | it eats green food, not red poison |
+| `arm` | two-joint arm | joint angles and speeds, hand-to-target offset | 2 | the hand is on the target |
+| `scene` | the tracker's puck under a camera | own velocity, and a 128×128 colour picture taken from above, centred on the puck: a patterned floor, the target and three other things, camera noise | 2 | it sits on the moving target (which thing that is, it is not told) |
+| `quad` | quadcopter in a 3D room with obstacles; four raw rotors, no flight controller, no self-levelling | spin rates, direction of up, own velocity, direction to the target, 26 distance rays; all in its own frame | 4 rotors | it is at the floating ball; touching anything hurts for a second |
+
+The exam worlds `boat`, `beam` and `shower` (in `lab/worlds/exam.py`) are not listed
+here on purpose; see "The exam" below.
+
+`rough` (in `lab/worlds/rough.py`) is not a body of its own but a wrapper that makes any
+of the bodies above behave like a real machine: a random error on every sense value at
+every tick (`noise`, default 0.05), senses that arrive late (`delay`, default 2 ticks),
+motors that need time to follow a command (`lag`, default 0.1 s), and for the
+quadcopter a rescue that is never the same twice (`toss`: up to 5 degrees of tilt,
+0.3 m higher or lower, a little spin and speed). The body, its valence and its expert
+are unchanged, and the expert still sees the true state. The live viewer offers the
+four rough bodies of the bench and draws each as the body behind its noisy nerves
+(`--world "rough:body='drone'"`); the wires panel shows what the brain is given. A
+script makes one with `WORLDS["rough"](seed=0, body="drone")`. It refuses
+the tracker, because a rough tracker is one of the exam's bodies.
+
+`scene` (in `lab/worlds/scene.py`) is the tracker again, with the same target path
+and the same valence, but the brain is not told where the target is: it gets a colour
+picture and has to find out which thing in it matters. The picture is wide enough to
+hold the target wherever the puck is. Every thing has a shape, two
+colours and a pattern; which look the target has is drawn anew for every life. With
+`twin=True` one other thing has the target's shape and colours and differs only by its
+pattern. The picture has 49,152 numbers per tick, so a brain needs a front end for
+pictures to live here at all. The live viewer shows the table beside the picture the
+brain is given (`--world scene`).
+
+None of them has episodes. When the pole falls or the drone crashes the body is put
+back after a second; the brain only feels it.
+
+## The lives (`lab/suite.py`)
+
+A life is one or more phases in some body, with events on the way. Performance is
+always measured against two references run through the same life: 0 is the better of
+"do nothing" and "flail randomly", 1 is a hand-written expert that sees the true state.
+
+| life | what happens | what it shows |
+|---|---|---|
+| `tracker`, `cartpole`, `drone`, `forager`, `arm` | 20 minutes in one body | can it learn the body, and how fast |
+| `see` | 20 minutes in the tracker, steered by a raw 9×9 picture instead of the camera; a decoy wanders in the picture too | can it make sense of an image |
+| `hear` | 20 minutes in the tracker, steered by raw sound from four microphones; target and decoy hum at different pitches | can it make sense of sound |
+| `look` | 20 minutes in `scene`: the tracker steered by a real colour picture, 128×128, from a camera above a patterned floor with three other things on it | can it find what matters in a real picture |
+| `look_twin` | the same, and one of the other things has the target's shape and colours and differs only by its pattern | can it tell things apart by more than colour |
+| `pilot` | 20 minutes in the quadcopter in an empty room | can it learn to fly with nothing but raw rotors |
+| `course` | 20 minutes in the quadcopter among pillars, a wall with a doorway, a bar and a box | can it fly around obstacles |
+| `motor_flip` | a thruster is reversed at minute 10 and put back at minute 20 | adapting, and remembering the old wiring |
+| `arm_flip` | a joint motor is reversed at minute 10 | adapting |
+| `rule_swap` | food and poison trade places at minute 20 | changing its mind |
+| `plug_sensor` | a precise camera is added to a rough sonar at minute 10 | using a new sensor |
+| `lose_sensor` | the camera dies at minute 10, the sonar is left | falling back on what remains |
+| `plug_motor` | the second thruster arrives at minute 10 | using a new motor |
+| `junk` | a noise sensor and a dead motor are plugged in from the start | ignoring useless devices |
+| `two_bodies` | tracker, arm, tracker, arm | still knowing a body it returns to |
+| `blink` | the target disappears for about a second at a time | inner state: acting on what it cannot see |
+| `rough_drone`, `rough_arm`, `rough_cartpole` | 20 minutes in that body with noisy senses (0.05) that arrive two ticks late, and motors that need a tenth of a second | coping with the senses and motors of a real machine |
+| `rough_pilot` | 20 minutes in the quadcopter in an empty room, with a little noise on the senses (0.01), one tick late, and put back a little differently after every crash | flying without a tidy simulator |
+| `exam_boat`, `exam_beam`, `exam_shower`, `exam_rough` | 20 minutes in a body no brain was tuned on (only the project lead runs these) | how general the brain is |
+
+Eight scores between 0 and 1 come out, and their mean is the overall score:
+
+- **competence**: performance in the last 5 minutes of the five single-body lives
+- **speed**: performance averaged over those whole lives, so early learning counts
+- **adaptation**: performance after a motor is reversed or the rule changes
+- **plug**: gain from a new sensor, use of a new motor, surviving a lost sensor (against what a hand-written controller gets from the sonar alone), ignoring junk
+- **memory**: when it returns to an earlier body or wiring: is it at once as good as when it left (the first 5 seconds, where a newcomer counts as 0), and is it still that good half a minute later; only counts for what was learned in the first place. Measured this way since 19 December 2026
+- **state**: tracking while the target is invisible
+- **senses**: performance in the last 5 minutes of `see` and `hear`, steering by raw picture and raw sound
+- **flight**: performance in the last 5 minutes of `pilot` and `course`, flying the raw quadcopter
+- **overall**: the mean of the eight scores above
+- **rough**: performance in the last 5 minutes of the four `rough_` lives. Added on 19 December 2026 and reported beside the others, but not yet part of overall, because the brains measured before that day were not built with these lives. An expert whose commands come two ticks late still reaches 0.96 to 1.00 in all four, so the lives are possible
+- **camera**: performance in the last 5 minutes of `look` and `look_twin`. Added on 19 December 2026. Not part of `--lives all` (run it with `--lives camera`) and not part of overall: only a brain with a front end for pictures can hold 49,152 numbers per tick
+- **exam**: performance in the last 5 minutes of the exam lives; only there when they were run, and never part of overall
+
+## The exam
+
+Brains are tuned on the bodies above, so their scores say little about a body nobody
+has prepared them for. The exam lives put a brain into four such bodies:
+
+- `exam_boat`: a boat with a left and a right propeller that cannot move sideways and
+  should stay at a buoy that jumps every 10 to 20 seconds
+- `exam_beam`: a ball on a beam whose tilt the brain drives; the ball should sit on a
+  mark that moves, and rolling off an end hurts
+- `exam_shower`: a mixing valve whose water is felt 0.6 s late and mixes slowly, while
+  other users disturb the temperature; the wanted temperature changes now and then
+- `exam_rough`: the tracker with noisy senses that arrive two ticks late and sluggish
+  thrusters
+
+**The rule: whoever builds or tunes a brain does not run, read or tune on the exam**
+(not `lab/worlds/exam.py`, not the `rough` option, not their lives). Only the project
+lead runs it:
+
+```sh
+uv run -m lab.bench planner --lives exam
+```
+
+`--lives all` (the default) leaves the exam out (and the camera lives, see above). A result with exam lives gets the
+score `exam`, which is printed and saved with the others but not part of `overall`.

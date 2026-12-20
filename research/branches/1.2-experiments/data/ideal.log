@@ -1,0 +1,6 @@
+log            seed 2: valence per quarter -0.97 -0.99 -0.95 -1.00  wall 0.88 
+offset         seed 1: valence per quarter -0.82 +0.60 -0.93 +0.76  wall 0.39 
+offset         seed 2: valence per quarter +0.62 +0.88 +0.92 +0.93  wall 0.00 
+log            seed 1: valence per quarter -0.97 -0.97 -0.84 -0.97  wall 0.73 
+rel            seed 1: valence per quarter -0.40 +0.43 -0.96 -1.00  wall 0.56 
+amp            seed 1: valence per quarter -0.97 -1.00 -1.00 -0.88  wall 0.71 

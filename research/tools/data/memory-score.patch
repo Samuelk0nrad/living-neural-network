@@ -1,0 +1,212 @@
+--- a/lab/suite.py	2026-12-19 17:53:58.689904825 +0100
++++ b/lab/suite.py	2026-12-19 18:04:47.369685092 +0100
+@@ -30,6 +30,9 @@
+ EXAM = ("exam_boat", "exam_beam", "exam_shower", "exam_rough")
+ 
+ EARNED = 0.2  # "kept" only counts for something that was learned to at least this level
++# Lives that ask what is left on a return. Their reference runs keep a mean for every second,
++# so that a few seconds of a life can be measured against the expert in the same seconds.
++MEMORY = ("motor_flip", "two_bodies")
+ SONAR_ONLY = 0.55  # what a hand-written controller reaches with the sonar alone (measured)
+ 
+ LIVES = {
+@@ -87,13 +90,16 @@
+ BIN = round(10 / DT)  # learning curves are stored in 10-second bins
+ 
+ 
+-def segment_means(record: Record) -> list[dict]:
+-    """Mean valence per segment, overall and for tagged ticks only."""
++def segment_means(record: Record, seconds=False) -> list[dict]:
++    """Mean valence per segment, overall and for tagged ticks only; with `seconds` also second by second."""
+     means = []
++    step = round(1 / DT)
+     for s in record.segments:
+         valence, tags = record.valence[s.start : s.stop], record.tags[s.start : s.stop]
+         tagged = float(valence[tags == 1].mean()) if np.any(tags == 1) else None
+         means.append({"all": float(valence.mean()), "tagged": tagged})
++        if seconds:
++            means[-1]["seconds"] = [float(valence[i : i + step].mean()) for i in range(0, len(valence), step)]
+     return means
+ 
+ 
+@@ -102,6 +108,7 @@
+ 
+     def __init__(self, records: list[Record], references: list[dict]):
+         self.records = records
++        self.references = references
+         self.segments = records[0].segments
+         self.floor, self.ceiling = {}, {}
+         for key in ("all", "tagged"):
+@@ -134,6 +141,28 @@
+             values.append((float(valence.mean()) - floor) / (ceiling - floor))
+         return values
+ 
++    def stretch(self, segment: int, start: int, stop: int, from_end=False) -> float:
++        """Performance between two whole seconds of a segment (or counted back from its end); mean over seeds.
++
++        Measured against the reference runs in the same seconds, not against their mean over
++        the segment: in a short stretch the task itself can be easier or harder than usual
++        (a target that has just jumped), and that must not count for or against the brain.
++        Needs reference runs that keep every second (the lives in MEMORY).
++        """
++        s = self.segments[segment]
++        length = round((s.stop - s.start) * DT)
++        if from_end:
++            start, stop = length - stop, length - start
++        start = min(max(start, 0), length - 1)  # a shortened life (`--scale`) can be shorter than the stretch
++        stop = min(max(stop, start + 1), length)
++        mean = {}
++        for policy in ("expert", "random", "still"):
++            mean[policy] = np.mean([np.mean(ref[policy][segment]["seconds"][start:stop]) for ref in self.references])
++        floor, ceiling = max(mean["random"], mean["still"]), mean["expert"]
++        lo, hi = s.start + round(start / DT), s.start + round(stop / DT)
++        value = np.mean([record.valence[lo:hi].mean() for record in self.records])
++        return float((value - floor) / (ceiling - floor))
++
+     def curve(self) -> list[float]:
+         """Performance in 10-second bins over the whole life, mean over seeds."""
+         out = []
+@@ -156,15 +185,35 @@
+     return float(np.clip(x, 0.0, 1.0))
+ 
+ 
++def memory(p: Performance, first: int, again: int, before: int) -> tuple[float, float]:
++    """What is left when the brain returns to something it knew: (kept, held).
++
++    kept: is it at once as good as when it left? The first 5 seconds after the return,
++    between the first 5 seconds of the first meeting (what a newcomer does: 0) and the last
++    minute before leaving (1). A window of seconds, because a brain that relearns within
++    half a minute has not remembered.
++    held: does it stay that good? Seconds 5 to 30 after the return against the last minute
++    before leaving. A brain can come back knowing a body and damage what it knows.
++    `first`, `again` and `before` are the segments of the first meeting, of the return and
++    of the time before leaving. Both numbers are 0 if it never learned the thing.
++    """
++    trained = p.stretch(before, 0, 60, from_end=True)
++    if trained <= EARNED:
++        return 0.0, 0.0
++    new, back, then = p.stretch(first, 0, 5), p.stretch(again, 0, 5), p.stretch(again, 5, 30)
++    # A brain that is good within its first 5 seconds with something new has nothing to remember.
++    kept = clip((back - new) / (trained - new)) if trained - new > 0.15 else clip(back / trained)
++    return kept, clip(then / trained)
++
++
+ def measure(name: str, p: Performance) -> dict[str, float]:
+     """The numbers one life contributes."""
+     if name in SOLO or name in SENSES or name in FLIGHT or name in ROUGH or name in CAMERA or name in EXAM:
+         return {"learn": p(0), "final": p(0, last=5)}
+     if name == "motor_flip":  # reversed at minute 10, back to normal at minute 20
+-        before, shock, back = p(0, last=1), p(1, first=0.5), p(2, first=0.5)
+-        learned = before > EARNED and before - shock > 0.15  # nothing to keep if it never drove well
+-        kept = clip((back - shock) / (before - shock)) if learned else 0.0
+-        return {"before": before, "after": p(1), "after_final": p(1, last=3), "back": back, "kept": kept}
++        kept, held = memory(p, first=1, again=2, before=0)
++        out = {"before": p(0, last=1), "after": p(1), "after_final": p(1, last=3), "back": p(2, first=0.5)}
++        return {**out, "kept": kept, "held": held}
+     if name in ("arm_flip", "rule_swap"):
+         return {"before": p(0, last=3), "after": p(1), "after_final": p(1, last=3)}
+     if name == "junk":
+@@ -181,12 +230,9 @@
+     if name == "two_bodies":
+         out = {}
+         for body, (first, again) in {"a": (0, 2), "b": (1, 3)}.items():
+-            naive, trained, back = p(first, first=0.5), p(first, last=1), p(again, first=0.5)
+-            learned = trained - naive
+-            out[f"{body}_trained"] = trained
+-            out[f"{body}_back"] = back
+-            earned = trained > EARNED and learned > 0.15  # nothing to keep if it never knew the body
+-            out[f"{body}_kept"] = clip((back - naive) / learned) if earned else 0.0
++            out[f"{body}_trained"] = p(first, last=1)
++            out[f"{body}_back"] = p(again, first=0.5)
++            out[f"{body}_kept"], out[f"{body}_held"] = memory(p, first=first, again=again, before=first)
+         return out
+     if name == "blink":
+         return {"visible": p(0, last=10), "hidden": p(0, last=10, tagged=True)}
+@@ -209,6 +255,12 @@
+     def get(life, key):
+         return lives[life][key] if life in lives else None
+ 
++    def known(life, prefix):
++        """Knew it at once on the return and still knew it half a minute later."""
++        if life not in lives or f"{prefix}held" not in lives[life]:
++            return None  # not run, or measured before 19 December 2026 with the 30-second windows: no score
++        return lives[life][f"{prefix}kept"] * lives[life][f"{prefix}held"]
++
+     clean = get("tracker", "final")
+     ignores_junk = None
+     if "junk" in lives and clean is not None:
+@@ -224,7 +276,7 @@
+         "speed": mean(get(w, "learn") for w in SOLO),
+         "adaptation": mean(get(life, "after") for life in ("motor_flip", "arm_flip", "rule_swap")),
+         "plug": mean([get("plug_sensor", "gain"), get("plug_motor", "after_final"), kept_sensor, ignores_junk]),
+-        "memory": mean([get("two_bodies", "a_kept"), get("two_bodies", "b_kept"), get("motor_flip", "kept")]),
++        "memory": mean([known("two_bodies", "a_"), known("two_bodies", "b_"), known("motor_flip", "")]),
+         "state": mean([get("blink", "hidden")]),
+         "senses": mean(get(life, "final") for life in SENSES),
+         "flight": mean(get(life, "final") for life in FLIGHT),
+--- a/lab/bench.py	2026-12-19 17:53:58.689941151 +0100
++++ b/lab/bench.py	2026-12-19 17:52:55.798751959 +0100
+@@ -28,7 +28,7 @@
+ 
+ from .brains import load  # noqa: E402
+ from .life import Record, live  # noqa: E402
+-from .suite import CAMERA, EXAM, LIVES, PROPERTIES, Performance, measure, properties, segment_means  # noqa: E402
++from .suite import CAMERA, EXAM, LIVES, MEMORY, PROPERTIES, Performance, measure, properties, segment_means  # noqa: E402
+ from .worlds import DT  # noqa: E402
+ 
+ ROOT = Path(__file__).resolve().parent
+@@ -49,9 +49,12 @@
+     life = LIVES[life_name].scaled(scale)
+     key = hashlib.sha1(f"{stamp}/{life!r}/{seed}".encode()).hexdigest()[:16]
+     path = CACHE / f"{life_name}-{seed}-{key}.json"
++    seconds = life_name in MEMORY  # these lives are measured in stretches of a few seconds
+     if path.exists():
+-        return json.loads(path.read_text())
+-    out = {policy: segment_means(live(life, seed, policy=policy)) for policy in ("expert", "random", "still")}
++        out = json.loads(path.read_text())
++        if not seconds or "seconds" in out["expert"][0]:  # written before the memory lives kept every second?
++            return out
++    out = {policy: segment_means(live(life, seed, policy=policy), seconds) for policy in ("expert", "random", "still")}
+     CACHE.mkdir(exist_ok=True)
+     # Written under another name first: several runs may want the same reference at once.
+     draft = path.with_suffix(f".{os.getpid()}.tmp")
+--- a/lab/README.md	2026-12-19 17:53:58.689966952 +0100
++++ b/lab/README.md	2026-12-19 17:53:22.703676771 +0100
+@@ -147,7 +147,7 @@
+ - **speed**: performance averaged over those whole lives, so early learning counts
+ - **adaptation**: performance after a motor is reversed or the rule changes
+ - **plug**: gain from a new sensor, use of a new motor, surviving a lost sensor (against what a hand-written controller gets from the sonar alone), ignoring junk
+-- **memory**: how much is left when it returns to an earlier body or wiring; only counts for what was learned in the first place
++- **memory**: when it returns to an earlier body or wiring: is it at once as good as when it left (the first 5 seconds, where a newcomer counts as 0), and is it still that good half a minute later; only counts for what was learned in the first place. Measured this way since 19 December 2026
+ - **state**: tracking while the target is invisible
+ - **senses**: performance in the last 5 minutes of `see` and `hear`, steering by raw picture and raw sound
+ - **flight**: performance in the last 5 minutes of `pilot` and `course`, flying the raw quadcopter
+--- a/lab/watch/static/results.js	2026-12-19 17:53:58.690741789 +0100
++++ b/lab/watch/static/results.js	2026-12-19 17:53:13.984252333 +0100
+@@ -146,13 +146,14 @@
+ 
+ // What a life's metric means, in a few words. Unknown metrics get none.
+ function metricWords(life, key) {
+-  const body = key.match(/^([a-z])_(trained|back|kept)$/);
++  const body = key.match(/^([a-z])_(trained|back|kept|held)$/);
+   if (body) {
+     const name = `body ${body[1].toUpperCase()}`;
+     return {
+       trained: `${name}, at the end of its first stay`,
+       back: `${name}, first 30 s after coming back to it`,
+-      kept: `share of ${name} it still knew on coming back (1 = all)`,
++      kept: `share of ${name} it still knew in the first 5 s after coming back (1 = all, 0 = like a newcomer)`,
++      held: `${name}, seconds 5 to 30 after coming back, as a share of how good it was when it left`,
+     }[body[2]];
+   }
+   const words = {
+@@ -162,7 +163,8 @@
+     after: "average from the change to the end of that part",
+     after_final: "at the end, after the change",
+     back: "first 30 s after the wiring is put back",
+-    kept: "share of the old skill left when the wiring is put back (1 = all)",
++    kept: "share of the old skill there in the first 5 s after the wiring is put back (1 = all, 0 = like the first time)",
++    held: "seconds 5 to 30 after the wiring is put back, as a share of how good it was before",
+     gain: "share of the gap to the expert that the new sensor closed",
+     visible: "last 10 minutes, all the time",
+     hidden: "last 10 minutes, only while the target is hidden",

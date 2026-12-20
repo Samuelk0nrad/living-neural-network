@@ -1,0 +1,5 @@
+steady in the arm, seeds [0, 1, 2]: whole life / last 5 minutes (per seed)
+  exact              +0.82 / +0.87   (+0.88  +0.91  +0.83)
+  noise only         +0.27 / +0.26   (+0.30  +0.19  +0.29)
+  late only          +0.64 / +0.65   (+0.82  +0.61  +0.53)
+  slow motors only   +0.67 / +0.62   (+0.63  +0.61  +0.63)

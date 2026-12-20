@@ -1,0 +1,2 @@
+steady in the drone, seeds [0, 1, 2]: whole life / last 5 minutes (per seed)
+  late + slow motors +0.49 / +0.48   (+0.54  +0.59  +0.33)

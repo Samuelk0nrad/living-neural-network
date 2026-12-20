@@ -1,0 +1,18 @@
+features                                        n  target x   y   decoy x   y   valence
+picture: raw pixels                           162   +1.00 +1.00    +0.99 +0.99    +0.99
+picture: moments (default)                     14   +1.00 +1.00    +1.00 +1.00    +0.05
+picture: moments + 3x3 pooled                  32   +1.00 +1.00    +1.00 +1.00    +0.88
+picture: 3x3 pooled only                       18   +0.91 +0.91    +0.90 +0.91    +0.88
+encoder: flat random net, all 256             256   +0.90 +0.93    +0.90 +0.93    +0.79
+encoder: flat random net, PCA 12               12   +0.47 +0.55    +0.36 +0.48    +0.36
+encoder: flat random net, random 12            12   +0.44 +0.19    +0.45 +0.16    +0.16
+encoder: flat random net, sketch 12            12   +0.21 +0.38    +0.22 +0.34    -0.02
+encoder: random conv map, moments              28   +0.99 +0.99    +0.97 +0.99    -0.01
+sound: raw samples, 1 tick                     64   -0.07 -0.05    -0.06 -0.08    -0.04
+sound: raw samples, 2 ticks                   128   -0.07 -0.05    -0.06 -0.08    -0.05
+sound: mean |sample| per mic                    4   +0.25 +0.31    +0.30 +0.35    +0.51
+sound: 1-tick log spectrum per mic, 8 bins     32   +0.85 +0.85    +0.83 +0.85    +0.69
+sound: octaves, per mic                        16   +0.84 +0.84    +0.76 +0.78    +0.70
+sound: octaves, relative (default)             16   +0.84 +0.79    +0.76 +0.76    +0.62
+sound: 8 log bands, relative                   32   +0.83 +0.77    +0.78 +0.76    +0.63
+sound: octaves, 4-tick window, relative        20   +0.85 +0.80    +0.77 +0.77    +0.62

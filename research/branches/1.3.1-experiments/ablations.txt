@@ -1,0 +1,24 @@
+Options behind the table "Every ingredient switched off" in ../1.3.1-reflex2.md.
+Seeds 0, 1, 2, from the repository root, with PYTHONPATH=. OMP_NUM_THREADS=1 uv run python
+research/branches/1.3.1-experiments/<script>:
+
+  tumble   fly.py "reflex2:<options>,inner='tumble'" open 20 <seed> 2     every setting
+  planner  fly.py "reflex2:<options>" open 10 <seed> 1                     final and noquestion only
+  requests requests.py "reflex2:<options>" <seed> 6 1 full                 final, noblend and held only
+
+(`tumble`: 20-minute lives in the room of `pilot`, the length of the bench life; `planner`:
+10-minute lives, because the planner is slow; the request test after 6 minutes of the planner,
+one round, reach set to its largest value at the start of the test.)
+
+final       (no options: the final code)
+noquestion  question=0                      a fall the loop caused does not lead to new motor trials
+fixedreach  reach=0.3,reach_min=0.3         reach is not earned: always at its largest value
+nomiss      lost=1e9                        every fall while the requests push counts as the brain's
+                                            (the body's miss of the asked pose is ignored)
+noblend     blend=1.0                       a new look at the family replaces the request directions at
+                                            once (only the closest rotation is kept)
+held        family_from='held'              the family from where the held body was seen (block means of
+                                            half a second) instead of what the motors reach under the loop
+
+The parent with the same brain inside (`fly.py "reflex:inner='tumble'" open 20 <seed> 2`) stands
+for "requests are pushes on the motors, not poses to hold".
