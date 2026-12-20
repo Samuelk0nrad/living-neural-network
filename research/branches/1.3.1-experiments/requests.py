@@ -32,7 +32,7 @@ def cosine(a, b):
     return (a * b).sum(axis=-1) / np.maximum(norm(a) * norm(b), 1e-12)
 
 
-def measure(layer, world, valence, seed, rounds=2, full=True):
+def copy_for_test(layer, world, seed):
     script = Script(seed)
     b = deepcopy(layer, {id(layer.inner): script})
     w = deepcopy(world)
@@ -42,6 +42,67 @@ def measure(layer, world, valence, seed, rounds=2, full=True):
     actuator, = motors = [p for p in w.ports() if p.kind == "actuator"]
     script.port = wiring.plug(actuator)[0]
     assert actuator.size == 4 and w.course == "open"
+    return b, w, script, wiring, motors
+
+
+def coast(layer, world, valence, seed, seconds):
+    """Zero all requests on a copy, keeping the earned reach and all learning."""
+    b, w, script, wiring, motors = copy_for_test(layer, world, seed)
+    script.command = np.zeros(4)
+    crashes = w.crashes
+    log = []
+    for tick in range(round(50 * seconds)):
+        commands = b.step(wiring.to_brain(w.sense()), valence, 0.02)
+        valence = w.step(wiring.to_body(commands, motors))
+        if tick == 249:
+            baseline = w.pos.copy()
+        if tick >= 250:
+            log.append((norm(w.vel), norm(w.omega), b.engaged and not w.down))
+    if wiring.faults:
+        raise RuntimeError(f"{wiring.faults} command faults")
+    speed, spin, held = np.asarray(log).T
+    print(f"  {seconds:g} s zero request, excluding first 5 s: median speed {np.median(speed):.5f} m/s, "
+          f"spin {np.median(spin):.5f} rad/s, displacement {norm(w.pos - baseline):.4f} m, "
+          f"held in air {100*held.mean():.2f}%, crashes including settling {w.crashes - crashes}")
+
+
+def sustain(layer, world, valence, seed):
+    """Branch from one state into zero and eight signed, four-second commands."""
+    def trace(command):
+        b, w, script, wiring, motors = copy_for_test(layer, world, seed)
+        script.command = command
+        felt, held = valence, b.engaged and not w.down
+        velocity = []
+        for _ in range(200):
+            commands = b.step(wiring.to_brain(w.sense()), felt, 0.02)
+            felt = w.step(wiring.to_body(commands, motors))
+            velocity.append(w.rot.T @ w.vel)
+            held &= bool(b.engaged and not w.down)
+        if wiring.faults:
+            raise RuntimeError(f"{wiring.faults} command faults")
+        return np.array(velocity), w.pos.copy(), held, w.crashes - world.crashes
+
+    baseline, rest, ok, down = trace(np.zeros(4))
+    print(f"  sustained requests at tick {layer.tick}, seed {seed}, reach {layer.reach:.4f}, "
+          f"zero held {ok}, zero crashes {down}")
+    for channel in range(4):
+        for sign in (1, -1):
+            vel, end, held, crashes = trace(sign * np.eye(4)[channel])
+            if not ok or not held:
+                print(f"    wire {channel} {sign:+d} interrupted, held {held}, crashes {crashes}")
+                continue
+            delta = vel - baseline
+            early = delta[24]
+            # Compare the motion in seconds 2–4 with the direction of the
+            # half-second response, rather than choosing a direction afterwards.
+            projection = delta[100:].mean(axis=0) @ early / max(norm(early), 1e-12)
+            print(f"    wire {channel} {sign:+d} at 0.5 s {norm(early):.4f} m/s, "
+                  f"2–4 s projected {projection:+.4f} m/s, "
+                  f"position separation at 4 s {norm(end - rest):.4f} m")
+
+
+def measure(layer, world, valence, seed, rounds=2, full=True):
+    b, w, script, wiring, motors = copy_for_test(layer, world, seed)
     if full and hasattr(b, "reach_max"):
         b.reach = b.reach_max
     print(f"  request test starts after {layer.tick} ticks, seed {seed}, "

@@ -1,10 +1,10 @@
-"""Measure command-effect prediction while the core is driving itself.
+"""Estimate command-effect error under the final controller's own driving.
 
-This is an external measurement harness, never imported by a brain. Every N ticks
-after a warm-up, compare two held commands in independent clones of the current
-body. Measure the error of their predicted difference against the true delayed,
-noise-free readings. Both clones must have remained up at the chosen span. Do
-not filter out command pairs in which the core predicted one would fall.
+After warm-up, compare two held commands in independent clones of the current
+body. Both models learn from exactly the same stream and answer exactly the
+same probes. The copies and noise-free readings stay in this script. The brain
+receives only its ordinary inputs. Exclude a pair at a given span if either copy
+has fallen by then, regardless of what either model predicted.
 """
 from __future__ import annotations
 
@@ -12,15 +12,32 @@ import argparse
 import copy
 import json
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
 
 import numpy as np
 
 from lab.brains import load
+from lab.brains.echo import WARM
+from lab.brains.steady import LIMIT, forward_values
 from lab.life import Wiring, live
 from lab.suite import LIVES
 from lab.worlds import DT
 
 ROUGH = ("rough_drone", "rough_arm", "rough_cartpole")
+
+
+def parent(core, plans, mask, on):
+    """Steady's steps, using the one-tick model Echo continues to learn."""
+    z, d, _, _ = core._recent(mask)
+    z, d = (np.broadcast_to(x, (len(plans), *x.shape)) for x in (z, d))
+    cols = core.fwd_layout.active(on)
+    weights = core.fwd_layout.spread(core.fwd.W.T, cols)
+    predictions = {}
+    for step, u in enumerate(plans.transpose(1, 0, 2), 1):
+        d = (forward_values(z, d, u, core.granules(z, u), core.oneway) @ weights) * mask
+        z = np.clip(z + d, -LIMIT, LIMIT)
+        predictions[step] = z
+    return predictions
 
 
 class Observer:
@@ -34,8 +51,8 @@ class Observer:
         self.pending = None
 
     def __call__(self, tick, world, senses, actions, valence):
-        # The model here just chose an action at *the previous state*. Clone
-        # that state at t-1 for the comparison, before this action took effect.
+        # The core has just acted on the previous state. Start both comparison
+        # copies at that same state, saved by the preceding call.
         if self.pending is not None:
             self.measure(self.pending)
             self.pending = None
@@ -50,15 +67,16 @@ class Observer:
 
     def measure(self, world):
         core, wiring = self.core, self.wiring
-        if not core.motion or core.motion.warm < 100:
+        if not core.engaged or core.motion.warm < WARM:
             return
         model = core.motion
         max_span = max(self.spans)
         commands = self.rng.uniform(-1, 1, (2, core.board.motor_size))
         plans = np.repeat(commands[:, None], max_span, axis=1)
-        predictions = {t + model.stride: z for t, z in model.imagine(plans)}
-        vmask = core.val_layout.active(set(core._channels(core.board.mask("sensor"), core.board.mask("actuator"))))
-        wv = core.val_layout.spread(core.val.W[0], vmask)
+        mask = core.board.mask("sensor")
+        on = set(core._channels(mask, core.board.mask("actuator")))
+        predictions = [parent(core, plans, mask, on), {t + model.stride: z for t, z in model.imagine(plans)}]
+        wv = core.val_layout.spread(core.val.W[0], core.val_layout.active(on))
         worlds = [world, copy.deepcopy(world)]
         pair = [wiring.to_body(core.board.write(command), self.motors) for command in commands]
         self.probes += 1
@@ -69,27 +87,31 @@ class Observer:
             if step not in self.spans:
                 continue
             actual = np.stack([core.board.read(wiring.to_brain(w.nerves[0])) for w in worlds])
-            pred = predictions[step]
-            diff, estimated = actual[0] - actual[1], pred[0] - pred[1]
-            score = core.basis(pred) @ wv
-            self.trials[step].append([
-                (diff**2).mean(), ((estimated - diff)**2).mean(), ((pred - actual)**2).mean(),
-                values[0] - values[1], score[0] - score[1],
-            ])
+            diff = actual[0] - actual[1]
+            row = [(diff**2).mean(), values[0] - values[1]]
+            for forecast in predictions:
+                pred = forecast[step]
+                estimated = pred[0] - pred[1]
+                score = np.clip(core.basis(pred) @ wv, *core.felt)
+                row.extend([((estimated - diff)**2).mean(), ((pred - actual)**2).mean(), score[0] - score[1]])
+            self.trials[step].append(row)
 
     def summary(self):
         results = {}
         for span, rows in self.trials.items():
             entry = {"pairs": len(rows)}
             if rows:
-                power, error, mse, gap, predicted = np.array(rows).T
+                power, gap, *forecasts = np.array(rows).T
                 # Ignore nearly identical outcome pairs when comparing order.
                 decisive = np.abs(gap) > .01
-                entry["pred_rmse"] = float(np.sqrt(mse.mean()))
                 entry["effect"] = float(np.sqrt(power.mean()))
-                entry["relative"] = float(np.sqrt(error.mean() / power.mean())) if power.mean() > 0 else None
                 entry["ranking_pairs"] = int(decisive.sum())
-                entry["ranking_accuracy"] = float((gap[decisive] * predicted[decisive] > 0).mean()) if decisive.any() else None
+                for name, (err, mse, predicted) in zip(("parent", "echo"), np.split(np.array(forecasts), 2)):
+                    entry[name] = dict(
+                        pred_rmse=float(np.sqrt(mse.mean())),
+                        relative=float(np.sqrt(err.mean() / power.mean())) if power.mean() > 0 else None,
+                        ordering=float((gap[decisive] * predicted[decisive] > 0).mean()) if decisive.any() else None,
+                    )
             results[span] = entry
         return dict(total=self.probes, down=self.down / self.ticks, comparison=results)
 
@@ -97,7 +119,7 @@ class Observer:
 def job(item):
     spec, name, seed, seconds, every, warm, spans = item
     brain = load(spec)(seed)
-    assert all(t % brain.kw["stride"] == 0 for t in spans)
+    assert all(t % brain.motion_options["stride"] == 0 for t in spans)
     observer = Observer(brain, seed, every, int(warm / DT), spans)
     rec = live(LIVES[name].scaled(seconds / 1200), seed, brain=brain, watch=observer)
     assert not rec.error and not rec.faults, (rec.error, rec.faults)
@@ -114,14 +136,16 @@ if __name__ == "__main__":
     p.add_argument("--warm", type=int, default=120)
     p.add_argument("--every", type=int, default=23)
     p.add_argument("--spans", type=int, nargs="+", default=[5, 10, 25])
-    p.add_argument("--out")
+    p.add_argument("--out", type=Path)
     args = p.parse_args()
+    if args.out and args.out.exists():
+        p.error(f"{args.out} already exists")
     work = [(spec, name, seed, args.seconds, args.every, args.warm, args.spans)
             for seed in range(args.seeds) for spec in args.specs for name in ROUGH]
     with ProcessPoolExecutor(args.jobs) as pool:
         for fut in as_completed([pool.submit(job, x) for x in work]):
             result = fut.result()
             if args.out:
-                with open(args.out, "a") as f:
+                with args.out.open("a") as f:
                     print(json.dumps(result), file=f)
             print(json.dumps(result), flush=True)

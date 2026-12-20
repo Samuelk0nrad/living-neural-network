@@ -12,11 +12,11 @@ the early part of the network that this branch taps. Weights stay float32, in Py
 layout (out, in, kh, kw).
 """
 
+import argparse
 import collections
 import hashlib
 import io
 import pickle
-import sys
 import zipfile
 from pathlib import Path
 
@@ -68,8 +68,20 @@ def _tensors(zf):
 
 
 if __name__ == "__main__":
-    state = load(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--check", action="store_true", help="compare every array without writing the archive")
+    args = parser.parse_args()
+    state = load(args.source)
     kept = {k.replace(".", "_"): v for k, v in state.items() if k.startswith(KEEP)}
-    for k, v in kept.items():
-        print(k, v.shape, v.dtype, float(np.abs(v).mean()))
-    np.savez(sys.argv[2], **kept)
+    if args.check:
+        with np.load(args.archive, allow_pickle=False) as arrays:
+            if set(kept) != set(arrays):
+                raise ValueError("the archive has missing or extra tensors")
+            for name, value in kept.items():
+                np.testing.assert_array_equal(value, arrays[name], strict=True, err_msg=name)
+        print(f"Verified {len(kept)} tensors ({sum(v.nbytes for v in kept.values())} bytes) in {args.archive}")
+    else:
+        np.savez(args.archive, **kept)
+        print(f"Saved {len(kept)} tensors to {args.archive}")

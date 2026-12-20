@@ -1,0 +1,32 @@
+  60 s zero request, excluding first 5 s: median speed 0.00399 m/s, spin 0.00610 rad/s, displacement 0.3831 m, held in air 100.00%, crashes including settling 0
+reflex:inner='tumble' open seed 2: 20.0 min, 1.78 ms/tick, crashes 16, reached 1, mean valence +0.028
+  first 30 s flight starts at 51.5
+  min  air%  crash  reach  valence  speed  tilt  spin  height  dist  toward
+   0.0  86.7    16     0  -0.084  0.570  10.0 1.025  1.53  3.28  -0.067
+   2.0 100.0     0     0  -0.041  0.097   0.4 0.127  1.86  4.82  +0.010
+   4.0 100.0     0     0  +0.038  0.115   0.6 0.133  1.54  4.20  -0.007
+   6.0 100.0     0     0  -0.066  0.090   0.4 0.136  1.18  5.31  +0.002
+   8.0 100.0     0     1  +0.143  0.096   0.4 0.108  1.58  2.61  +0.023
+  10.0 100.0     0     0  +0.051  0.094   0.5 0.085  1.63  3.24  +0.004
+  12.0 100.0     0     0  +0.099  0.124   0.3 0.120  1.63  3.13  +0.051
+  14.0 100.0     0     0  +0.050  0.106   0.5 0.116  1.60  3.70  +0.012
+  16.0 100.0     0     0  +0.066  0.116   0.5 0.121  1.77  2.96  -0.006
+  18.0 100.0     0     0  +0.027  0.097   0.4 0.079  1.53  3.46  +0.025
+  last half: air 100.0%, crashes/min 0.00, valence +0.059
+  speed toward the target while held and in the air: all +0.012 m/s, last half +0.017 m/s; balls reached last half 0
+  held and airborne ticks: 58099 in total, 30000 last half
+  airborne ticks: 59200 in total, 30000 last half, 60000 ticks in flight record
+  mean valence in final 5 min: +0.04309387
+  first 10 min: crashes 16, reached 1, air in min 5 through 10 100.00%, mean valence -0.0019
+  crashes by place and engaged: {('floor', False): 14, ('wall', False): 2}
+  last half crashes: {} mean tilt 0 speed 0.00
+  stats  2.0: engaged=1 falls=14 letgo=1 fit_skill=0.999 growth=13 held=0.168 forecast=99.7 posture=11 weight=110 adopted=30 growth_seen=13 radius=0.981 relearned=1 engaged_share=0.683 acted_share=0.742
+  stats  4.0: engaged=1 falls=14 letgo=1 fit_skill=0.999 growth=13 held=0.265 forecast=16.9 posture=11 weight=110 adopted=90 growth_seen=13 radius=0.981 relearned=1 engaged_share=0.842 acted_share=0.871
+  stats  6.0: engaged=1 falls=14 letgo=1 fit_skill=0.999 growth=13 held=3.04 forecast=15.2 posture=11 weight=110 adopted=110 growth_seen=13 radius=0.981 relearned=1 engaged_share=0.894 acted_share=0.914
+  stats  8.0: engaged=1 falls=14 letgo=1 fit_skill=0.999 growth=13 held=11.6 forecast=14.2 posture=11 weight=110 adopted=110 growth_seen=13 radius=0.981 relearned=1 engaged_share=0.921 acted_share=0.935
+  stats 10.0: engaged=1 falls=14 letgo=1 fit_skill=0.999 growth=13 held=15.7 forecast=7.37 posture=11 weight=110 adopted=110 growth_seen=13 radius=0.981 relearned=1 engaged_share=0.937 acted_share=0.948
+  stats 12.0: engaged=1 falls=14 letgo=1 fit_skill=0.999 growth=13 held=13.9 forecast=98.5 posture=11 weight=110 adopted=110 growth_seen=13 radius=0.981 relearned=1 engaged_share=0.947 acted_share=0.957
+  stats 14.0: engaged=1 falls=14 letgo=1 fit_skill=0.999 growth=13 held=48.9 forecast=12 posture=11 weight=110 adopted=110 growth_seen=13 radius=0.981 relearned=1 engaged_share=0.955 acted_share=0.963
+  stats 16.0: engaged=1 falls=14 letgo=1 fit_skill=0.999 growth=13 held=7.62 forecast=27.5 posture=11 weight=110 adopted=110 growth_seen=13 radius=0.981 relearned=1 engaged_share=0.96 acted_share=0.968
+  stats 18.0: engaged=1 falls=14 letgo=1 fit_skill=0.999 growth=13 held=22 forecast=99.6 posture=11 weight=110 adopted=110 growth_seen=13 radius=0.981 relearned=1 engaged_share=0.965 acted_share=0.971
+  stats 20.0: engaged=1 falls=14 letgo=1 fit_skill=0.999 growth=13 held=10.1 forecast=5.59 posture=11 weight=110 adopted=110 growth_seen=13 radius=0.981 relearned=1 engaged_share=0.968 acted_share=0.974

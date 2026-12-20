@@ -1,24 +1,35 @@
-Options behind the table "Every ingredient switched off" in ../1.3.1-reflex2.md.
-Seeds 0, 1, 2, from the repository root, with PYTHONPATH=. OMP_NUM_THREADS=1 uv run python
-research/branches/1.3.1-experiments/<script>:
+Controls in the branch notes. Commands are relative to the repository root.
+Set PYTHONPATH=. OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+and run the scripts in research/branches/1.3.1-experiments/ with uv run python.
 
-  tumble   fly.py "reflex2:<options>,inner='tumble'" open 20 <seed> 2     every setting
-  planner  fly.py "reflex2:<options>" open 10 <seed> 1                     final and noquestion only
-  requests requests.py "reflex2:<options>" <seed> 6 1 full                 final, noblend and held only
+matrix.py DIR tumble controls
+    Runs each open-room setting below for 20 minutes on seeds 0, 1 and 2.
+    The tumble group also covers mixed. An individual control is
+    fly.py "reflex2:<options>,inner='tumble'" open 20 <seed> 2
 
-(`tumble`: 20-minute lives in the room of `pilot`, the length of the bench life; `planner`:
-10-minute lives, because the planner is slow; the request test after 6 minutes of the planner,
-one round, reach set to its largest value at the start of the test.)
+    final       (no options)
+    noquestion  question=0                 no fresh trials after a loop fall
+    fixedreach  reach=0.3,reach_min=0.3    maximum reach from the start
+    nomiss      lost=1e9                   ignore the pose error in attributing falls
+    noblend     blend=1.0                  rotate into alignment but replace in one step
+    held        family_from='held'         directions from covariance of held poses
+    nointegral  integral=0                 remove slow bias correction
+    nosmooth    smooth=1                   pass the current request without averaging
+    parent      use "reflex:inner='tumble'" for the parent's direct motor pushes
 
-final       (no options: the final code)
-noquestion  question=0                      a fall the loop caused does not lead to new motor trials
-fixedreach  reach=0.3,reach_min=0.3         reach is not earned: always at its largest value
-nomiss      lost=1e9                        every fall while the requests push counts as the brain's
-                                            (the body's miss of the asked pose is ignored)
-noblend     blend=1.0                       a new look at the family replaces the request directions at
-                                            once (only the closest rotation is kept)
-held        family_from='held'              the family from where the held body was seen (block means of
-                                            half a second) instead of what the motors reach under the loop
+    Final, nointegral and parent add --coast 60 to test zero commands on
+    a copy of the body and layer at minute 20. The first 5 s allow settling.
 
-The parent with the same brain inside (`fly.py "reflex:inner='tumble'" open 20 <seed> 2`) stands
-for "requests are pushes on the motors, not poses to hold".
+matrix.py DIR planner question
+    Compare the first 10 minutes of each open-room planner flight with
+    fly.py "reflex2:question=0" open 10 <seed> 1
+
+matrix.py DIR requests
+    Compare the first eight pushes of the planner's full response test with
+    requests.py "reflex2:<options>" <seed> 6 1 full
+    for the held and noblend settings above.
+
+test_trials.py
+    With the trial stop enabled or effectively disabled (give_up=10**9),
+    present 40 synthetic rescues, allowing 25 moving ticks between rescues.
+    Test separately an inconsistent pose and a fixed pose without a model.

@@ -1,0 +1,186 @@
+{
+  "brain": "stack",
+  "seed": 0,
+  "unit_ticks": 250,
+  "restarts": 19,
+  "ticks": 10000,
+  "seconds": 200.0,
+  "signal_digest": "7302867bca5352aaa7585064972211968f0c8b311434a03c8697175928734d91",
+  "events": 21,
+  "bodies": 5,
+  "stages": [
+    {
+      "start": 0,
+      "end": 500,
+      "body": "tracker:y_motor=False",
+      "events": [],
+      "bytes": 1233772
+    },
+    {
+      "start": 500,
+      "end": 750,
+      "body": "tracker:y_motor=False",
+      "events": [
+        "plug:y_motor",
+        "plug:sonar"
+      ],
+      "bytes": 2072189
+    },
+    {
+      "start": 750,
+      "end": 1250,
+      "body": "tracker:y_motor=False",
+      "events": [
+        "unplug:camera",
+        "plug:ears"
+      ],
+      "bytes": 8170747
+    },
+    {
+      "start": 1250,
+      "end": 1500,
+      "body": "tracker:y_motor=False",
+      "events": [
+        "fail:ears",
+        "plug:retina"
+      ],
+      "bytes": 17017010
+    },
+    {
+      "start": 1500,
+      "end": 1750,
+      "body": "tracker:y_motor=False",
+      "events": [
+        "heal:ears",
+        "flip:thrust_x"
+      ],
+      "bytes": 17020127
+    },
+    {
+      "start": 1750,
+      "end": 2000,
+      "body": "tracker:y_motor=False",
+      "events": [
+        "flip:thrust_x",
+        "unplug:ears",
+        "unplug:retina",
+        "plug:camera"
+      ],
+      "bytes": 17016244
+    },
+    {
+      "start": 2000,
+      "end": 2500,
+      "body": "arm",
+      "events": [],
+      "bytes": 29204187
+    },
+    {
+      "start": 2500,
+      "end": 2750,
+      "body": "arm",
+      "events": [
+        "swap:muscles"
+      ],
+      "bytes": 29207772
+    },
+    {
+      "start": 2750,
+      "end": 3000,
+      "body": "arm",
+      "events": [
+        "swap:muscles"
+      ],
+      "bytes": 29211137
+    },
+    {
+      "start": 3000,
+      "end": 3750,
+      "body": "quad:course='mixed'",
+      "events": [],
+      "bytes": 75759551
+    },
+    {
+      "start": 3750,
+      "end": 4000,
+      "body": "quad:course='mixed'",
+      "events": [
+        "gust",
+        "weak_rotor"
+      ],
+      "bytes": 75765725
+    },
+    {
+      "start": 4000,
+      "end": 4250,
+      "body": "quad:course='mixed'",
+      "events": [
+        "weak_rotor"
+      ],
+      "bytes": 75769134
+    },
+    {
+      "start": 4250,
+      "end": 4750,
+      "body": "rough:body='drone'",
+      "events": [],
+      "bytes": 112798882
+    },
+    {
+      "start": 4750,
+      "end": 6250,
+      "body": "scene",
+      "events": [],
+      "bytes": 154302760
+    },
+    {
+      "start": 6250,
+      "end": 8000,
+      "body": "scene",
+      "events": [],
+      "bytes": 170139555
+    },
+    {
+      "start": 8000,
+      "end": 8250,
+      "body": "scene",
+      "events": [
+        "fail:picture"
+      ],
+      "bytes": 170143824
+    },
+    {
+      "start": 8250,
+      "end": 8500,
+      "body": "scene",
+      "events": [
+        "heal:picture"
+      ],
+      "bytes": 170146521
+    },
+    {
+      "start": 8500,
+      "end": 9000,
+      "body": "quad:course='mixed'",
+      "events": [],
+      "bytes": 170156383
+    },
+    {
+      "start": 9000,
+      "end": 9500,
+      "body": "arm",
+      "events": [],
+      "bytes": 170159448
+    },
+    {
+      "start": 9500,
+      "end": 10000,
+      "body": "tracker:y_motor=False",
+      "events": [
+        "unplug:sonar",
+        "unplug:y_motor"
+      ],
+      "bytes": 170158484
+    }
+  ]
+}

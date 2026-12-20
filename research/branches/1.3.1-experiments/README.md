@@ -1,24 +1,51 @@
-# Measuring scripts of branch 1.3.1 (`reflex2`)
+# Measuring reflex2
 
-The scripts behind the numbers in `../1.3.1-reflex2.md`. They measure; none of them is
-part of a brain. Several read the world directly (position, speed, crashes, the target)
-or decode the life's wiring, which a brain may never do.
+These scripts produce the measurements in [the branch notes](../1.3.1-reflex2.md).
+They may read the simulator and decode the wiring. The layer and its three pilots
+only see the normal brain interface.
 
-Run them from the repository root, for example:
+## Reproduce the measurements
+
+Run from the repository root with the project's Python environment. The full
+matrix is long. Each group runs one job at a time and skips completed logs in
+the output directory. Use a fresh directory after changing code or options.
 
 ```sh
-PYTHONPATH=. OMP_NUM_THREADS=1 uv run python research/branches/1.3.1-experiments/fly.py "reflex2:inner='tumble'" open 20 0
+export PYTHONPATH=. OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+EX=research/branches/1.3.1-experiments
+LOG=/tmp/reflex2-measurements
+uv run python "$EX/matrix.py" "$LOG" flights controls question requests
+uv run python "$EX/matrix.py" "$LOG" cost
+uv run python "$EX/collect.py" "$LOG" "$LOG/summary" --archives research/results
+uv run python -m unittest discover -s "$EX" -p 'test_*.py'
 ```
 
-| script | what it measures | arguments |
-|---|---|---|
-| `fly.py` | flight, minute by minute: share of time in the air, crashes, balls reached, valence, speed, tilt, turning, height, distance to the target and speed toward it; where the crashes happened and whether the loop held; the layer's statistics every row. Copied from `../1.3-experiments/fly.py` and extended (speed toward the target while held, the instrument brains `axis` and `oracle`) | `<brain> <course> <minutes> <seed> [minutes per row] [events]`. Courses: `open` (the room of `pilot`), `mixed` (the room of `course`). Events as `name@minute,...`, for example `flip:rotors@4,flip:rotors@7`. `"reflex2:inner='tumble'"` puts any real brain inside; `reflex2+axis`, `reflex2+oracle`, `reflex2+wander:sigma=0.5` put a test brain from `inners.py` inside; `"reflex2:reach_max=0.45+axis"` sets layer options too |
-| `inners.py` | test brains: `Still`, `Wander` (from the parent), `AxisTumble` (run and tumble on one request wire at a time: straight runs instead of circles), `Oracle` (an instrument that reads the world and the layer's own family and asks for the request that best moves the body toward the ball; until the loop holds, the planner flies) | used by `fly.py` |
-| `requests.py` | what a request does once the loop holds: the planner flies first, then +1 and −1 on each request wire for 2 s with 2 s rest; the body-frame velocity after 0.25, 0.5, 1 and 2 s, turning, height change, velocity 2 s after the end; repeatability, directions reached (singular values), opposite requests | `[layer spec] [seed] [minutes before] [rounds] [full]`; `full` sets reach to its largest value at the start of the test |
-| `planner_diag.py` | why the planner inside does not fly to the ball: plan-score spread (as the parent's `planspread.py`), speed toward the target, the forward model's imagined change over one plan (1, 5 and 25 ticks) against what happened, per group of wires, and the size (imagined over true) and direction (cosine) of the imagined change over 1 and 5 ticks, whether the valence model ranks "0.5 m closer to the ball" above "0.5 m farther", the valence model's weights on the target wires, and whether the imagined target change points toward the ball | `<seed> <minutes> [course] [layer options]` |
-| `harm.py` | in bodies that need no reflex: how often the layer acted, the falls it saw, and its own motor-trial ticks after each fifth of the life | `<life> <seed> <scale> [layer] [options]` |
-| `cost.py` | milliseconds per tick of the layer alone and of the inner brain inside it | `<life> <seed> <scale> [layer]` |
-| `benchnums.py` | the bench numbers (`lab.bench.run` and its printed table) for some lives and seeds, plus the layer's statistics per seed (reach, the brain's and the loop's falls, let-gos, trial ticks, share of time held); nothing saved. Used for `rough_pilot` and for `noise` inside | `<brain spec> <lives> [seeds, e.g. 0,1,2] [jobs] [scale]` |
-| `perseed.py` | the bench numbers of one life for one seed, nothing saved (copied from the parent) | `<brain> <life> <seed>` |
-| `summ.py` | sums up `fly.py` logs named `<tag>-<course>-<seed>.log` (copied from the parent): last half in the air, crashes per minute, valence, speed toward the target, balls | `[folder] <tag> ...` (default folder: this one); needs `uv run` for NumPy |
-| `ablations.txt` | the options and runs behind the table "Every ingredient switched off" | |
+The `flights` group comprises `planner`, `steady` and `tumble`. Each runs seeds
+0, 1, 2 for 20 minutes in both rooms. The open-room planner runs also record a
+10-minute model audit and a separate movement test on a copy at minute six.
+The movement test takes exactly 100 ticks per push and 100 ticks per stop.
+See [ablations.txt](ablations.txt) for the controls. Run `cost` on its own.
+The optional `--archives` check compares six final counters per direct
+flight with the archived builder run to the precision printed by `fly.py`.
+
+The [records](records/) preserve each seed and each diagnostic. In
+`flights.csv`, `late_` means the second half of a flight. Approach speed
+is the mean velocity projected toward the current ball, only while the
+loop is engaged and the body is airborne. Air time counts every airborne
+tick, even if the loop has not engaged. Scores in the bench use the last
+five minutes and the bench reference policies. Raw valence has no such
+normalization.
+
+## Individual checks
+
+| Script | What to run or measure |
+|---|---|
+| `fly.py` | `SPEC open 20 SEED 2` or `SPEC mixed 20 SEED 2` for two-minute rows. A sixth argument can schedule events, e.g. `flip:rotors@4,flip:rotors@7` or `weak_rotor@4,weak_rotor@7`. Use `--requests 6` for the six-minute movement test, `--coast 60` for one minute of zero commands after the flight, or `--sustain` for four-second pushes against a matched zero command. These three options use copies of an open-room flight without events. |
+| `inners.py` | Measurement pilots for `fly.py`. Use `reflex2+axis` to try one request wire at a time, `reflex2+oracle` for the instrument that can see the target and the wiring, `reflex2+still` for zero commands, or `reflex2+wander:sigma=0.5` for random commands. |
+| `planner_diag.py` | `SEED 10 open`, also available as `fly.py reflex2 open 20 SEED 1 --audit 10`. Replays actual requests with the model frozen at each decision and scores predictions after 1, 5 and 25 ticks. Checks each sampled candidate score against the planner's own score and separates changes due to the ball from all other inputs. |
+| `requests.py` | `reflex2 SEED 6 2 full`. After a six-minute warm-up, set reach to its maximum once and run two rounds of eight signed commands. Report velocities in the body's frame, turn rate, height change, stops, coverage and repeatability. Omit `full` to keep earned reach. |
+| `cost.py` | `pilot 0 1`. Measure CPU time inside the layer and its inner planner separately. The wall time also includes the simulator and waiting for the scheduler. |
+| `harm.py` | `LIFE SEED 1`. Count motor-trial ticks after each fifth of a life, together with the last trial tick and the layer's activity. |
+| `benchnums.py` | `SPEC pilot,course 0,1,2 1` for the bench's per-seed scores and layer statistics without saving a result file. The experimental pilot `"reflex2:inner='test_push'"` holds a random full request for ten seconds. |
+| `perseed.py`, `summ.py` | `perseed.py SPEC LIFE SEED` prints one bench life. `summ.py LOGDIR tumble steady` summarizes matching flight logs. |
+| `test_ports.py`, `test_trials.py` | Synthetic checks for excess and disconnected request wires, ports added after a jump, and both motor-trial limits. |

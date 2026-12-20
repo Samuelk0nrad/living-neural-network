@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .steady import LIMIT, RLS, Steady
+from lab.brains.steady import LIMIT, RLS, Steady
 
 
 class Motion:
@@ -91,6 +91,8 @@ class Motion:
 
 
 class Echo(Steady):
+    model = Motion
+
     def __init__(self, seed=0, memory=200., prior=.5, sensors=True, motors=True, cross=True, stride=1, taps=1,
                  skip=True, gate=True, active=True, **kw):
         super().__init__(seed, **kw)
@@ -127,7 +129,7 @@ class Echo(Steady):
             self.sensor_block = []
         noisy = not self.gate or len(self.jitter) >= 3 and self.log["jitter"] > .52
         if self.motion is None and noisy and self.enabled and zmask.any() and umask.any():
-            self.motion = Motion(len(z), len(umask), self.dt, **self.kw)
+            self.motion = self.model(len(z), len(umask), self.dt, **self.kw)
         if self.motion is not None:
             self.motion.update(z, self.last_u, self.v)
             self.log["echo_err"] = self.motion.err

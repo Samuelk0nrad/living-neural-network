@@ -14,6 +14,8 @@ parser.add_argument("every", type=float, nargs="?", default=1.0)
 parser.add_argument("events", nargs="?", default="")
 parser.add_argument("--audit", type=float, help="audit planner models over the first N minutes")
 parser.add_argument("--requests", type=float, help="test requests on a copy after N minutes")
+parser.add_argument("--coast", type=float, help="zero requests on a copy for N seconds after the flight")
+parser.add_argument("--sustain", action="store_true", help="compare 4 s pushes with zero from the same state")
 args = parser.parse_args()
 spec, course, minutes, seed, every = args.spec, args.course, args.minutes, args.seed, args.every
 events = tuple((float(e.split("@")[1]), e.split("@")[0]) for e in filter(None, args.events.split(",")))
@@ -44,6 +46,12 @@ if args.audit:
 if args.requests:
     from requests import measure
     assert 0 < args.requests <= minutes and not events and course == "open"
+if args.coast:
+    from requests import coast
+    assert args.coast > 5 and not events and course == "open"
+if args.sustain:
+    from requests import sustain
+    assert not events and course == "open"
 ORACLE = getattr(brain, "inner", None) if isinstance(getattr(brain, "inner", None), inners.Oracle) else None
 if ORACLE is not None:  # the instrument reads the world and the wiring; the layer does not
     from lab.life import Wiring
@@ -64,6 +72,10 @@ def watch(t, w, s, a, v):
             audit.report()
     if args.requests and t + 1 == round(args.requests * 3000):
         measure(brain, w, v, seed, rounds=2, full=True)
+    if args.coast and t + 1 == round(minutes * 3000):
+        coast(brain, w, v, seed, seconds=args.coast)
+    if args.sustain and t + 1 == round(minutes * 3000):
+        sustain(brain, w, v, seed)
     if ORACLE is not None:
         if ORACLE.wanted is not None and w.down == 0:
             asked.append((ORACLE.wanted.copy(), w.rot.T @ w.vel))
@@ -111,6 +123,9 @@ print(f"  last half: air {100*air[half:].mean():.1f}%, crashes/min {(z[-1,1]-z[h
 held = air & z[:, 10].astype(bool)
 print(f"  speed toward the target while held and in the air: all {z[held, 9].mean() if held.any() else 0:+.3f} m/s, last half {z[half:][held[half:], 9].mean() if held[half:].any() else 0:+.3f} m/s; balls reached last half {int(z[-1,2] - z[half-1,2])}")
 print(f"  held and airborne ticks: {int(held.sum())} in total, {int(held[half:].sum())} last half")
+print(f"  airborne ticks: {int(air.sum())} in total, {int(air[half:].sum())} last half, "
+      f"{n} ticks in flight record")
+print(f"  mean valence in final 5 min: {z[-15000:,7].mean():+.8f}")
 if minutes == 20:
     print(f"  first 10 min: crashes {int(z[half-1,1])}, reached {int(z[half-1,2])}, "
           f"air in min 5 through 10 {100*air[half//2:half].mean():.2f}%, "

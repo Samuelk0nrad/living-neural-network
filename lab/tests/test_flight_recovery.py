@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
@@ -7,6 +8,7 @@ from lab.brains import load
 from lab.life import live
 from lab.suite import LIVES
 from research.tools.flight_launch import BACKUPS, CHOICES, SAVE, STEPS, failed, outcome, state
+from research.tools.flight_loop_routes import History, run as loop_routes
 from research.tools.flight_recovery import recoveries
 
 
@@ -21,6 +23,34 @@ def film(ticks, impacts):
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_once_means_one_offer_for_each_genuinely_new_fit(self):
+        brain = SimpleNamespace(engaged=True, model={"id": 1}, gain={}, family={}, log={"adopted": 1})
+        history = History()
+        history.observe(brain, False, 1)
+        history.observe(brain, True, 2)
+        brain.model = None
+        history.observe(brain, False, 3, "once")
+        self.assertEqual(brain.model, {"id": 1})
+        history.observe(brain, False, 4)
+        history.observe(brain, True, 5)
+        brain.model = None
+        history.observe(brain, False, 6, "once")
+        self.assertIsNone(brain.model)
+        brain.model, brain.log["adopted"] = {"id": 2}, 2
+        history.observe(brain, False, 7)
+        history.observe(brain, True, 8)
+        brain.model = None
+        history.observe(brain, False, 9, "once")
+        self.assertEqual(brain.model, {"id": 2})
+        self.assertEqual(history.offers, 2)
+
+    def test_route_copies_stay_identical_without_a_learned_loop(self):
+        result = loop_routes(0, .002)
+        self.assertEqual(result["checked_ticks"], 60)
+        for choices in result["conditions"].values():
+            self.assertEqual(choices["natural"], choices["every"])
+            self.assertEqual(choices["natural"], choices["once"])
+
     def test_midpoint_does_not_invent_a_launch_or_cut_a_flight_short(self):
         counts = recoveries(film(20, [8, 11, 13, 16, 20]))
         self.assertEqual((counts["early"], counts["later"]), (3, 1))

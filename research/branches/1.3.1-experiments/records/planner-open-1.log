@@ -1,0 +1,103 @@
+  request test starts after 18000 ticks, seed 1, reach 0.3, held True, rounds 2
+  channel 0 +1 0.1s [0.024 0.045 0.192] 0.24s [0.028 0.056 0.068] 0.5s [ 0.02   0.062 -0.025] 1s [ 0.009  0.051 -0.032] 2s [ 0.014  0.064 -0.025] (speed 0.070) yaw +0.287 dz -0.004 | after 2s rest [0.006 0.04  0.017] (0.044) tilt max 0.8
+  channel 0 -1 0.1s [0.006 0.038 0.026] 0.24s [0.001 0.034 0.046] 0.5s [-0.009  0.023  0.057] 1s [0.001 0.002 0.056] 2s [-0.002 -0.002  0.047] (speed 0.047) yaw -0.159 dz +0.101 | after 2s rest [ 0.004  0.011 -0.   ] (0.012) tilt max 0.4
+  channel 1 +1 0.1s [0.004 0.013 0.076] 0.24s [0.003 0.013 0.275] 0.5s [-0.003  0.002  0.476] 1s [-0.025 -0.065  0.483] 2s [-0.035 -0.138  0.294] (speed 0.327) yaw -0.217 dz +0.775 | after 2s rest [-0.028 -0.137 -0.065] (0.154) tilt max 1.0
+  channel 1 -1 0.1s [-0.027 -0.135 -0.119] 0.24s [-0.026 -0.13  -0.261] 0.5s [-0.023 -0.116 -0.418] 1s [-0.009 -0.067 -0.495] 2s [ 0.015  0.043 -0.517] (speed 0.519) yaw -0.010 dz -0.884 | after 2s rest [0.014 0.064 0.026] (0.070) tilt max 0.7
+  channel 2 +1 0.1s [ 0.013  0.063 -0.003] 0.24s [ 0.003  0.054 -0.073] 0.5s [-0.02   0.027 -0.12 ] 1s [-0.003  0.015 -0.12 ] 2s [ 0.001  0.058 -0.092] (speed 0.109) yaw +0.168 dz -0.197 | after 2s rest [0.023 0.087 0.047] (0.101) tilt max 0.9
+  channel 2 -1 0.1s [0.023 0.09  0.072] 0.24s [0.029 0.097 0.127] 0.5s [0.047 0.114 0.16 ] 1s [0.028 0.115 0.161] 2s [0.029 0.074 0.155] (speed 0.174) yaw +0.086 dz +0.296 | after 2s rest [0.001 0.02  0.004] (0.020) tilt max 1.0
+  channel 3 +1 0.1s [0.    0.015 0.011] 0.24s [-0.008  0.001  0.025] 0.5s [-0.029 -0.042  0.027] 1s [-0.003 -0.062  0.027] 2s [-0.012 -0.055  0.015] (speed 0.059) yaw -0.149 dz +0.044 | after 2s rest [ 0.006  0.013 -0.011] (0.018) tilt max 1.2
+  channel 3 -1 0.1s [ 0.006  0.018 -0.017] 0.24s [ 0.014  0.031 -0.029] 0.5s [ 0.033  0.067 -0.03 ] 1s [ 0.012  0.086 -0.028] 2s [ 0.019  0.077 -0.015] (speed 0.081) yaw +0.183 dz -0.049 | after 2s rest [0.    0.021 0.012] (0.024) tilt max 1.1
+  channel 0 +1 0.1s [0.001 0.017 0.003] 0.24s [ 0.007  0.014 -0.017] 0.5s [ 0.021  0.023 -0.029] 1s [ 0.011  0.053 -0.029] 2s [ 0.012  0.042 -0.021] (speed 0.049) yaw +0.262 dz -0.046 | after 2s rest [0.003 0.026 0.018] (0.032) tilt max 0.5
+  channel 0 -1 0.1s [0.002 0.024 0.027] 0.24s [-0.002  0.02   0.047] 0.5s [-0.012  0.007  0.057] 1s [-0.001 -0.013  0.056] 2s [-0.005 -0.017  0.046] (speed 0.049) yaw -0.193 dz +0.101 | after 2s rest [ 0.001 -0.002 -0.002] (0.003) tilt max 0.4
+  channel 1 +1 0.1s [ 0.001 -0.001  0.074] 0.24s [-0.    -0.001  0.274] 0.5s [-0.006 -0.012  0.474] 1s [-0.027 -0.079  0.469] 2s [-0.036 -0.147  0.272] (speed 0.311) yaw -0.243 dz +0.749 | after 2s rest [-0.029 -0.144 -0.066] (0.161) tilt max 1.0
+  channel 1 -1 0.1s [-0.028 -0.142 -0.118] 0.24s [-0.027 -0.137 -0.254] 0.5s [-0.024 -0.122 -0.394] 1s [-0.012 -0.075 -0.483] 2s [ 0.013  0.032 -0.523] (speed 0.524) yaw -0.034 dz -0.865 | after 2s rest [0.012 0.054 0.023] (0.060) tilt max 0.7
+  channel 2 +1 0.1s [ 0.011  0.053 -0.007] 0.24s [ 0.001  0.045 -0.077] 0.5s [-0.022  0.017 -0.124] 1s [-0.005  0.006 -0.124] 2s [-0.001  0.05  -0.098] (speed 0.110) yaw +0.151 dz -0.206 | after 2s rest [0.021 0.081 0.045] (0.095) tilt max 1.0
+  channel 2 -1 0.1s [0.022 0.084 0.07 ] 0.24s [0.028 0.091 0.127] 0.5s [0.046 0.109 0.161] 1s [0.027 0.11  0.162] 2s [0.028 0.068 0.155] (speed 0.171) yaw +0.072 dz +0.297 | after 2s rest [-0.     0.014  0.002] (0.014) tilt max 1.0
+  channel 3 +1 0.1s [-0.001  0.009  0.009] 0.24s [-0.009 -0.004  0.023] 0.5s [-0.03  -0.047  0.024] 1s [-0.004 -0.065  0.024] 2s [-0.013 -0.059  0.013] (speed 0.061) yaw -0.158 dz +0.040 | after 2s rest [ 0.005  0.009 -0.012] (0.016) tilt max 1.2
+  channel 3 -1 0.1s [ 0.006  0.014 -0.018] 0.24s [ 0.013  0.027 -0.031] 0.5s [ 0.033  0.064 -0.032] 1s [ 0.011  0.083 -0.03 ] 2s [ 0.019  0.075 -0.016] (speed 0.079) yaw +0.178 dz -0.052 | after 2s rest [-0.     0.018  0.011] (0.021) tilt max 1.1
+  first 8 requests: speed at 2 s min 0.047 median 0.095, >= 0.5 m/s 1. After 2 s rest max 0.154 median 0.034, < 0.1 m/s 6, median spin 0.072 rad/s. Held 8, down 0.
+    median speed, ticks 0/5/12/25/50/100: [0.057  0.0706 0.0918 0.1028 0.1058 0.0951]
+    median change from start projected onto end direction, ticks 5/12/25/50/100: [0.0215 0.0755 0.1073 0.0989 0.0943]
+    singular values of first eight end velocities: [0.6326 0.1865 0.0176]
+    opposite requests, cosine: [-0.398  -0.9343 -0.5232 -0.9965]
+  first 16 requests: speed at 2 s min 0.047 median 0.095, >= 0.5 m/s 2. After 2 s rest max 0.161 median 0.028, < 0.1 m/s 13, median spin 0.055 rad/s. Held 16, down 0.
+    median speed, ticks 0/5/12/25/50/100: [0.0378 0.0594 0.0899 0.1028 0.1058 0.0951]
+    median change from start projected onto end direction, ticks 5/12/25/50/100: [0.0215 0.0755 0.1073 0.0989 0.093 ]
+    singular values of first eight end velocities: [0.6326 0.1865 0.0176]
+    opposite requests, cosine: [-0.398  -0.9343 -0.5232 -0.9965 -0.7283 -0.9037 -0.6235 -0.9993]
+    repeat: median relative difference 0.0703, max 0.3210. Cosine median 0.9987, min 0.9513
+  crashes during test 0, final reach 0.3
+  planner audit over first 10 min
+  plan audit: 1087 complete held windows, 27696 held airborne ticks
+  plan scores: median std / temperature unit 2.952, best minus median 2.911
+  speed toward the target while held: +0.0021 m/s
+  candidate score standard deviations, medians (beacon / other / all): [0.05473 0.4251  0.443  ] median beacon / other ratio 0.1466
+    ticks  1 gyro    skill +0.589  cosine +0.894  size ratio 1.189  actual change rms 0.003313
+    ticks  1 level   skill +0.517  cosine +0.855  size ratio 1.258  actual change rms 0.001590
+    ticks  1 flow    skill -0.238  cosine +0.814  size ratio 1.311  actual change rms 0.003052
+    ticks  1 beacon  skill +0.922  cosine +0.965  size ratio 1.018  actual change rms 0.004517
+    ticks  1 updown  skill -6.804  cosine +0.736  size ratio 2.317  actual change rms 0.000628
+    ticks  5 gyro    skill -0.042  cosine +0.839  size ratio 1.281  actual change rms 0.015554
+    ticks  5 level   skill +0.140  cosine +0.811  size ratio 1.462  actual change rms 0.007841
+    ticks  5 flow    skill -1.662  cosine +0.721  size ratio 1.567  actual change rms 0.014643
+    ticks  5 beacon  skill +0.843  cosine +0.930  size ratio 1.055  actual change rms 0.022468
+    ticks  5 updown  skill -8.613  cosine +0.696  size ratio 2.463  actual change rms 0.003122
+    ticks 25 gyro    skill -183.904  cosine +0.429  size ratio 3.654  actual change rms 0.036956
+    ticks 25 level   skill -198.047  cosine +0.362  size ratio 5.339  actual change rms 0.020266
+    ticks 25 flow    skill -210.943  cosine +0.390  size ratio 4.391  actual change rms 0.045368
+    ticks 25 beacon  skill -8.886  cosine +0.612  size ratio 1.814  actual change rms 0.098232
+    ticks 25 updown  skill -547.625  cosine +0.519  size ratio 5.587  actual change rms 0.014051
+  valence change skill: imagined senses -103892.282, observed senses -235.794
+  closer minus farther, 770 in range: model median +0.0388, positive 87.66%, world median +0.0500
+  imagined beacon change after actual requests vs approach: cosine +0.044, positive 54.19%
+reflex2 open seed 1: 20.0 min, 21.17 ms/tick, crashes 21, reached 0, mean valence -0.089
+  first 30 s flight starts at 41.32
+  min  air%  crash  reach  valence  speed  tilt  spin  height  dist  toward
+   0.0  70.0    18     0  -0.349  0.960  20.6 1.453  1.49  5.23  -0.180
+   1.0 100.0     0     0  -0.174  0.090   1.4 0.291  1.44  7.49  -0.000
+   2.0 100.0     0     0  -0.151  0.144   1.0 0.454  1.07  7.02  +0.003
+   3.0  96.7     2     0  -0.130  0.153   1.6 0.175  1.60  5.98  +0.006
+   4.0 100.0     0     0  +0.031  0.175   1.0 0.187  1.56  3.38  +0.002
+   5.0 100.0     0     0  +0.018  0.115   0.6 0.117  1.60  3.63  -0.005
+   6.0  98.3     1     0  -0.187  0.130   0.8 0.106  1.40  7.46  -0.006
+   7.0 100.0     0     0  -0.078  0.147   0.6 0.153  1.46  5.56  +0.004
+   8.0 100.0     0     0  -0.074  0.165   0.6 0.179  1.38  5.48  +0.004
+   9.0 100.0     0     0  -0.171  0.122   0.7 0.112  1.31  7.43  -0.015
+  10.0 100.0     0     0  -0.033  0.180   0.7 0.177  1.41  4.66  +0.019
+  11.0 100.0     0     0  -0.088  0.126   0.6 0.142  1.36  5.77  -0.027
+  12.0 100.0     0     0  -0.064  0.120   0.6 0.127  1.35  5.28  +0.010
+  13.0 100.0     0     0  -0.083  0.190   0.6 0.189  1.68  5.65  -0.023
+  14.0 100.0     0     0  -0.042  0.119   0.7 0.107  1.66  4.85  +0.014
+  15.0 100.0     0     0  -0.002  0.125   0.6 0.136  1.86  4.04  +0.028
+  16.0 100.0     0     0  -0.044  0.144   0.7 0.194  1.76  4.87  -0.007
+  17.0 100.0     0     0  -0.033  0.152   0.5 0.155  1.66  4.65  +0.015
+  18.0 100.0     0     0  -0.058  0.158   0.5 0.180  1.22  5.16  +0.016
+  19.0 100.0     0     0  -0.063  0.186   0.5 0.253  1.38  5.27  -0.024
+  last half: air 100.0%, crashes/min 0.00, valence -0.051
+  speed toward the target while held and in the air: all +0.002 m/s, last half +0.002 m/s; balls reached last half 0
+  held and airborne ticks: 57696 in total, 30000 last half
+  airborne ticks: 58950 in total, 30000 last half, 60000 ticks in flight record
+  mean valence in final 5 min: -0.03984507
+  first 10 min: crashes 21, reached 0, air in min 5 through 10 99.67%, mean valence -0.1264
+  crashes by place and engaged: {('wall', False): 11, ('floor', False): 8, ('wall', True): 2}
+  last half crashes: {} mean tilt 0 speed 0.00
+  stats  1.0: engaged=1 falls=18 letgo=1 fit_skill=0.971 growth=13.6 held=0.708 forecast=4.78 posture=12 weight=114 adopted=7 last_trial_tick=1.97e+03 growth_seen=13.6 radius=0.983 family_cost=0.0554 relearned=1 family_turn_raw=0.0233 family_turn=0.0009 family_turn_max=0.0091 engaged_share=0.313 acted_share=0.455 reach=0.0603 brain_falls=0 loop_falls=2 trials=425
+  stats  2.0: engaged=1 falls=18 letgo=1 fit_skill=0.971 growth=13.6 held=0.258 forecast=21.3 posture=12 weight=114 adopted=37 last_trial_tick=1.97e+03 growth_seen=13.6 radius=0.983 family_cost=0.0513 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.656 acted_share=0.727 reach=0.11 brain_falls=0 loop_falls=2 trials=425
+  stats  3.0: engaged=1 falls=18 letgo=1 fit_skill=0.971 growth=13.6 held=0.217 forecast=38.5 posture=12 weight=114 adopted=67 last_trial_tick=1.97e+03 growth_seen=13.6 radius=0.983 family_cost=0.0513 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.771 acted_share=0.818 reach=0.2 brain_falls=0 loop_falls=2 trials=425
+  stats  4.0: engaged=1 falls=20 letgo=1 fit_skill=0.972 growth=14.3 held=0.601 forecast=12.8 posture=11 weight=132 adopted=97 last_trial_tick=9.91e+03 growth_seen=14.3 radius=0.979 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.818 acted_share=0.856 reach=0.247 brain_falls=1 loop_falls=3 trials=450
+  stats  5.0: engaged=1 falls=20 letgo=1 fit_skill=0.972 growth=14.3 held=3.67 forecast=55.9 posture=11 weight=132 adopted=113 last_trial_tick=9.91e+03 growth_seen=14.3 radius=0.979 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.855 acted_share=0.885 reach=0.3 brain_falls=1 loop_falls=3 trials=450
+  stats  6.0: engaged=1 falls=20 letgo=1 fit_skill=0.972 growth=14.3 held=8.07 forecast=3.26 posture=11 weight=132 adopted=113 last_trial_tick=9.91e+03 growth_seen=14.3 radius=0.979 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.879 acted_share=0.904 reach=0.3 brain_falls=1 loop_falls=3 trials=450
+  stats  7.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=22.3 forecast=17.2 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.895 acted_share=0.918 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats  8.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=47.9 forecast=4.32 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.908 acted_share=0.928 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats  9.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=65.2 forecast=28.8 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.918 acted_share=0.936 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats 10.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=40.1 forecast=2.84 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.926 acted_share=0.942 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats 11.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=111 forecast=16.9 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.933 acted_share=0.948 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats 12.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=80 forecast=43.8 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.939 acted_share=0.952 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats 13.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=24.1 forecast=4.19 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.944 acted_share=0.956 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats 14.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=75.7 forecast=22.1 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.948 acted_share=0.959 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats 15.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=32.6 forecast=7.57 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.951 acted_share=0.962 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats 16.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=40.3 forecast=34.7 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.954 acted_share=0.964 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats 17.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=57.4 forecast=30.1 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.957 acted_share=0.966 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats 18.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=67.4 forecast=3.43 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.959 acted_share=0.968 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats 19.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=97.2 forecast=57.7 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.961 acted_share=0.97 reach=0.3 brain_falls=1 loop_falls=4 trials=475
+  stats 20.0: engaged=1 falls=21 letgo=1 fit_skill=0.973 growth=14.3 held=124 forecast=15.8 posture=11 weight=145 adopted=113 last_trial_tick=2.01e+04 growth_seen=14.3 radius=0.987 family_cost=0.0493 relearned=1 family_turn_raw=0 family_turn=0 family_turn_max=0.0091 engaged_share=0.963 acted_share=0.971 reach=0.3 brain_falls=1 loop_falls=4 trials=475

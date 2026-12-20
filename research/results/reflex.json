@@ -1427,8 +1427,35 @@
     "after": 0.5053550501476233,
     "after_final": 0.9191224209157002,
     "back": 0.34927997130248456,
-    "kept": 0.3666570036516696
+    "kept": 0.05259897638398841,
+    "held": 0.40372908830653714
    },
+   "per_seed": [
+    {
+     "before": 1.0925593562221056,
+     "after": 0.5778422274855598,
+     "after_final": 1.0742205832271559,
+     "back": 0.33412494589254077,
+     "kept": 0.027150932396000877,
+     "held": 0.3919999319219894
+    },
+    {
+     "before": 1.066724237438021,
+     "after": 1.0652298771597404,
+     "after_final": 1.0946625750898493,
+     "back": 0.2814332574405883,
+     "kept": 0.0,
+     "held": 0.34503272995870615
+    },
+    {
+     "before": 1.1185591337060727,
+     "after": -0.12700695420243002,
+     "after_final": 0.5884841044300954,
+     "back": 0.4322817105743247,
+     "kept": 0.15928774320200376,
+     "held": 0.471111904963961
+    }
+   ],
    "curve": [
     -0.0203,
     -0.0988,
@@ -1595,7 +1622,7 @@
      "flip:thrust"
     ]
    ],
-   "ms_per_tick": 2.4812703862577794,
+   "ms_per_tick": 10.631422293031113,
    "faults": 0,
    "jerk": 0.032631997173964825,
    "errors": [],
@@ -1616,7 +1643,60 @@
     "reflex_adopted": 0.0,
     "reflex_engaged_share": 0.0,
     "reflex_acted_share": 0.0
-   }
+   },
+   "stats_per_seed": [
+    {
+     "fwd_err": 8.361755885156232e-06,
+     "val_err": 0.00014632838884820262,
+     "babble": 0.14413418474935033,
+     "reflex_engaged": 0.0,
+     "reflex_falls": 0.0,
+     "reflex_letgo": 0.0,
+     "reflex_fit_skill": 0.0,
+     "reflex_growth": 0.0,
+     "reflex_held": 0.0,
+     "reflex_forecast": 0.0,
+     "reflex_posture": 0.0,
+     "reflex_weight": 0.0,
+     "reflex_adopted": 0.0,
+     "reflex_engaged_share": 0.0,
+     "reflex_acted_share": 0.0
+    },
+    {
+     "fwd_err": 0.0001325748364273183,
+     "val_err": 0.004436767932016173,
+     "babble": 0.08082946567318897,
+     "reflex_engaged": 0.0,
+     "reflex_falls": 0.0,
+     "reflex_letgo": 0.0,
+     "reflex_fit_skill": 0.0,
+     "reflex_growth": 0.0,
+     "reflex_held": 0.0,
+     "reflex_forecast": 0.0,
+     "reflex_posture": 0.0,
+     "reflex_weight": 0.0,
+     "reflex_adopted": 0.0,
+     "reflex_engaged_share": 0.0,
+     "reflex_acted_share": 0.0
+    },
+    {
+     "fwd_err": 3.928787138569959e-05,
+     "val_err": 0.00015083148958378847,
+     "babble": 0.08415934001336699,
+     "reflex_engaged": 0.0,
+     "reflex_falls": 0.0,
+     "reflex_letgo": 0.0,
+     "reflex_fit_skill": 0.0,
+     "reflex_growth": 0.0,
+     "reflex_held": 0.0,
+     "reflex_forecast": 0.0,
+     "reflex_posture": 0.0,
+     "reflex_weight": 0.0,
+     "reflex_adopted": 0.0,
+     "reflex_engaged_share": 0.0,
+     "reflex_acted_share": 0.0
+    }
+   ]
   },
   "arm_flip": {
    "metrics": {
@@ -2701,11 +2781,45 @@
    "metrics": {
     "a_trained": 0.5444593125425441,
     "a_back": 0.11793361705653871,
-    "a_kept": 0.0,
+    "a_kept": 0.8673695857503864,
+    "a_held": 0.0,
     "b_trained": 0.23473118918305033,
     "b_back": 0.039045823006433285,
-    "b_kept": 0.0
+    "b_kept": 0.27733814578512717,
+    "b_held": 0.12330647025027802
    },
+   "per_seed": [
+    {
+     "a_trained": 1.1166715711788169,
+     "a_back": -0.061756425632030154,
+     "a_kept": 0.8125901240581512,
+     "a_held": 0.0,
+     "b_trained": 0.3757437119039679,
+     "b_back": 0.005365962319837921,
+     "b_kept": 1.0,
+     "b_held": 0.0
+    },
+    {
+     "a_trained": -0.5800808998817705,
+     "a_back": -0.4633507950032711,
+     "a_kept": 0.0,
+     "a_held": 0.0,
+     "b_trained": 0.4098219047581627,
+     "b_back": 0.2515538918447126,
+     "b_kept": 0.0,
+     "b_held": 0.8248872513815431
+    },
+    {
+     "a_trained": 1.096787266330586,
+     "a_back": 0.8789080718049174,
+     "a_kept": 0.6950421220193965,
+     "a_held": 0.8266144276421367,
+     "b_trained": -0.08137204911297956,
+     "b_back": -0.13978238514525068,
+     "b_kept": 0.0,
+     "b_held": 0.0
+    }
+   ],
    "curve": [
     0.0368,
     0.4406,
@@ -2906,7 +3020,7 @@
      "start:arm"
     ]
    ],
-   "ms_per_tick": 4.338638414029629,
+   "ms_per_tick": 11.511579971177774,
    "faults": 0,
    "jerk": 0.04007349335746954,
    "errors": [],
@@ -2927,7 +3041,60 @@
     "reflex_adopted": 0.0,
     "reflex_engaged_share": 0.0,
     "reflex_acted_share": 0.0002777777777777778
-   }
+   },
+   "stats_per_seed": [
+    {
+     "fwd_err": 0.00010905396483239327,
+     "val_err": 0.011389657443036355,
+     "babble": 0.10334417361198965,
+     "reflex_engaged": 0.0,
+     "reflex_falls": 1.0,
+     "reflex_letgo": 0.0,
+     "reflex_fit_skill": 0.0,
+     "reflex_growth": 0.0,
+     "reflex_held": 0.0,
+     "reflex_forecast": 0.0,
+     "reflex_posture": 0.0,
+     "reflex_weight": 0.0,
+     "reflex_adopted": 0.0,
+     "reflex_engaged_share": 0.0,
+     "reflex_acted_share": 0.0002777777777777778
+    },
+    {
+     "fwd_err": 0.00016405660952099202,
+     "val_err": 0.0015136805498167252,
+     "babble": 0.11802581735444923,
+     "reflex_engaged": 0.0,
+     "reflex_falls": 0.0,
+     "reflex_letgo": 0.0,
+     "reflex_fit_skill": 0.0,
+     "reflex_growth": 0.0,
+     "reflex_held": 0.0,
+     "reflex_forecast": 0.0,
+     "reflex_posture": 0.0,
+     "reflex_weight": 0.0,
+     "reflex_adopted": 0.0,
+     "reflex_engaged_share": 0.0,
+     "reflex_acted_share": 0.0
+    },
+    {
+     "fwd_err": 0.0004920021086145238,
+     "val_err": 0.006082866019360983,
+     "babble": 0.12585221150853249,
+     "reflex_engaged": 0.0,
+     "reflex_falls": 2.0,
+     "reflex_letgo": 0.0,
+     "reflex_fit_skill": 0.0,
+     "reflex_growth": 0.0,
+     "reflex_held": 0.0,
+     "reflex_forecast": 0.0,
+     "reflex_posture": 0.0,
+     "reflex_weight": 0.0,
+     "reflex_adopted": 0.0,
+     "reflex_engaged_share": 0.0,
+     "reflex_acted_share": 0.0005555555555555556
+    }
+   ]
   },
   "blink": {
    "metrics": {
@@ -4343,13 +4510,40 @@
   "speed": 0.48934875560000435,
   "adaptation": 0.23282523815832137,
   "plug": 0.5142716161469183,
-  "memory": 0.12221900121722319,
+  "memory": 0.018477774867961923,
   "state": 0.0,
   "senses": 0.0,
   "flight": 0.4589265549802136,
-  "overall": 0.28737914384769375,
+  "overall": 0.2744114905540361,
   "rough": 0.07243786272229004,
   "exam": 0.0704291262750933
  },
- "crashed": []
+ "crashed": [],
+ "memory_v1": {
+  "scores": {
+   "memory": 0.12221900121722319,
+   "overall": 0.28737914384769375
+  },
+  "lives": {
+   "motor_flip": {
+    "metrics": {
+     "before": 1.0926142424553997,
+     "after": 0.5053550501476233,
+     "after_final": 0.9191224209157002,
+     "back": 0.34927997130248456,
+     "kept": 0.3666570036516696
+    }
+   },
+   "two_bodies": {
+    "metrics": {
+     "a_trained": 0.5444593125425441,
+     "a_back": 0.11793361705653871,
+     "a_kept": 0.0,
+     "b_trained": 0.23473118918305033,
+     "b_back": 0.039045823006433285,
+     "b_kept": 0.0
+    }
+   }
+  }
+ }
 }

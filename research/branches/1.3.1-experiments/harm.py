@@ -37,8 +37,11 @@ def watch(t, w, s, a, v):
 
 
 rec = live(life, seed, b, watch=watch)
+if rec.error or rec.faults:
+    raise RuntimeError(rec.error or f"{rec.faults} command faults")
 st = b.stats()
 print(f"{life_name} seed {seed} scale {scale} {layer}: valence {np.mean(rec.valence):+.4f} acted {b.acted} ticks (first {first.get('acted')}) "
       f"falls {b.falls} (first {first.get('fall')}) engaged {b.engaged_ticks} letgo {b.letgo} model {b.model is not None} "
       f"posture {None if b.posture is None else len(b.posture)} trials stopped {st.get('reflex_trials_stopped', 0)} error {rec.error}")
 print(f"  motor-trial ticks after each fifth of the life: {marks}")
+print(f"  last trial tick (one-based): {st.get('reflex_last_trial_tick', 'unavailable')} of {total}")
