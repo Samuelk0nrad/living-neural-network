@@ -91,6 +91,43 @@ back 30 seconds. The bench scores whole segments, pools references over seeds an
 introduces scheduled events. Switching bodies manually keeps the brain and the
 state of each body. Time in another body does not advance the old one.
 
+### Keep a life between sessions
+
+```sh
+uv run -m lab.watch stack --keep bird --world "quad:course='mixed'" --seed 0
+# Stop the server with Ctrl+C, then continue later.
+uv run -m lab.watch --keep bird
+```
+
+The first command creates a local life called `bird`. If it already exists,
+its saved brain, seed, current body, other visited bodies and charts take
+precedence over the starting options. Pausing, moving into another body
+and changing the wiring all stay in the same life. The server keeps running
+when the browser tab closes. No simulated time passes while the server is off.
+
+The **Saved life** control shows the last saved tick. Click **Save now**,
+or let the server save every minute and at orderly shutdown. **Fresh brain**
+and **Watch it live** from the results page first preserve the old life,
+then switch to a temporary one. Restart with the same name to return to the
+saved learner. Use another name for an independent life. A stopped learner
+cannot replace a healthy save. A forced shutdown can lose progress since the
+last save.
+
+Saving is optional and available on POSIX systems. The viewer keeps a private
+file and authentication key in `$XDG_STATE_HOME/living-neural-network/watch`
+(by default `~/.local/state/living-neural-network/watch`). Keep these local
+and private. Never install someone else's files or keys there. These files
+contain Python objects, including the trained parameters and random streams.
+They require the same Python, NumPy and simulation sources. The viewer checks
+the file before decoding it and refuses a second writer. A snapshot can grow
+large if many devices have been connected. The standard bench always starts
+a new learner for each life and never uses a viewer slot.
+
+To check continuity across separate Python processes, run
+`PYTHONPATH=. uv run python research/tools/resume_life.py stack`.
+It uses a temporary slot, follows the five-body plan and compares each tick
+with a second, uninterrupted simulation.
+
 ### Combined controller
 
 The `stack` specification is built from existing layers. Readings go through

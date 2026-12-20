@@ -5,6 +5,8 @@
     uv run -m lab.watch "planner:rate=0.1" --world "tracker:y_motor=False"
     uv run -m lab.watch noise --port 8770 --no-browser    # serve only, open the URL yourself
     uv run -m lab.watch planner --results                 # open the results dashboard first
+    uv run -m lab.watch stack --keep bird --world quad    # start or resume a saved life
+    uv run -m lab.watch --keep bird                       # restore brain, body and charts
 
 The same server shows the measured results at /results.html: every brain's bench
 scores (research/results), the tree of branches (research/tree.json), learning
@@ -31,6 +33,7 @@ for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_name, "1")
 
 import argparse  # noqa: E402
+from contextlib import ExitStack  # noqa: E402
 import threading  # noqa: E402
 import webbrowser  # noqa: E402
 
@@ -50,21 +53,29 @@ def main():
     parser.add_argument("--port", type=int, default=8770)
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser tab")
     parser.add_argument("--results", action="store_true", help="open the results dashboard instead of the live view")
+    parser.add_argument("--keep", metavar="NAME",
+                        help="resume a private local life, or create one with the supplied brain, seed and world")
     args = parser.parse_args()
 
+    from .archive import LifeFile
     from .server import make_app
     from .session import Session
 
-    try:
-        session = Session(args.brain, args.world, args.seed)
-    except ValueError as error:
-        parser.error(str(error))
-    url = f"http://{args.host}:{args.port}"
-    print(f"Watching {args.brain} in {args.world} at {url}  (Ctrl+C to stop)")
-    print(f"Results dashboard at {url}/results.html")
-    if not args.no_browser:
-        threading.Timer(1.0, webbrowser.open, [f"{url}/results.html" if args.results else url]).start()
-    uvicorn.run(make_app(session), host=args.host, port=args.port, log_level="warning")
+    with ExitStack() as context:
+        try:
+            archive = context.enter_context(LifeFile(args.keep)) if args.keep is not None else None
+            session = Session(args.brain, args.world, args.seed, archive=archive)
+        except (ValueError, SyntaxError, TypeError, OSError) as error:
+            parser.error(str(error))
+        if archive is not None:
+            action = "Resuming" if session.saved["tick"] is not None else "Starting"
+            print(f"{action} {archive.label!r} at tick {session.ticks}. Local state in {archive.folder}")
+        url = f"http://{args.host}:{args.port}"
+        print(f"Watching {session.spec} in {session.body.key} at {url}  (Ctrl+C to stop)")
+        print(f"Results dashboard at {url}/results.html")
+        if not args.no_browser:
+            threading.Timer(1.0, webbrowser.open, [f"{url}/results.html" if args.results else url]).start()
+        uvicorn.run(make_app(session), host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

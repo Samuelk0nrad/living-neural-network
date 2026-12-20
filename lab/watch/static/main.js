@@ -128,6 +128,17 @@ function updatePanels(f) {
   $("world-facts").textContent = facts(f.view);
   $("badge-expert").hidden = !f.expert;
   $("badge-paused").hidden = f.running;
+  $("life-slot").hidden = !f.saved;
+  if (f.saved) {
+    const { label, active, tick, error } = f.saved;
+    $("save-life").hidden = !active;
+    $("save-life").disabled = !!f.brain.error;
+    const detail = error ? "Save failed. " + error
+      : tick == null ? "Saves every minute" : "Saved at tick " + tick.toLocaleString();
+    const text = label + " · " + detail + (active ? "" : ". This new life is temporary.");
+    if ($("save-state").textContent !== text) $("save-state").textContent = text;
+    $("save-state").className = error ? "error" : "hint";
+  }
 
   const v = Math.max(-1, Math.min(1, f.valence));
   $("meter-value").textContent = signed(f.valence);
@@ -259,6 +270,7 @@ function setup() {
   }
   $("btn-run").onclick = () => send({ type: "run", running: !(frame && frame.running) });
   $("btn-step").onclick = () => send({ type: "step", ticks: 1 });
+  $("save-life").onclick = () => send({ type: "save" });
   $("expert").onchange = (e) => send({ type: "expert", on: e.target.checked });
   $("fresh").onsubmit = (e) => {
     e.preventDefault();

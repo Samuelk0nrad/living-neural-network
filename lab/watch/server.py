@@ -161,8 +161,10 @@ def make_app(session: Session) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         session.start_thread()
-        yield
-        session.stop()
+        try:
+            yield
+        finally:
+            await asyncio.to_thread(session.stop)
 
     app = FastAPI(lifespan=lifespan)
 

@@ -96,3 +96,19 @@ The full comparison, including the colour lives and the separate exam,
 started with the exact layer choices above before any adjustment to the
 combination. Each of the 28 lives uses three seeds and a fresh brain,
 unlike the continuous exercise.
+
+### Keeping a live learner
+
+Use `uv run -m lab.watch stack --keep bird --world "quad:course='mixed'"`.
+The same command resumes the last saved tick, including the other bodies
+and their wiring. See [the viewer guide](../../lab/README.md#keep-a-life-between-sessions).
+Starting a different learner from the results page preserves the original
+life. A new learner is temporary. Benchmark trials remain separate.
+
+The first check returned from a paused quadcopter to an earlier tracker.
+Both copies saw exactly the same raw sensor arrays, forecast the same
+next readings and sent identical commands at every step. The longer
+[restart check](../tools/resume_life.py) reuses the continuous plan,
+with an extra restart during camera learning. It compares all of the
+above plus the actual motor outputs, feeling and comparison trajectories
+against one uninterrupted session. The files it writes are temporary.

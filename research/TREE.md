@@ -2140,3 +2140,10 @@ the trap, and a rule: forget physics fast, keep values.
   is fixed at source digest
   `97615225d4660d83c92fd7d75ebe7036afb06875856aaad5e0886f94b208b54c`.
   Matching fresh-seed runs on three rough and three ordinary bodies began.
+- **20 December, preserving a live learner.** The [viewer](../lab/README.md#keep-a-life-between-sessions)
+  can save a named life and restart it at the same tick, including its body,
+  previous bodies, wiring, learned parameters and random streams. Checks
+  cover interruptions, invalid starts, damaged saves and the switch to a
+  separate temporary learner. The benchmark has no access to these saves.
+  A multi-process check of 19 restarts is in progress. A separate inventory
+  of all 22 body layouts exposed a storage problem in S1, tracked under L80.

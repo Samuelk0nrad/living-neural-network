@@ -206,7 +206,13 @@ def world_events(world) -> list[dict]:
 
 
 class Session:
-    def __init__(self, spec: str = "noise", world: str = "tracker", seed: int = 0):
+    # Only simulation state belongs to a life. Clocks, locks, rate samples,
+    # serving threads and the private slot itself belong to this process.
+    SAVED = ("running", "speed", "expert", "spec", "seed", "bodies", "body", "attached",
+             "error", "brain", "ticks", "valence", "commands", "actions", "smooth",
+             "fine", "coarse", "coarse_every", "events", "events_epoch")
+
+    def __init__(self, spec: str = "noise", world: str = "tracker", seed: int = 0, *, archive=None):
         self.lock = threading.RLock()
         self.running = True
         self.speed = 1
@@ -216,8 +222,37 @@ class Session:
         self.rate_log: deque = deque()  # (wall time, total ticks) for ticks per second
         self.thread: threading.Thread | None = None
         self.stopping = False
-        parse_body(world)  # fail early on a bad --world
-        self.start(spec, seed, world)
+        self.archive = None
+        self.saved = None
+        state = archive.restore() if archive is not None else None
+        if state is None:
+            self.start(spec, seed, world)
+        else:
+            if set(state) != set(self.SAVED) or state["body"] is not state["bodies"].get(state["body"].key):
+                raise ValueError("Incomplete saved life. The original slot has been left alone.")
+            vars(self).update(state)
+            self.stats, self.stats_at = {}, 0.
+            self.reset_clock()
+        if archive is not None:
+            self.archive = archive
+            self.saved = dict(label=archive.label, active=True, tick=self.ticks if state else None, error="")
+            self.next_save = time.monotonic() + 60
+
+    def save(self):
+        """Publish only complete, healthy lives between ticks, including while paused."""
+        with self.lock:
+            if self.archive is None:
+                return
+            self.next_save = time.monotonic() + 60
+            try:
+                if self.error:
+                    raise ValueError("The brain stopped. Keeping the last successful save.")
+                self.archive.save({name: getattr(self, name) for name in self.SAVED})
+            except Exception as error:
+                self.saved["error"] = str(error) or type(error).__name__
+                print(f"Could not save {self.archive.label!r}: {error}", flush=True)
+                return
+            self.saved.update(tick=self.ticks, error="")
 
     # ---------- life ----------
 
@@ -230,8 +265,19 @@ class Session:
             raise ValueError(f"Cannot create {spec!r}: {error}") from error
         if name == "scene":
             check_camera(brain)
+        # Validate even the world's constructor options before replacing a live brain.
+        first = Body(world, int(seed), 0)
+        if self.archive is not None:
+            # "Fresh brain" and the results page create a separate, temporary
+            # life. Neither should overwrite the saved learner on shutdown.
+            if not self.error:
+                self.save()
+                if self.saved["error"]:
+                    raise ValueError("Could not save the current life. It is still active.")
+            self.saved["active"] = False
+            self.archive = None
         self.spec, self.seed = spec, int(seed)
-        self.bodies: dict[str, Body] = {}
+        self.bodies: dict[str, Body] = {world: first}
         self.body: Body | None = None
         self.attached: dict = {}
         self.error = ""
@@ -340,6 +386,8 @@ class Session:
     def run(self):
         """The stepping loop; runs in its own thread for the life of the server."""
         while not self.stopping:
+            if self.archive is not None and time.monotonic() >= self.next_save:
+                self.save()
             if not self.running:
                 self.reset_clock()
                 time.sleep(0.02)
@@ -375,13 +423,19 @@ class Session:
 
     def stop(self):
         self.stopping = True
+        if self.thread is not None and self.thread is not threading.current_thread():
+            self.thread.join()
+        if self.archive is not None:
+            self.save()
 
     # ---------- what the page can ask for ----------
 
     def command(self, msg: dict):
         kind = msg.get("type")
         with self.lock:
-            if kind == "run":
+            if kind == "save":
+                self.save()
+            elif kind == "run":
                 self.running = bool(msg["running"])
                 self.reset_clock()
             elif kind == "speed":
@@ -486,6 +540,7 @@ class Session:
                 "ticks": self.ticks,
                 "tps": round(tps, 1),
                 "running": self.running,
+                "saved": self.saved.copy() if self.saved is not None else None,
                 "speed": self.speed,
                 "expert": self.expert,
                 "brain": {
