@@ -35,6 +35,11 @@ episode's positions by cumulative sum from zero, as the existing GRU fitter
 trains on observed changes. No switch markers, labels, extra transitions, or
 test observations enter training.
 
+Donor permutations use a seed stream keyed by initialization, group and
+boundary index. Cut schedules use an independent seed stream. Fixed and varied
+timing conditions therefore use identical donor permutations at each shared
+boundary index; only the cut positions change.
+
 This gives a direct 2×2 comparison of switch count (one or three) and timing
 (fixed or varied). The ordinary model is a reference for exposure to any
 switching. Seeded data and donor streams are derived from initialization and
