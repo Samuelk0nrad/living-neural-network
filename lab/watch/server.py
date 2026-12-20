@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..suite import partial_scores
+from ..progress import current
 from .session import BODIES, SPEEDS, Session, parse_body
 
 STATIC = Path(__file__).parent / "static"
@@ -79,6 +80,10 @@ def result_path(name: str) -> Path:
 
 
 def results_routes(app: FastAPI, session: Session):
+    @app.get("/api/runs")
+    def in_progress():
+        return current()
+
     @app.get("/api/results")
     def results_index():
         try:

@@ -32,6 +32,7 @@ from .camera import check_camera  # noqa: E402
 from .checkpoint import completed_life  # noqa: E402
 from .flight import Flight  # noqa: E402
 from .life import Record, live  # noqa: E402
+from .progress import Progress  # noqa: E402
 from .replay import Recorder, publish  # noqa: E402
 from .suite import (  # noqa: E402
     CAMERA, EXAM, FLIGHT, LIVES, MEMORY, PROPERTIES, Performance, measure, partial_scores, properties, segment_means,
@@ -122,7 +123,7 @@ def _one_life(job, resume=None, record_flights=False):
 
 
 def run(spec: str, lives: list[str], seeds: list[int], scale: float = 1.0, jobs: int | None = None,
-        quiet=False, resume: str | None = None, record_flights=False):
+        quiet=False, resume: str | None = None, record_flights=False, progress=None):
     """Run `spec` through `lives` and return the full result dictionary."""
     if not seeds or min(seeds) < 0 or len(set(seeds)) != len(seeds):
         raise ValueError("Choose distinct, non-negative seeds.")
@@ -153,6 +154,8 @@ def run(spec: str, lives: list[str], seeds: list[int], scale: float = 1.0, jobs:
             references[life][seed] = ref
             if observation is not None:
                 observations[life][seed] = observation
+            if progress is not None:
+                progress.completed(life, seed, record)
             if not quiet:
                 print(f"\r  {done}/{len(work)} lives done, last: {life} seed {seed:<3}      ", end="", flush=True)
     if not quiet:
@@ -264,15 +267,17 @@ def main():
     try:
         name = result_name(args.brain, args.name, args.scale, args.first_seed, args.seeds)
         seeds = list(range(args.first_seed, args.first_seed + args.seeds))
-        result = run(args.brain, lives, seeds, args.scale, args.jobs, resume=args.resume, record_flights=args.record_flights)
+        with Progress(name, len(seeds) * len(lives)) as progress:
+            result = run(args.brain, lives, seeds, args.scale, args.jobs, resume=args.resume,
+                         record_flights=args.record_flights, progress=progress)
+            show(result, args.per_seed)
+            RESULTS.mkdir(parents=True, exist_ok=True)
+            path = RESULTS / f"{name}.json"
+            draft = path.with_suffix(f".{os.getpid()}.tmp")
+            draft.write_text(json.dumps(result, indent=1, allow_nan=False))
+            draft.replace(path)
     except ValueError as error:
         parser.error(str(error))
-    show(result, args.per_seed)
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    path = RESULTS / f"{name}.json"
-    draft = path.with_suffix(f".{os.getpid()}.tmp")
-    draft.write_text(json.dumps(result, indent=1, allow_nan=False))
-    draft.replace(path)
     print(f"  saved {path}")
 
 

@@ -1,0 +1,159 @@
+{
+  "brain": "stack",
+  "seed": 0,
+  "unit_ticks": 250,
+  "bodies": 5,
+  "ticks": 10000,
+  "seconds": 200.0,
+  "events": 21,
+  "faults": 0,
+  "steps": [
+    {
+      "body": "tracker:y_motor=False",
+      "events": [],
+      "tick": 500,
+      "ports": 3
+    },
+    {
+      "body": "tracker:y_motor=False",
+      "events": [
+        "plug:y_motor",
+        "plug:sonar"
+      ],
+      "tick": 750,
+      "ports": 5
+    },
+    {
+      "body": "tracker:y_motor=False",
+      "events": [
+        "unplug:camera",
+        "plug:ears"
+      ],
+      "tick": 1250,
+      "ports": 5
+    },
+    {
+      "body": "tracker:y_motor=False",
+      "events": [
+        "fail:ears",
+        "plug:retina"
+      ],
+      "tick": 1500,
+      "ports": 6
+    },
+    {
+      "body": "tracker:y_motor=False",
+      "events": [
+        "heal:ears",
+        "flip:thrust_x"
+      ],
+      "tick": 1750,
+      "ports": 6
+    },
+    {
+      "body": "tracker:y_motor=False",
+      "events": [
+        "flip:thrust_x",
+        "unplug:ears",
+        "unplug:retina",
+        "plug:camera"
+      ],
+      "tick": 2000,
+      "ports": 5
+    },
+    {
+      "body": "arm",
+      "events": [],
+      "tick": 2500,
+      "ports": 3
+    },
+    {
+      "body": "arm",
+      "events": [
+        "swap:muscles"
+      ],
+      "tick": 2750,
+      "ports": 3
+    },
+    {
+      "body": "arm",
+      "events": [
+        "swap:muscles"
+      ],
+      "tick": 3000,
+      "ports": 3
+    },
+    {
+      "body": "quad:course='mixed'",
+      "events": [],
+      "tick": 3750,
+      "ports": 7
+    },
+    {
+      "body": "quad:course='mixed'",
+      "events": [
+        "gust",
+        "weak_rotor"
+      ],
+      "tick": 4000,
+      "ports": 7
+    },
+    {
+      "body": "quad:course='mixed'",
+      "events": [
+        "weak_rotor"
+      ],
+      "tick": 4250,
+      "ports": 7
+    },
+    {
+      "body": "rough:body='drone'",
+      "events": [],
+      "tick": 4750,
+      "ports": 4
+    },
+    {
+      "body": "scene",
+      "events": [],
+      "tick": 8000,
+      "ports": 3
+    },
+    {
+      "body": "scene",
+      "events": [
+        "fail:picture"
+      ],
+      "tick": 8250,
+      "ports": 3
+    },
+    {
+      "body": "scene",
+      "events": [
+        "heal:picture"
+      ],
+      "tick": 8500,
+      "ports": 3
+    },
+    {
+      "body": "quad:course='mixed'",
+      "events": [],
+      "tick": 9000,
+      "ports": 7
+    },
+    {
+      "body": "arm",
+      "events": [],
+      "tick": 9500,
+      "ports": 3
+    },
+    {
+      "body": "tracker:y_motor=False",
+      "events": [
+        "unplug:sonar",
+        "unplug:y_motor"
+      ],
+      "tick": 10000,
+      "ports": 3
+    }
+  ]
+}

@@ -236,6 +236,39 @@ function topStats() {
   $("status-text").textContent = "bench results";
 }
 
+// Pending measurements stay separate from the last published scores.
+function progressRows(rows) {
+  return rows.map(({ name, done, failed, total, seconds, last }) => {
+    const time = seconds < 60 ? "just started" : `${Math.floor(seconds / 60)} min elapsed`;
+    const warning = failed ? `<span class="error">${failed} with errors or command faults</span>` : "";
+    return `<div class="run-row">
+      <strong>${esc(name)}</strong>
+      <progress value="${esc(done)}" max="${esc(total)}" aria-label="${esc(name)} completed trials"></progress>
+      <span>${esc(done)} / ${esc(total)} trials</span>
+      <span class="run-detail">${esc(time)} · ${last ? "Last completed " + esc(last) : "Waiting for the first trial"}</span>
+      ${warning}
+    </div>`;
+  }).join("");
+}
+
+let previousRuns = new Set(), runEnded = false;
+async function updateRuns() {
+  const host = $("run-progress");
+  if (document.hidden) return;
+  try {
+    const rows = await getJSON("/api/runs");
+    const current = new Set(rows.map((item) => item.name + "/" + item.started));
+    if ([...previousRuns].some((id) => !current.has(id))) runEnded = true;
+    previousRuns = current;
+    host.hidden = !rows.length && !runEnded;
+    host.innerHTML = (rows.length ? "<h2>Measuring now</h2>" : "") + progressRows(rows)
+      + (runEnded ? '<p>A run ended. <button class="button" id="reload-results">Reload saved results</button></p>' : "");
+    if (runEnded) $("reload-results").onclick = () => location.reload();
+  } catch {
+    host.hidden = true;
+  }
+}
+
 // ---------------------------------------------------------------- overview
 
 function recordedFlights() {
@@ -942,6 +975,9 @@ async function start() {
   }
   build(INDEX);
   topStats();
+  updateRuns();
+  setInterval(updateRuns, 20000);
+  document.addEventListener("visibilitychange", updateRuns);
   window.addEventListener("hashchange", route);
   route();
 }

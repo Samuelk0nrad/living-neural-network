@@ -23,6 +23,11 @@ as memory, applying a ratio to averages can differ from averaging the ratios.
 An asterisk on a printed score marks a partial group. Overall requires complete
 coverage of all eight standard groups.
 
+The results page lists active `lab.bench` commands on the same machine.
+It refreshes their counts every 20 seconds while visible. One trial is one
+life on one seed. Completed checkpoints count when the bench accepts them.
+The tables retain the last saved measurements until a run writes its result.
+
 With `--resume LABEL`, a completed life and seed are saved under `lab/.cache/runs/`.
 Repeat the command to reuse compatible trajectories. Use separate labels for a
 builder and an independent reproduction. A changed world, life, brain, model

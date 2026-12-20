@@ -74,3 +74,25 @@ images, motor and sensor substitutions, and malformed inputs rejected
 before detaching a working device. For unchanged layouts the commands and
 forecasts agreed exactly with the corresponding manually connected layers
 in a test with a vector, a motor, a colour camera and two microphones.
+
+On 20 December, [one continuous run](../tools/data/continuous-stack.json)
+kept the same controller for 10,000 ticks (200 simulated seconds). The
+tracker gained a motor, sonar, microphones and a retina. A microphone
+failed and returned. The brain then moved to an arm, a quadcopter among
+obstacles, a noisy drone and a colour camera task. It returned to the
+quadcopter, arm and original tracker. The test applied 21 events, including
+swapping motor cables, a gust and a damaged rotor. At the end the original
+body objects and initial wiring were still present. There were no command
+faults or malformed forecasts. This checks continuity and signal integrity.
+It gives no estimate of retained skill.
+
+The run took about 24 minutes 32 seconds on this machine with the other
+bench jobs active. That includes all three comparison policies, physics
+and checks at every tick. It is not a single-core speed measurement. In
+particular, sustaining the 50 Hz simulation clock in real time across
+this many devices remains unproven. See L80 for the cost of old layouts.
+
+The full comparison, including the colour lives and the separate exam,
+started with the exact layer choices above before any adjustment to the
+combination. Each of the 28 lives uses three seeds and a fresh brain,
+unlike the continuous exercise.

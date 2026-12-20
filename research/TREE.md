@@ -2092,3 +2092,9 @@ the trap, and a rule: forget physics fast, keep values.
   short extrapolation covered 38 of the 52 impacts at the looser threshold
   and only five at the stricter threshold. The next comparison keeps its
   original calibration. No avoidance rule has been installed. See L81–L83.
+- **20 December, uninterrupted S1 run.** The [event record](tools/data/continuous-stack.json)
+  covers 10,000 ticks, five bodies and 21 changes. Commands and forecasts
+  passed at every step and the original wiring returned, with the same
+  brain. On the shared CPU the run took 24 min 32 s for 200 s of simulated
+  time. The full S1 study has begun on 84 separate trials. The results
+  page tracks new bench commands and keeps pending runs out of the scores.
