@@ -38,23 +38,26 @@ def bodies(seed: int, route: str):
 def confirm(init: int, model_name: str):
     if model_name not in MODELS:
         raise ValueError(f"Unknown model: {model_name}")
-    training = samples(init, 1, EPISODES)
     source_samples = samples(init, 3, 32)
-    source = transitions(*source_samples, 8)
     if model_name in ("base", "scratch"):
+        source = transitions(*source_samples, 8)
         model = Temporal(init, 8, 96)
         if model_name == "base":
+            training = samples(init, 1, EPISODES)
             train(model, [transitions(*training, model.history)], init)
-        error = lambda net: prediction_error(net, source)
         make = Agent
-    elif model_name == "gated":
-        model = fit_gated(*training, init, width=32)
-        error = lambda net: rmse(net, *source_samples)
-        make = RecurrentAgent
+
+        def error(net):
+            return prediction_error(net, source)
     else:
-        model = train_switch(init, EPISODES)
-        error = lambda net: rmse(net, *source_samples)
+        if model_name == "gated":
+            model = fit_gated(*samples(init, 1, EPISODES), init, width=32)
+        else:
+            model = train_switch(init, EPISODES)
         make = RecurrentAgent
+
+        def error(net):
+            return rmse(net, *source_samples)
 
     before = error(model)
     lives = []

@@ -27,6 +27,18 @@ def _trained(init, episodes):
     return model, training
 
 
+def _new_agent(model, method, seed, scalar, tensor):
+    net = deepcopy(model)
+    if method == "gru_slow":
+        return RecurrentAgent(net, "slow", seed)
+    if method in ("fast_only", "consolidation"):
+        return Agent(net, method, seed, update=Timescales)
+    if method in ("learned_scalar", "learned_tensor"):
+        rates = scalar if method == "learned_scalar" else tensor
+        return Agent(net, method, seed, update=partial(Calibrated, rates=rates))
+    return Agent(net, method, seed)
+
+
 def extra(init, episodes=4096):
     """One pretraining initialization and four paired lives per temporal method."""
     model, training = _trained(init, episodes)
@@ -37,13 +49,7 @@ def extra(init, episodes=4096):
     rows = []
     for seed in range(3000 + init * 4, 3004 + init * 4):
         for method in EXTRA_METHODS:
-            if method in ("fast_only", "consolidation"):
-                make = partial(Agent, update=Timescales)
-                agent = make(deepcopy(model), method, seed)
-            else:
-                rates = scalar if method == "learned_scalar" else tensor
-                make = partial(Agent, update=partial(Calibrated, rates=rates))
-                agent = make(deepcopy(model), method, seed)
+            agent = _new_agent(model, method, seed, scalar, tensor)
             visits = lifetime(agent, seed, standard_bodies(seed))
             record = {"seed": seed, "method": method, "visits": visits, "after": prediction_error(agent.model, source)}
             if method == "learned_scalar":
@@ -68,23 +74,13 @@ def progression_runs(init, episodes=4096):
     gated = fit_gated(*training, init, width=32)
     results = []
     for method in PROGRESSION_METHODS:
-        if method == "gru_slow":
-            agent_factory = lambda seed: RecurrentAgent(deepcopy(gated), "slow", seed)
-            source, label = gated, "gated"
-        elif method in ("fast_only", "consolidation"):
-            agent_factory = lambda seed, method=method: Agent(deepcopy(model), method, seed, update=Timescales)
-            source, label = model, "base"
-        elif method in ("learned_scalar", "learned_tensor"):
-            rates = scalar if method == "learned_scalar" else tensor
-            agent_factory = lambda seed, method=method, rates=rates: Agent(
-                deepcopy(model), method, seed, update=partial(Calibrated, rates=rates)
-            )
-            source, label = model, "base"
-        else:
-            agent_factory = lambda seed, method=method: Agent(deepcopy(model), method, seed)
-            source, label = model, "base"
+        source, label = (gated, "gated") if method == "gru_slow" else (model, "base")
         lives = [
-            {"seed": seed, "method": method, "visits": progression(agent_factory(seed), seed)}
+            {
+                "seed": seed,
+                "method": method,
+                "visits": progression(_new_agent(source, method, seed, scalar, tensor), seed),
+            }
             for seed in range(7000 + (init - 10) * 8, 7008 + (init - 10) * 8)
         ]
         record = {
