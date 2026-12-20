@@ -32,6 +32,7 @@ from .camera import check_camera  # noqa: E402
 from .checkpoint import completed_life  # noqa: E402
 from .flight import Flight  # noqa: E402
 from .life import Record, live  # noqa: E402
+from .replay import Recorder, publish  # noqa: E402
 from .suite import (  # noqa: E402
     CAMERA, EXAM, FLIGHT, LIVES, MEMORY, PROPERTIES, Performance, measure, partial_scores, properties, segment_means,
 )
@@ -40,6 +41,7 @@ from .worlds import DT  # noqa: E402
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / ".cache"
 RESULTS = ROOT.parent / "research" / "results"
+FLIGHTS = RESULTS.parent / "flights"
 
 
 def _source_stamp() -> str:
@@ -93,17 +95,24 @@ def choose_lives(spec: str) -> list[str]:
     return lives
 
 
-def _one_life(job, resume=None):
+def _one_life(job, resume=None, record_flights=False):
     spec, life_name, seed, scale, stamp = job
     life = LIVES[life_name].scaled(scale)
     brain = load(spec)(seed)
     if life_name in CAMERA:
         check_camera(brain)
     watch = None
+    observation_stamp = stamp
     if life_name in (*FLIGHT, "rough_pilot"):
-        watch = Flight(sum(round(p.minutes * 60 / DT) for p in life.phases))
+        ticks = sum(round(p.minutes * 60 / DT) for p in life.phases)
+        if record_flights:
+            watch = Recorder(ticks, spec, life_name, seed)
+            # The cache fingerprints the recorder, also include its base class.
+            observation_stamp = (stamp, hashlib.sha256((ROOT / "flight.py").read_bytes()).hexdigest())
+        else:
+            watch = Flight(ticks)
     if resume:
-        record, reused, observation = completed_life(CACHE, resume, stamp, spec, life, seed, brain, watch)
+        record, reused, observation = completed_life(CACHE, resume, observation_stamp, spec, life, seed, brain, watch)
         if reused:
             print(f"  resumed {life_name} seed {seed}", flush=True)
     else:
@@ -113,7 +122,7 @@ def _one_life(job, resume=None):
 
 
 def run(spec: str, lives: list[str], seeds: list[int], scale: float = 1.0, jobs: int | None = None,
-        quiet=False, resume: str | None = None):
+        quiet=False, resume: str | None = None, record_flights=False):
     """Run `spec` through `lives` and return the full result dictionary."""
     if not seeds or min(seeds) < 0 or len(set(seeds)) != len(seeds):
         raise ValueError("Choose distinct, non-negative seeds.")
@@ -137,7 +146,7 @@ def run(spec: str, lives: list[str], seeds: list[int], scale: float = 1.0, jobs:
     observations: dict[str, dict[int, dict]] = {life: {} for life in lives}
     started = time.perf_counter()
     with ProcessPoolExecutor(max_workers=min(len(work), jobs or os.process_cpu_count() or 1)) as pool:
-        futures = [pool.submit(_one_life, job, resume) for job in work]
+        futures = [pool.submit(_one_life, job, resume, record_flights) for job in work]
         for done, future in enumerate(as_completed(futures), 1):
             life, seed, record, ref, observation = future.result()
             records[life][seed] = record
@@ -172,7 +181,12 @@ def run(spec: str, lives: list[str], seeds: list[int], scale: float = 1.0, jobs:
             "stats_per_seed": [r.stats for r in recs],
         }
         if observations[life]:
-            result["lives"][life]["flight_per_seed"] = [observations[life][s] for s in seeds]
+            rows = [observations[life][s] for s in seeds]
+            if record_flights:
+                recordings = [row.pop("recording") for row in rows]
+                if not failed and not any(r.faults for r in recs):
+                    result["lives"][life]["replay_per_seed"] = [publish(data, FLIGHTS) for data in recordings]
+            result["lives"][life]["flight_per_seed"] = rows
     ok = {life: data["metrics"] for life, data in result["lives"].items() if data["metrics"]}
     crashed = [life for life, data in result["lives"].items() if not data["metrics"]]
     # A life in which the brain crashed counts as zero everywhere.
@@ -243,13 +257,14 @@ def main():
     parser.add_argument("--name", default=None, help="name of the result file (default: the brain spec)")
     parser.add_argument("--per-seed", action="store_true", help="also print every seed alone (always saved)")
     parser.add_argument("--resume", metavar="LABEL", help="checkpoint completed seeds and reuse only runs with this label and identical inputs")
+    parser.add_argument("--record-flights", action="store_true", help="save 3D playback of each measured quadcopter flight")
     args = parser.parse_args()
 
     lives = choose_lives(args.lives)
     try:
         name = result_name(args.brain, args.name, args.scale, args.first_seed, args.seeds)
         seeds = list(range(args.first_seed, args.first_seed + args.seeds))
-        result = run(args.brain, lives, seeds, args.scale, args.jobs, resume=args.resume)
+        result = run(args.brain, lives, seeds, args.scale, args.jobs, resume=args.resume, record_flights=args.record_flights)
     except ValueError as error:
         parser.error(str(error))
     show(result, args.per_seed)

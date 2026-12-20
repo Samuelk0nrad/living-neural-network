@@ -2038,3 +2038,33 @@ the trap, and a rule: forget physics fast, keep values.
   runs form a separate reproduction. The [paired comparison](tools/paired.py)
   also showed that `tumble` inside the new reflex beat the planner on all
   six original room and seed pairs. L68–L77 preserve the follow-up ideas.
+- **20 December, device changes.** Starting with just a colour camera and
+  later reusing a connector with different dimensions exposed two failures
+  outside the benchmark. [S1](branches/S1-stack.md) now delays the first
+  downstream step until it has a connection and remembers layouts separately.
+  L78–L80 record questions about changing visual meaning, exploration and
+  the cost of retaining every wire.
+- **20 December, memory check.** Compared all 495,000 valence values from
+  six fresh `steady` trajectories to the archived observations one by one.
+  Every value agreed. The same check passed for `reinforcer`. Under the
+  revised rule `steady` scores 0.48398 on memory and 0.46530 overall. The
+  corresponding old scores were 0.43446 and 0.45911. This difference is
+  entirely a change of measurement. The code of the learner was unchanged.
+- **20 December, six measured flights.** Independently repeated
+  [reflex2 with tumble](results/reflex2-tumble.json) on the two rooms with
+  seeds 0–2 for 20 minutes each. The builder's metrics, curves and all
+  shared diagnostics matched exactly. The flight score is 0.58835.
+  [Replay](../lab/README.md#replay-a-measured-flight) shows the whole
+  measured path, including every crash. It does not restart the controller.
+
+  | Room | Targets by seed | Crashes by seed | Targets in last 10 min | Crashes in last 10 min |
+  |---|---|---|---|---|
+  | Open | 4, 3, 1 | 61, 50, 16 | 4, 2, 1 | 0, 1, 0 |
+  | Obstacles | 2, 1, 0 | 69, 161, 54 | 1, 1, 0 | 18, 18, 16 |
+
+  In the obstacle room, all three trials spent at least 97% of the second
+  half airborne, yet together they had 52 crashes in those 30 flight-minutes.
+  Each relaunch is quick. The open-room result improved much more than the
+  obstacle result. Future flight changes must be judged by targets and
+  crashes separately from hovering. The pilot here holds random commands
+  longer when things improve. This is a useful control for purposeful steering.

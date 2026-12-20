@@ -6,7 +6,7 @@ lead's alone.
 
 | script | what it does |
 |---|---|
-| `official.sh <brain> [name]` | the official measurement of a handed-in brain: every standard life and the exam, three seeds, full length, merged into one result file; the builder's own file is kept as `<name>-builder.json` and compared. `CAMERA=1` adds the camera lives |
+| `official.sh <brain> [name]` | Measures every standard life and the exam at full length on three seeds, then verifies the builder's original `<name>-builder.json` where available. `CAMERA=1` adds the camera lives. `RECORD_FLIGHTS=1` saves 3D playback of the measured flights |
 | `merge.py <base> <extra>` | merges a run on further lives into a brain's result file and recomputes the scores |
 | `compare.py <a> <b> --verify` | checks the brain, scale, seed list, metrics per seed and pooled, curves, events, command faults, errors, jerk, prediction and shared statistics. The repeat must include every original life. Wall time is excluded. It reports when the two memory windows differ |
 | `refresh_memory.py --jobs 3 <names>` | reruns the two memory lives, verifies the unchanged measurements, preserves old scores under `memory_v1` and replaces the result atomically |

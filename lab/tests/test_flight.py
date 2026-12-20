@@ -1,3 +1,7 @@
+import base64
+import gzip
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +14,7 @@ from lab import bench, checkpoint
 from lab.brains import load
 from lab.flight import Flight
 from lab.life import live
+from lab.replay import Recorder, publish
 from lab.suite import DT, LIVES
 
 
@@ -67,3 +72,47 @@ class FlightTests(unittest.TestCase):
             self.assertEqual(observed, restored)
             np.testing.assert_array_equal(baseline.valence, fresh.valence)
             np.testing.assert_array_equal(fresh.valence, repeat.valence)
+
+    def test_recording_is_passive_and_captures_every_transition(self):
+        for name in ("pilot", "course", "rough_pilot"):
+            with self.subTest(name=name):
+                life = LIVES[name].scaled(.0051)
+                expected = live(life, 1, load("noise")(1))
+                movie = Recorder(len(expected.tags), "noise", name, 1)
+                actual = live(life, 1, load("noise")(1), watch=movie)
+                np.testing.assert_array_equal(expected.valence, actual.valence)
+                np.testing.assert_array_equal(expected.tags, actual.tags)
+                data = movie.result()
+                tape = json.loads(gzip.decompress(base64.b64decode(data.pop("recording"))))
+                self.assertEqual(tape["summary"], data)
+                frames = tape["frames"]
+                ticks = [frame["tick"] for frame in frames]
+                self.assertEqual(ticks, sorted(set(ticks)))
+                self.assertEqual((ticks[0], ticks[-1]), (1, len(expected.valence)))
+                self.assertLessEqual(max(np.diff(ticks)), 5)
+                changes = set((np.flatnonzero(np.diff(expected.tags)) + 2).tolist())
+                self.assertTrue(changes.issubset(ticks))
+                self.assertEqual(sum(f["down"] and not p["down"] for p, f in zip(frames, frames[1:])),
+                                 data["crashes"])
+                self.assertEqual(frames[-1]["reached"], data["targets"])
+                self.assertEqual(len(frames[0]["rays"]) * 3, len(tape["room"]["ray_dirs"]))
+                self.assertEqual(bool(tape["room"]["boxes"]), name == "course")
+
+    def test_replay_cache_keeps_real_frames_separate_from_plain_counters(self):
+        job = ("noise", "course", 3, .003, bench._source_stamp())
+        with tempfile.TemporaryDirectory() as tmp, patch.object(bench, "CACHE", Path(tmp)):
+            _, _, baseline, _, counters = bench._one_life(job, "sample")
+            _, _, fresh, _, recorded = bench._one_life(job, "sample", record_flights=True)
+            with patch.object(checkpoint, "live", side_effect=AssertionError("cache miss")):
+                _, _, repeat, _, restored = bench._one_life(job, "sample", record_flights=True)
+            self.assertEqual(restored, recorded)
+            encoded = recorded.pop("recording")
+            self.assertEqual(counters, recorded)
+            np.testing.assert_array_equal(baseline.valence, fresh.valence)
+            np.testing.assert_array_equal(fresh.valence, repeat.valence)
+            key = publish(encoded, Path(tmp))
+            movie = Path(tmp, key + ".json.gz")
+            self.assertEqual(hashlib.sha256(movie.read_bytes()).hexdigest(), key)
+            movie.unlink()
+            self.assertEqual(publish(restored["recording"], Path(tmp)), key)
+            self.assertTrue(movie.exists())

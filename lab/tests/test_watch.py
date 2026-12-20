@@ -1,9 +1,17 @@
+import asyncio
 import base64
+import gzip
+import hashlib
 import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
+from fastapi import HTTPException
 
+from lab.watch import server
 from lab.watch.server import make_app, summary
 from lab.watch.session import Session
 
@@ -16,6 +24,60 @@ def frame(session):
 
 
 class ViewerTests(unittest.TestCase):
+    def test_playback_assets_and_recording_are_served_without_restarting_live_brain(self):
+        session = Session("noise", "tracker")
+        original = session.brain
+        app = make_app(session)
+
+        async def get(path):
+            messages = []
+            scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+                     "method": "GET", "path": path, "query_string": b"", "headers": [],
+                     "scheme": "http", "http_version": "1.1", "server": ("test", 80)}
+
+            async def receive():
+                await asyncio.Event().wait()
+
+            async def send(message):
+                messages.append(message)
+
+            await asyncio.wait_for(app(scope, receive, send), timeout=5)
+            self.assertEqual(messages[0]["status"], 200, path)
+            return dict(messages[0]["headers"]), b"".join(m.get("body", b"") for m in messages)
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(server, "FLIGHTS", Path(tmp)):
+            payload = gzip.compress(b'{"frames":[]}')
+            key = hashlib.sha256(payload).hexdigest()
+            Path(tmp, key + ".json.gz").write_bytes(payload)
+            for name in ("replay.html", "replay.js", "replay.css", "flight-time.js", "quad3d.js",
+                         "quad3d.css", "vendor/three.bundle.min.js"):
+                with self.subTest(asset=name):
+                    headers, data = asyncio.run(get("/" + name))
+                    self.assertTrue(data)
+                    if name.endswith(".js"):
+                        self.assertIn(b"javascript", headers[b"content-type"])
+            headers, data = asyncio.run(get("/api/flights/" + key))
+            self.assertEqual(headers[b"content-encoding"], b"gzip")
+            self.assertEqual(json.loads(gzip.decompress(data)), {"frames": []})
+            self.assertIs(session.brain, original)
+            self.assertEqual(session.ticks, 0)
+
+    def test_only_serves_flight_recordings_by_digest(self):
+        routes = {route.path: route.endpoint for route in make_app(Session()).routes if hasattr(route, "endpoint")}
+        get = routes["/api/flights/{key}"]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(server, "FLIGHTS", Path(tmp)):
+            name = "9f" * 32
+            path = Path(tmp, name + ".json.gz")
+            path.write_bytes(b"fixture")
+            replay = get(name)
+            self.assertEqual(replay.path, path)
+            self.assertEqual(replay.media_type, "application/json")
+            self.assertEqual(replay.headers["Content-Encoding"], "gzip")
+            for other in ("..", "../notes", "e" * 63, "0" * 64, "Z" * 64, name + ".json.gz"):
+                with self.subTest(key=other), self.assertRaises(HTTPException) as error:
+                    get(other)
+                self.assertEqual(error.exception.status_code, 404)
+
     def test_opening_a_new_body_clears_the_previous_motors(self):
         session = Session("noise", "quad")
         session.tick()

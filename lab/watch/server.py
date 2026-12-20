@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..suite import partial_scores
@@ -25,6 +25,7 @@ FRAME_INTERVAL = 1 / 30  # seconds between frames sent to the browser
 LAB = Path(__file__).resolve().parent.parent
 RESEARCH = LAB.parent / "research"
 RESULTS = RESEARCH / "results"
+FLIGHTS = RESEARCH / "flights"
 
 
 def glossary() -> dict:
@@ -60,6 +61,9 @@ def summary(data: dict) -> dict:
             "faults": life.get("faults", 0),
             "crashed": not life.get("metrics") and bool(life.get("errors")),
         }
+        if life.get("replay_per_seed"):
+            lives[name]["replay_per_seed"] = life["replay_per_seed"]
+            lives[name]["flight_per_seed"] = life.get("flight_per_seed", [])
     keys = ("brain", "seeds", "scale", "scores", "crashed")
     return {
         **{k: data.get(k) for k in keys}, "lives": lives,
@@ -102,6 +106,15 @@ def results_routes(app: FastAPI, session: Session):
         if not path.is_file():
             raise HTTPException(404, "no such result")
         return json.loads(path.read_text())
+
+    @app.get("/api/flights/{key}")
+    def replay_file(key: str):
+        if not re.fullmatch(r"[a-f0-9]{64}", key):
+            raise HTTPException(404, "no such recording")
+        path = FLIGHTS / f"{key}.json.gz"
+        if not path.is_file() or path.is_symlink():
+            raise HTTPException(404, "no such recording")
+        return FileResponse(path, media_type="application/json", headers={"Content-Encoding": "gzip"})
 
     @app.get("/api/notes/{path:path}")
     def notes(path: str):

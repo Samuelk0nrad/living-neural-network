@@ -238,9 +238,26 @@ function topStats() {
 
 // ---------------------------------------------------------------- overview
 
+function recordedFlights() {
+  const choices = [];
+  for (const [life, label] of [["course", "Obstacle course"], ["pilot", "Open room"], ["rough_pilot", "Noisy sensors"]]) {
+    for (const entry of ENTRIES) {
+      const row = entry.summary?.lives?.[life];
+      if (!row?.replay_per_seed?.length) continue;
+      const { seeds, scale } = entry.summary;
+      const duration = lengthNote(scale);
+      const name = `${entry.name} · ${label}${duration ? " · " + duration : ""}`;
+      const links = replayLinks(entry.key, seeds, row.replay_per_seed, row.flight_per_seed);
+      if (links) choices.push({ name, links });
+    }
+  }
+  return choices;
+}
+
 function overview() {
   document.title = "Lab · Results";
   const problems = Object.entries(INDEX.problems || {});
+  const recordings = recordedFlights();
   $("page").innerHTML = `
     <section class="panel card intro">
       <p>Every brain lives through the same simulated lives on the test bench. Each score runs from
@@ -248,6 +265,14 @@ function overview() {
       everything. Values above 1 mean it beat the expert on that stretch; below 0, it did worse than
       sitting still. Click a brain to see its learning curves, costs and notes.</p>
     </section>
+    ${recordings.length ? `
+      <section class="panel card recording-bar">
+        <h2>Recorded flights</h2>
+        <select id="flight-picker" class="button" aria-label="Recorded controller and course">
+          ${recordings.map(({ name }, i) => `<option value="${i}">${esc(name)}</option>`).join("")}
+        </select>
+        <div id="flight-seeds">${recordings[0].links}</div>
+      </section>` : ""}
     <section class="panel card">
       <header class="card-head">
         <h2>Tree of branches</h2>
@@ -281,6 +306,11 @@ function overview() {
       ${problems.length ? `<p class="error">Unreadable result files: ${problems.map(([n, p]) => `${esc(n)} (${esc(p)})`).join("; ")}</p>` : ""}
     </section>`;
 
+  if (recordings.length) {
+    $("flight-picker").onchange = (event) => {
+      $("flight-seeds").innerHTML = recordings[Number(event.target.value)].links;
+    };
+  }
   drawTree();
   resizeTree?.disconnect();
   resizeTree = new ResizeObserver(() => drawTree());
@@ -803,12 +833,25 @@ function lives(entry, data, compared, charts) {
     card.querySelector("footer").innerHTML = `
       ${crashed ? `<p class="error">${esc(lastLine(life.errors[0]))}</p>` : ""}
       ${flight ? `<div class="flight-totals"><b>${esc(flight.targets)} targets</b> · ${esc(flight.crashes)} crashes over ${flights.length} flights · ${fmt(flight.airborne, 1)}% airborne in the second half</div>
+        ${replayLinks(entry.key, data.seeds, life.replay_per_seed, flights)}
         ${seedTable(data.seeds, flights, "Flight by seed")}` : ""}
       <div class="life-cost">${bits.join("<i>·</i>")}</div>
       ${seedTable(data.seeds, life.per_seed, "Results by seed")}
       ${life.stats_per_seed?.length ? seedTable(data.seeds, life.stats_per_seed, "Brain statistics by seed") :
         stats.length ? `<details><summary>Brain statistics for the first seed</summary><dl class="brain-stats">${stats.map(([n, v]) => `<dt>${esc(n)}</dt><dd>${isNum(v) ? esc(+v.toPrecision(4)) : esc(JSON.stringify(v))}</dd>`).join("")}</dl></details>` : ""}`;
   }
+}
+
+function replayLinks(key, seeds, recordings, flights) {
+  if (!recordings?.length || recordings.length !== seeds?.length) return "";
+  const links = recordings.map((id, i) => {
+    if (!/^[0-9a-f]{64}$/.test(id)) return "";
+    const query = new URLSearchParams({ id, from: key });
+    const row = flights?.[i];
+    const hint = row ? `${row.targets} targets, ${row.crashes} crashes` : "Watch this run";
+    return `<a class="button" title="${esc(hint)}" href="replay.html?${esc(query)}">Seed ${esc(seeds[i])}</a>`;
+  }).join("");
+  return links ? `<div class="flight-links">Replay in 3D ${links}</div>` : "";
 }
 
 function seedTable(seeds, rows, title) {

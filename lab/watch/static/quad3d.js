@@ -213,7 +213,6 @@ export class QuadView {
     this._buildRays();
 
     this.loop = this.loop.bind(this);
-    requestAnimationFrame(this.loop);
     window.addEventListener("keydown", (e) => {
       const typing = e.target.tagName === "INPUT" && e.target.type !== "checkbox";
       if (!this.active || typing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -472,11 +471,11 @@ export class QuadView {
 
   // ---------- incoming frames ----------
 
-  push(frame) {
+  push(frame, playback = null) {
     const v = frame.view;
     if (!this.active) this.show(true);
     const key = `${frame.brain.spec}|${frame.brain.seed}|${frame.body.key}`;
-    if (key !== this.trailKey || frame.t < this.lastTime) {
+    if (key !== this.trailKey || frame.t < this.lastTime || playback?.seek) {
       this.trail = [];
       this.frames = [];
       this.trailKey = key;
@@ -497,6 +496,16 @@ export class QuadView {
       ghostPos: v.ghost ? new THREE.Vector3(...v.ghost.pos) : null,
       ghostQuat: v.ghost ? quaternion(v.ghost.rot) : null,
     };
+    if (playback) {
+      // The replay clock already identifies the two measured poses. Do not
+      // interpolate again using the live stream's network delay.
+      this.frames = [];
+      const { next, fraction } = playback;
+      if (next && fraction > 0) {
+        entry.pos.lerp(new THREE.Vector3(...next.pos), fraction);
+        entry.quat.slerp(quaternion(next.rot), fraction);
+      }
+    }
     const last = this.frames[this.frames.length - 1];
     if (last && (last.view.down !== v.down || last.pos.distanceTo(entry.pos) > 1)) this.frames = []; // a jump: don't blend
     this.frames.push(entry);

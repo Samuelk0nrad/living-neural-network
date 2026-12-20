@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lab · Flight replay</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="replay.css" />
+  </head>
+  <body class="replay">
+    <header class="topbar panel">
+      <a id="back" class="button" href="results.html">← Results</a>
+      <div class="identity">
+        <h1 id="heading">Flight replay</h1>
+        <p id="spec">Loading the measured flight…</p>
+      </div>
+      <div id="summary"></div>
+    </header>
+    <main id="stage" class="panel" aria-label="Recorded drone flight">
+      <p id="message" role="status">Loading 3D view…</p>
+    </main>
+    <section class="transport panel" hidden aria-label="Playback controls">
+      <div class="timeline">
+        <div id="markers" aria-hidden="true"></div>
+        <input id="seek" type="range" min="0" step="0.02" value="0" aria-label="Flight time" />
+      </div>
+      <div class="controls">
+        <button id="play" class="button button-primary">Play</button>
+        <output id="time" for="seek"></output>
+        <label>Speed
+          <select id="speed" class="button">
+            <option value="0.5">0.5×</option><option value="1" selected>1×</option>
+            <option value="2">2×</option><option value="4">4×</option>
+            <option value="8">8×</option><option value="16">16×</option><option value="32">32×</option>
+          </select>
+        </label>
+        <div class="jump">
+          <button id="longest" class="button">Longest flight</button>
+          <select id="jump" class="button" aria-label="Jump to an event">
+            <option value="">Jump to event…</option>
+          </select>
+        </div>
+      </div>
+      <div class="guide">
+        <span class="reached">Target</span><span class="crash">Crash</span>
+        <span>Events start 3 seconds before contact. Drag to orbit and scroll to zoom.</span>
+      </div>
+    </section>
+    <script type="module" src="replay.js"></script>
+  </body>
+</html>

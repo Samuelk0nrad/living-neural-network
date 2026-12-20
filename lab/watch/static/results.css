@@ -1062,3 +1062,16 @@ body.results-page {
     display: none;
   }
 }
+.recording-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+.recording-bar select { min-width: 0; max-width: 100%; }
+.recording-bar option { background: var(--bg); color: var(--text); }
+.flight-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.flight-links a.button { padding: 4px 9px; color: var(--accent); text-decoration: none; }

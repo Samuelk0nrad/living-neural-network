@@ -24,6 +24,11 @@ starts a new life. The results view opens saved measurements immediately,
 including the learning curves and individual trials. The [research tree](research/TREE.md)
 records the evidence for each approach, failures and unused ideas.
 
+For a flight you can inspect immediately, open **Results → Recorded flights**.
+Choose a course and a seed. Use **Jump to event** to see a target approach
+or a crash, or **Longest flight** to study sustained control. A recording
+plays the trajectory from that measurement. It leaves the live brain alone.
+
 `stack` joins the picture and sound front end, a learned balance loop, a
 sensor estimator and the online planner. It is an experiment in simulation.
 The image encoder uses [pretrained weights](lab/brains/weights/squeezenet1_1.txt).

@@ -39,6 +39,30 @@ half. These measurements do not affect the score or the controller. Older
 runs without these counters show no count. Missing data do not imply zero
 targets.
 
+### Replay a measured flight
+
+Select **Recorded flights** in Results, choose a controller and room, then
+choose a seed. The same links are on the individual flight cards. You can
+orbit the drone, look down on the obstacles or enable the distance rays.
+The timeline marks crashes in red and reached targets in green. Choose an
+event to watch from three seconds before it. Space toggles playback and
+the arrow keys move five seconds when a control is not focused.
+
+To record a new controller, run
+
+```sh
+uv run -m lab.bench stack --lives course,pilot --record-flights --jobs 3 --resume my-flight --name my-flight
+```
+
+The optional recorder samples the actual simulator 10 times a second and
+on each crash, relaunch and target hit. The player interpolates the observed
+poses between samples. Score and flight counters still cover all 50 steps
+per second. The rays show the physical sensor geometry, even in a run
+where noise or delay affected the readings delivered to the brain. No
+expert is drawn in a recording. The replay page never controls the live
+session. Keep the referenced files under `research/flights/` alongside
+the results. The bench can restore them from a recording checkpoint.
+
 ## Watching a brain live
 
 ```sh
