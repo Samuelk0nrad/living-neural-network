@@ -1,6 +1,6 @@
 # Follow-ups after confirmation
 
-The [confirmation plan](confirmation.md) is complete. These two **development
+The [confirmation plan](confirmation.md) is complete. These **development
 checks** use the original generated and public bodies only. No more cable
 measurements will select settings. A future confirmation needs another family.
 Keep all seeds and conditions, including any negative results. No result from
@@ -165,3 +165,57 @@ comparison with zero commands gives an absolute reference. This check
 asks whether the same change generalizes beyond these synthetic tasks.
 It cannot validate deployment on hardware. The reserved cable remains
 closed. Keep every result and leave the dashboard's reference model alone.
+
+## Can one learner combine recurrence and flexible wiring?
+
+The earlier [mixed comparison](../../lab/continual/mixed.py) exposed B
+to body changes with its original eight-sample history. A's recurrent
+version improved more consistently but required a fixed interface and
+a supplied goal. Try replacing the history of the flexible model with a
+learned recurrent state. Keep its prediction and reward functions and
+the action search. Run four matched training conditions, crossing fixed
+or learned history with ordinary or switching experience. The variable
+units study above is complete. Use original units and the motion readout
+here so we can isolate the change of memory.
+
+The existing gated update is shared by every wire. It takes one scalar
+and eight stored numbers at each step. Each motor receives the command
+actually sent and each sensor its normalized change. The same update
+runs in private on imagined commands and predictions. It has no body
+identifier or reward label as input. The history supplied to the rest
+of the controller has the same shape in both conditions. Use width 48
+for fixed history and 46 for recurrence. This compensates for the 240
+learned recurrent weights. Totals are 4,010 and 4,002. A comparison of
+memory types at this budget includes the small change in width. Within
+each type the training-order comparison isolates switches exactly.
+
+Use 4,096 episodes across the original four layouts and four development
+families, 32 decisions per episode, eight passes, 8,192 Adam updates at
+0.002. Pair batches of four complete episodes, 128 decisions, for all four
+conditions. Keep the same batch schedule. Switching permutes complete
+suffixes within a layout and groups of 32 episodes after a common cut
+between decisions 8 and 24. Use stream 710 and a random cycle so every
+episode changes. Carry readings before action, command, real delta and
+reward together, with no fictitious jump. Keep the same collection of
+supervised transitions exactly once per pass.
+
+Use six new training seeds 70–75 and four instances each, 14000–14023
+for arm, raw drone and tracker and 14100–14123 for slide, contact and
+rotors. The second route uses five readings and three motors throughout.
+Follow the same order, 200-decision visits, paused copies, two-step
+planning and exploration as the previous mixed test. Include neutral
+commands for both routes. Test frozen weights and the same slow rate
+of 0.0001, updating all parameters on the most recent 32 transitions.
+For the recurrent learner, backpropagate through this real sequence
+from the state saved before the oldest example. Shape changes discard
+incompatible wire state and break the gradient sequence. The optimizer
+and weights survive. Changes of body at constant shape are unannounced.
+
+Report mean early return reward, the three individual returns, first
+visits, gaps and crashes. Compare switched recurrent training against
+ordinary recurrent training, switched fixed history and neutral on both
+routes, reporting each training-seed mean. Keep all outcomes. These
+are development bodies. The evidence cannot reopen the tether or
+establish transfer to a new physical family. Save training seed 70 of
+the switched recurrent model regardless of the result, to make its
+decisions inspectable without selecting the best seed.
