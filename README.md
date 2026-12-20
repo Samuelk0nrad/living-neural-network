@@ -1,8 +1,31 @@
 # Living Neural Network
 
-Two connected experiments explore what a continuously learning brain can do.
-The [lab](lab/README.md) gives different controllers unfamiliar sensors and
-motors. The original spiking network lets you watch neurons and synapses.
+Can one neural network learn how different bodies move, then keep learning
+in a body it has never controlled? The [current experiments](research/round-4/README.md)
+test that question in simulation. The [original lab](lab/README.md) and
+the spiking network remain available.
+
+## Pretrain a shared world model
+
+The model learns from generated physical systems. It then tries a jointed
+arm and a two-rotor drone. The experiment measures control, prediction and
+forgetting from scratch, with frozen pretrained weights and with continued
+learning. Run a small version from the project root.
+
+```sh
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+uv run --locked -m lab.transfer --episodes 128 --seeds 1 --trials 2 --output lab/.cache/transfer/small.json
+uv run --locked -m lab.transfer.report lab/.cache/transfer/small.json
+```
+
+In the [full pilot](research/round-4/results.md), pretraining helped on
+the ordinary arm. The drone crashed more often than with neutral commands.
+The [timing experiment](research/round-4/timing.md) shows how training
+on several motor delays helped on an unseen delay and hurt on the ordinary
+arm. Read the [decisions and reproduction guide](research/round-4/README.md)
+for the limits of these findings. The
+[pre-general-pretraining tag](https://github.com/Samuelk0nrad/living-neural-network/tree/pre-general-pretraining)
+preserves the earlier work.
 
 ## Watch a brain learn a body
 

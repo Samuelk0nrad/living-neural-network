@@ -3,6 +3,14 @@
 A test bench for brains that are meant to live: run forever, learn all the time, take
 whatever sensors and motors are plugged in, and work in any body.
 
+**Two evaluation tracks.** The current [transfer experiment](../research/round-4/README.md)
+uses `uv run -m lab.transfer` to test whole-model pretraining, frozen weights
+and continual learning on held-out bodies. The original `lab.bench` track
+below still starts each core from scratch. Its scores, rules and saved lives
+stay separate. Transfer results live in [round 4](../research/round-4/results.md).
+
+## Run the original benchmark
+
 ```sh
 uv run -m lab.bench noise                       # all lives except the exam, 3 seeds
 uv run -m lab.bench noise --lives tracker,arm   # only some lives
@@ -189,6 +197,9 @@ all sensors, one for all motors, stable slots), `Scaler` (running normalisation)
 `grown` (enlarge an array when a port appears).
 
 ## The rules
+
+These rules govern the original benchmark. For the pretraining experiment
+use the [transfer protocol](../research/round-4/protocol.md).
 
 1. **No knowledge of the worlds.** A brain must not import `lab.worlds`, and must not
    guess the world from port names, sizes or value ranges. Port names are opaque and

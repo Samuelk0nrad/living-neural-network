@@ -16,7 +16,7 @@ const DASHES = [null, [7, 4], [2, 3], [9, 3, 2, 3]];
 const STATUS = {
   reference: "the zero line the others are measured against",
   running: "being built or measured right now",
-  paused: "parked: half built and not measured yet; it waits until one of the three active branches is finished or stuck",
+  paused: "work stopped or deferred, with any existing measurements preserved",
   open: "built and measured; can go further",
   combined: "existing layers tested together",
   merged: "lives on in a child branch",
@@ -284,13 +284,28 @@ function recordedFlights() {
   return choices;
 }
 
+// An agenda describes research on a shared learner. Only the branches below
+// correspond to individual controllers and belong in the bench rankings.
+export function researchAgenda(agenda) {
+  if (!Array.isArray(agenda?.priorities) || !agenda.priorities.length) return "";
+  const notes = typeof agenda.notes === "string" && /^(?:[\w-]+\/)*[\w-]+\.md$/.test(agenda.notes)
+    ? `<a class="card-note" href="/api/notes/${esc(agenda.notes)}">Decision log (Markdown)</a>` : "";
+  return `<section class="panel card">
+    <header class="card-head"><h2>${esc(agenda.title)}</h2>${notes}</header>
+    <div class="markdown"><ol>${agenda.priorities.map(({ name, question }) =>
+      `<li><strong>${esc(name)}</strong> · ${esc(question)}</li>`).join("")}</ol>
+      <div class="card-note">${esc(agenda.experiment)}</div>
+    </div>
+  </section>`;
+}
+
 function overview() {
   document.title = "Lab · Results";
   const problems = Object.entries(INDEX.problems || {});
   const recordings = recordedFlights();
   $("page").innerHTML = `
     <section class="panel card intro">
-      <p>Every brain lives through the same simulated lives on the test bench. Each score runs from
+      <p>The original test bench compares brains on the same simulated lives. Each score runs from
       <b>0</b>, no better than doing nothing, to <b>1</b>, as good as a hand-written expert that sees
       everything. Values above 1 mean it beat the expert on that stretch; below 0, it did worse than
       sitting still. Click a brain to see its learning curves, costs and notes.</p>
@@ -303,6 +318,7 @@ function overview() {
         </select>
         <div id="flight-seeds">${recordings[0].links}</div>
       </section>` : ""}
+    ${researchAgenda(INDEX.tree.agenda)}
     <section class="panel card">
       <header class="card-head">
         <h2>Tree of branches</h2>
@@ -466,8 +482,9 @@ function table(host, id, rows, columns, side) {
   }
 }
 
-const measure = document.createElement("canvas").getContext("2d");
+let measure;
 function fit(text, width, font) {
+  measure ??= document.createElement("canvas").getContext("2d");
   measure.font = font;
   if (measure.measureText(text).width <= width) return text;
   let cut = text.length;
@@ -997,4 +1014,4 @@ async function start() {
   route();
 }
 
-start();
+if (typeof document !== "undefined") start();

@@ -1,5 +1,33 @@
 # What every builder needs to know
 
+## Current direction · 20 December 2026
+
+Read [the tree](../TREE.md), the [round 4 decisions](../round-4/README.md)
+and the [pilot protocol](../round-4/protocol.md) first.
+The original controller builds are paused at
+[`pre-general-pretraining`](https://github.com/Samuelk0nrad/living-neural-network/tree/pre-general-pretraining).
+Leave those measurements and the private exam separate from transfer work.
+
+- Prefer improving how the shared model learns. When a body exposes a
+  weakness, test whether better training or a general change helps other
+  bodies too. Avoid adding a separate rule or component per failure.
+- The three priorities are a general world model, generating experience
+  for pretraining, and continual learning. They share one learner and
+  one evaluation. Keep at most three research directions active.
+- Compare learning from scratch with frozen and continually learning
+  copies of the same pretrained model. Keep whole test families out of
+  pretraining and tuning. Measure prediction, control and retention
+  separately. Record the seeds, data budget, failures and limitations.
+- Keep transfer results out of the scratch benchmark. That benchmark
+  still requires a fresh core per life. In round 4, pretrained weights
+  are an explicit experimental condition.
+
+## Archived controller brief
+
+The remainder records the original instructions for the controller
+experiments. It applies when reproducing those experiments. It does
+not schedule new runs.
+
 You are one of up to three builders working at the same time in the same checkout
 (`/home/samuel/dev/app/living-neural-network`). Each of you builds one branch of a
 research tree. This file holds what is common; your brief holds what is yours.
@@ -19,7 +47,7 @@ task. For now everything is simulation, in NumPy, and speed is not a goal.
 
 It grows as a tree. Three root brains were built and measured (level 1). Four different
 AI models then studied them and proposed improvements (round 2), and the best of those
-are being built as child branches. At most three branches are followed at a time;
+were selected as child branches. At most three branches are followed at a time;
 `research/TREE.md` shows which are running, which are parked and which ideas wait.
 Files of branches that are not yours (running, parked or finished) are not yours to
 change.
@@ -113,7 +141,7 @@ PYTHONPATH=. OMP_NUM_THREADS=1 uv run python path/to/your/script.py     # own sc
 ```
 
 - This machine has 28 logical CPUs. Sustained runs on the fast cores reached
-  100 °C on 20 December. Current builders share the cooler cores with the lead.
+  100 °C on 20 December. Builders shared the cooler cores with the lead.
   Prefix long commands here with `nice -n 8 taskset -c 16-27`, use the number
   of workers agreed with the lead and keep NumPy at one thread per worker.
 - A full life is 60,000 ticks or more. At 3 ms per tick that is 3 minutes per seed, so

@@ -1,6 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pairedChanges, sameCohort } from "../watch/static/run-comparison.js";
+import { researchAgenda } from "../watch/static/results.js";
+
+test("the optional research agenda stays separate from controller scores", () => {
+  assert.equal(researchAgenda(undefined), "");
+  assert.equal(researchAgenda({ priorities: [] }), "");
+  const agenda = {
+    title: "Test <title>",
+    priorities: [
+      { name: "One", question: "Can it predict?" },
+      { name: "Two", question: "Does it transfer?" },
+      { name: "Three", question: "Does it remember?" },
+    ],
+    experiment: "Test A & B.",
+    notes: "round-4/README.md",
+  };
+  const html = researchAgenda(agenda);
+  assert.equal(html.match(/<li>/g).length, 3);
+  assert.match(html, /Test &lt;title&gt;/);
+  assert.match(html, /Does it remember\?/);
+  assert.match(html, /Test A &amp; B\./);
+  assert.match(html, /href="\/api\/notes\/round-4\/README\.md"/);
+  assert.doesNotMatch(html, /data-world|data-status/);
+  assert.doesNotMatch(researchAgenda({ ...agenda, notes: "../private.md" }), /href=/);
+});
 
 function run(final = [.5, .25]) {
   return {

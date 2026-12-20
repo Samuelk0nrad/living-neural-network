@@ -7,14 +7,33 @@ What is not written here is forgotten.
 The project lead (the AI that runs the builds) keeps this file up to date: whenever a
 branch is started, parked, measured or closed, and whenever new ideas arrive.
 
-**Last update 20 December 2026.** Three active builds, all with Codex. The
-camera branch has a first complete hand-in. Its controls and the steering
-reflex tests are running. The code of `echo` is fixed for its tests on
-noisy, delayed readings and on ordinary bodies.
-`belief` was handed in on 19 December. Its independent check is running.
-The first memory scores used a 30-second window. The revised scores are
-being measured on the same trajectories. The diary and earlier experiments
-keep the numbers as reported at the time.
+**20 December 2026 · [Round 4](round-4/README.md)**
+
+Pretrain one model on experience across many simulated worlds, then let it
+keep learning in a new body. The three research questions below share that
+model and one transfer test. Development of specialized descendants is paused.
+The [pre-general-pretraining tag](https://github.com/Samuelk0nrad/living-neural-network/tree/pre-general-pretraining)
+at `4a78434` preserves the old controllers, their measurements and unfinished
+experiments. The diary keeps results and plans as recorded at the time.
+
+**[First result](round-4/results.md) · simulation only.** During the
+first five seconds on the arm, the pretrained model that kept learning
+earned +0.188 mean reward, ahead of frozen weights (+0.094) and learning
+from scratch (−0.256). With a 100 ms motor delay, continued learning
+did worse than frozen weights (−0.693 vs −0.570). On the raw drone it
+fell behind neutral commands (−0.863 vs −0.819). These are native rewards
+from 24 paired trials per scenario across three training seeds. The
+model also lost some prediction accuracy on its original worlds. The
+pilot supports transfer to the ordinary arm. It leaves broad adaptation
+and transfer to real hardware unproven.
+
+**[Timing follow-up](round-4/timing.md).** A command arriving one decision
+late has no influence on the next reading. We tested a longer planning
+horizon and varied training delays independently on fresh seeds. With a
+two-step horizon and online updates, varying the delay improved early
+control on the 100 ms delay held out of training and hurt the ordinary
+arm. The frozen model still performed better on the delayed arm. Keep
+both cases as controls when testing how quickly weights should change.
 
 Where the details are:
 
@@ -23,7 +42,9 @@ Where the details are:
 | lab notes of each branch: what was built, the maths, results, dead ends | `branches/` |
 | the raw idea lists of the four models | `round-1/ideas-*.md`, `round-2/ideas-*.md` |
 | how the ideas were sorted and judged | `round-1/evaluation.md`, `round-2/evaluation.md` |
-| candidates after the three current experiments, with papers, risks and controls | [round 3](round-3/evaluation.md) |
+| candidates from the controller experiments, with papers, risks and controls | [round 3](round-3/evaluation.md) |
+| current decisions, reasons, transfer experiment and limits | [round 4](round-4/README.md) |
+| transfer pilot with fixed and varied physics, including failed cases | [first results](round-4/results.md) |
 | seed choices, independent checks and how to interpret the runs | [verification](round-3/verification.md) |
 | crash locations, approaches, and the timing of warnings | [flight evidence](round-3/flight-evidence.md) |
 | the test scripts behind the round-2 diagnoses | `round-2/experiments/` |
@@ -38,7 +59,7 @@ Where the details are:
 A neural network that
 
 1. is **live**: always running, with loops and inner state, never reset;
-2. **always learns**: no training phase, no forgetting;
+2. **keeps learning** after pretraining, retaining skills as its body and world change;
 3. takes **any sensors** that are plugged in (video, sound, anything), also mid-life;
 4. takes **any actuators** that are plugged in and learns to drive them;
 5. is **general**: not built for one task;
@@ -55,32 +76,49 @@ onto the robot later. How to get there is in "The way to the robot" below.
 
 Set by the project owner.
 
-1. Rounds 1 and 2 asked Opus 5.5, Gemini 4 Neon, GPT-6.3 Astra and Fable 5.2 for
+1. **Prefer general methods.** First ask whether better experience or an
+   improvement to the shared learner can solve the problem across bodies.
+   Avoid hand-written responses and a new layer per failure. Test the
+   proposed improvement on unfamiliar bodies before adopting it.
+2. Rounds 1 and 2 asked Opus 5.5, Gemini 4 Neon, GPT-6.3 Astra and Fable 5.2 for
    independent ideas from research papers and for unusual ideas worth testing.
    Since 20 December the owner has requested Codex subagents for ongoing work.
    Earlier reports remain part of the record.
-
-2. The ideas are grouped and judged: what speaks for each, what can go wrong, what it
-   needs.
-3. The best are built and measured.
-4. For every branch that works, the models propose improvements. Improvements that do
-   not collide are built together, the others separately. Then steps 1 to 3 again.
-5. **At most three branches are followed at a time** (since 19 December). The lead
-   picks the three it judges best for the final brain.
-6. A branch on which it is hard to get further is closed, with a note on exactly what
-   was learned, and another branch takes its place.
-7. **Everything is written down in this file**, including the ideas at the ends of the
+3. Group the ideas, compare their evidence, risks and dependencies, then
+   build and measure the strongest ones. Keep earlier controllers available
+   as controls and possible sources of demonstrations.
+4. **At most three branches are followed at a time** (since 19 December).
+   The three questions in round 4 occupy those places together.
+5. When progress stalls, record what was learned before closing a branch.
+6. **Everything is written down in this file**, including the ideas at the ends of the
    branches that were not chosen, so that none of them is lost.
 
 ## How branches are judged
 
-Every brain goes through the same lives in `lab/` (see `lab/README.md`). A life is 20
+**Round 4.** Give the same architecture three conditions. One
+learns from scratch, one uses frozen pretrained weights, and one keeps
+learning after the same pretraining. Compare them on whole body families
+excluded from pretraining. The [first test](round-4/protocol.md) uses
+the arm and the drone. The delayed arm tests a missing effect within
+the same family. Include fixed-physics pretraining to separate the
+effect of variation from the effect of prior experience. Measure early
+and later control, forecasts on matched actions and retention of
+prediction skill after learning. Keep these results separate from the
+original scores.
+
+**Original benchmark.** Each core starts from scratch. Every brain goes
+through the same lives in `lab/` (see `lab/README.md`). A life is 20
 to 40 simulated minutes in one or two bodies, with learning never switched off. The
 brain is told nothing about the body: it gets numbered wires, in shuffled order and
 with flipped signs, and one number that says how good the present moment feels (the
 valence). Scores are between 0 and 1. 0 means no better than doing nothing or flailing
 at random; 1 means as good as a hand-written expert that sees the true state of the
 world.
+
+The original memory score covered the first 30 seconds after a return.
+The [revised comparison](round-3/verification.md#comparing-individual-trials-on-the-dashboard)
+separates the first five seconds from the following 25. Compare only
+results that use the same windows.
 
 | score | question | lives |
 |---|---|---|
@@ -208,18 +246,22 @@ second run reproduced its first numbers exactly.
 
 ## The tree at a glance
 
+The dashboard lists the [round 4 agenda](round-4/README.md) separately
+from the original controller tree. The three priorities are questions
+about one learner. Only controllers have entries in the benchmark table.
+
 ```
 0    noise           reference   random commands: the zero line
 0.1  tumble          reference   climbs valence by trial alone: a second zero line
 1    planner         open        learns a model of its body and plans with it. The trunk.
 ├─ 1.1  steady       open        a repaired core, overall 0.46 on the original measure
-│  └─ 1.1.1 echo     RUNNING     recent commands and readings for noisy, delayed bodies
+│  └─ 1.1.1 echo     paused      recent commands and readings for noisy, delayed bodies
 ├─ 1.2  senses       open        front ends for pictures and sound: it steers by a picture
-│  └─ 1.2.1 eyes     RUNNING     a frozen pretrained picture network in front of the brain
+│  └─ 1.2.1 eyes     paused      a frozen pretrained picture network in front of the brain
 ├─ 1.3  reflex       open        a learned reflex that holds the body: the quadcopter hovers
-│  └─ 1.3.1 reflex2  RUNNING     the same reflex, carrying out requests: fly to the ball
-├─ 1.4  belief       open        estimates help sonar and a failed camera, verification under way
-└─ leaves L1 to L25, L33 to L40, L48 to L93: ideas, including those now being tested
+│  └─ 1.3.1 reflex2  paused      the same reflex, carrying out requests to fly to the ball
+├─ 1.4  belief       open        estimates help sonar and a failed camera, verification paused
+└─ leaves L1 to L25, L33 to L40, L48 to L93
 S1   stack           combined    eyes → reflex2 → belief → steady, one controller across bodies
 2    reinforcer      open        trial and error with a dopamine signal
 ├─ 2.1  reinforcer2  parked      the repaired learner with a one-step model; one attempt, pass mark 0.40
@@ -233,7 +275,7 @@ S1   stack           combined    eyes → reflex2 → belief → steady, one con
 |---|---|
 | reference | the zero line the others are measured against |
 | running | being built or measured right now (at most three) |
-| parked | planned, perhaps half built, not measured; waits for a free place |
+| paused or parked | work stopped or deferred, with any existing measurements preserved |
 | open | built and measured; can go further |
 | combined | an integration check of existing layers, no additional development slot |
 | merged | lives on in a child branch |
@@ -242,18 +284,45 @@ S1   stack           combined    eyes → reflex2 → belief → steady, one con
 
 ## Where things stand
 
-**Running (the three the lead judges best):**
+| Round 4 priority | Question for the shared learner |
+|---|---|
+| General world model | Can one network predict what its actions will do and use those predictions for control in different bodies? |
+| Experience generation and pretraining | Does varying simulated bodies and physics improve transfer? At a fixed model size, what does more experience buy? |
+| Continual learning | How quickly can a pretrained model discover new controls? How much does it retain when tested again on familiar dynamics? |
+
+Two earlier results motivate this choice. Improving one prediction model
+in `steady` helped several bodies at once. In flight, [reversing a request](round-3/flight-evidence.md#six-new-routes-after-a-warning)
+looked useful in short copies but increased collisions across complete
+continuations. Test the shared learner through the consequences of its own
+actions, including when a simulator assumption fails. Varying a few
+parameters alone gives no guarantee of transfer to hardware.
+
+**What the tag preserves**
+
+| Branch | Evidence available at `4a78434` |
+|---|---|
+| [Echo](branches/1.1.1-echo.md) | Short trials and a frozen implementation. No final `results/echo.json`. |
+| [Eyes](branches/1.2.1-eyes.md) | Six paired camera trials on seeds 0–2 with pretrained and random filters. More target appearances remain unverified. |
+| [Reflex2](branches/1.3.1-reflex2.md) | Three pilots and direct steering checks. Only [seed 0](tools/data/flight-loop-route-0.json) and [seed 1](tools/data/flight-loop-route-1.json) of the six planned routes testing reuse of a lost controller were saved. |
+| [Belief](branches/1.4-belief.md) | [Eleven lives](results/belief-steady.json) on seeds 0–2. The independent whole-bench check is incomplete. |
+| [Stack](branches/S1-stack.md) | Integration and [restart](tools/data/resume-viewer.json) checks. No full performance file. Restoring one saved life tests continuity. Transfer to a new body is a separate question. |
+
+### Earlier choices and deferred work
+
+The following rationale records the controller strategy before round 4.
+The branch briefs and proposed follow-ups remain available for reference.
+
+**The last three specialist builds**
 
 | branch | why it was picked |
 |---|---|
-| 1.2.1 `eyes` | took the place of 1.1 when that was finished. It is the project owner's own idea and the one question of the original plan that nothing had tested: can a ready-made picture network save the brain from learning to see? After 1.2 it was known how to ask it. It needs nothing from the two other running branches and touches none of their files, so it could start at once; the other strong candidates could not (see below) |
-| 1.3.1 `reflex2` | took the place of 1.3 when that was finished. The reflex made the quadcopter hover, the first level-2 result, and stopped exactly where the body has to go somewhere. This branch is the shortest way from hovering to flying to a target, it collides with neither of the other two, and it measures a question the next level depends on: which brain can steer a held body |
-| 1.1.1 `echo` | Takes the place of `belief`. The filter improves a sensor that stops reporting, yet the core still fails with small errors on every tick. Testing the core itself now isolates what past commands and readings can add. |
+| 1.2.1 `eyes` | Took the place of 1.1 to test the owner's proposal for a pretrained vision network. The method from 1.2 made the test possible independently of the other builds. |
+| 1.3.1 `reflex2` | Followed 1.3 to test which brain could steer the hovering quadcopter toward a target without interfering with the other builds. |
+| 1.1.1 `echo` | Followed `belief` to isolate the contribution of recent readings and commands when every sensor reading carries some error. |
 
-**Handed in and being checked.** 1.4 `belief` finished its build on 19 December.
+**Handed in.** 1.4 `belief` finished its build on 19 December.
 The first full run stopped before saving. The lead restarted it on 20 December
-with a checkpoint after each completed seed. Checking a finished build does
-not occupy a fourth development slot.
+with a checkpoint after each completed seed. That check was paused at the pivot.
 
 **Finished:**
 
@@ -263,9 +332,8 @@ not occupy a fourth development slot.
 | 1.2 `senses` | 19 December, early afternoon | it steers by a picture: `see` 0.00 to 0.96, the senses score 0.00 to 0.48, overall 0.23 to 0.29; sound waits for the repaired core |
 | 1.1 `steady` | 19 December, 16:00 | the repaired core: overall 0.23 to 0.46 (arm 0.22 to 0.87, drone 0.38 to 0.97, tracker 1.10 on every seed with nobody pinned at a wall); rough 0.07 to 0.11, exam 0.03 to 0.09. It adapts within seconds, does not keep a wiring it has left, and is still helpless with noisy senses |
 
-The two layers were measured with the old planner inside. They lift different lives,
-so together they should be worth more than either alone, and `steady` is a far better
-brain to put inside them. That is measured when level 2 is complete.
+The two layers helped the old planner in different lives. The proposed
+test was to combine them with `steady` and measure the effect across lives.
 
 **Why `reflex2` took the first free place.** `reinforcer2` and `spiker2` help the
 final brain less than a quadcopter that flies to its target, and `belief` was then
@@ -287,7 +355,7 @@ echo core (L40: what the core commanded and sensed a moment ago, as extra inputs
 its models), memory (L33 under L1, and L2), a reflex for noisy senses (L50), the
 pretrained picture network (L55), the two cartpole seeds that never learn (L58) and
 the two parked roots. The echo core is aimed at the `rough` lives, and so is
-`belief`, which is still being built. In the drone the noise alone costs `steady`
+`belief`, then under development. In the drone the noise alone costs `steady`
 four fifths of what it can do, and removing noise is the belief's job; a second
 branch on the same lives at the same time could not show what it adds. So L40 waits
 for the belief's result. Memory waits for a repair of its own measure, which today
@@ -296,22 +364,17 @@ while `reflex2` is changing it. The picture network had waited only for a body w
 a real picture. The lead built that body (`scene`) while the official run of
 `steady` was going, and the branch started the same hour.
 
-**Parked, in the order they are likely to get a place:**
+**Parked in the previous order of priority**
 
 | branch | why it waits |
 |---|---|
 | 2.1 `reinforcer2` | two of the three idea reports expect this brain to be closed or merged into the planner, but they were written before the exam showed it ahead of the planner in unknown bodies (0.16 to 0.03). One attempt with a pass mark is planned |
 | 3.1 `spiker2` | all four idea reports expect the spiking network to be closed after one fair test. The test is designed and half built, and the fourth report made it cheaper: two deciding experiments of minutes come first. It gets its turn only when it is the best candidate left |
 
-When a running branch is finished or stuck, the lead picks the next one from the
-parked branches and the leaves below, by what it expects to help the final brain most.
-A branch that never gets its turn is closed in the end with what level 1 and round 2
-taught about it.
-
 **The fourth round-2 idea report** (Fable 5.2, unconventional approaches) arrived on
 19 December. Its ideas are leaves L33 to L49, its findings are judged in
 `round-2/evaluation.md` under "The fourth report", and the parts that concern the
-three running branches were passed to their builders while they work.
+three branches were passed to their builders.
 
 **Integration.** [S1](branches/S1-stack.md) combines the handed-in or frozen
 layers in the planned order. It loads as `stack`. A full comparison needs all
@@ -320,8 +383,7 @@ in the order is `eyes`, `reflex2`, `belief`, then the core `steady`.
 (An earlier plan had `belief` outside the reflex.
 That would blind the reflex: it recognises a fall by senses that stand perfectly
 still, so it has to get the readings as they are and at once. Only the core gets the
-belief.) The next round of improvements starts from that stack. The candidates for
-the next free place, in the order that looks best today:
+belief.) The previous plan was to improve that stack in the following order.
 
 1. late motors and late senses in the core itself (L40). Started as 1.1.1 after
    the 1.4 hand-in. It must show what it adds to a belief;
@@ -344,10 +406,11 @@ left of it is missing information, which is the belief's business.)
 
 ## The way to the robot (level 3 and after)
 
-Planned on 19 December, after the project owner described the robot (see "The
-goal") and a study of how Waymo built its driving AI
-(`external/reports/How Waymo built its AI.md`). Nothing of this is started. Levels 1
-and 2 stay as they are; this says where they lead.
+This is the **19 December proposal** following the owner's description of
+the robot and a study of Waymo (`external/reports/How Waymo built its AI.md`).
+The robot remains the goal. The proposed layers, timing and phases below
+are historical options. [Round 4](round-4/README.md) supersedes the
+architecture and sequence of work.
 
 **The body.** A small quadcopter (3 to 4 inch frame) with six light legs of two
 joints each (lift and swing), about 300 to 400 g in all. Walking is the default,
@@ -408,7 +471,7 @@ from the leaves):**
 
 | phase | what | done when |
 |---|---|---|
-| 0 (now) | finish level 2 in the lab: `steady`, `belief`, `eyes`, `reflex2`, and stack them | a brain that steers by pictures, holds a flying body and survives noisy senses |
+| 0 | finish level 2 in the lab: `steady`, `belief`, `eyes`, `reflex2`, and stack them | a brain that steers by pictures, holds a flying body and survives noisy senses |
 | 1 | R1: the robot's body in simulation, the same brain behind it | it learns to walk and to fly that body |
 | 2 | R3 in simulation | "walk to the red box" works in simulation |
 | 3 | a real hexapod that only walks, brain on the PC over Wi-Fi, with R2 and R4 | real legs, camera and noise: the rough lives become real |
@@ -671,13 +734,17 @@ bench).
   P0 and Astra P1 in part (the length of a port, in Astra's bounded form, without
   Opus' rings and shrinking and without Astra's separate models), Astra's code notes
   (the bookkeeping repair). Tried and left out: Opus P1, L35.
-- **Children.** None yet. Leaves L58 to L62; L33, L36 and L40 build on it.
+- **Children.** 1.1.1 `echo` (paused) and the S1 integration. Leaves L58
+  to L62, L33, L36 and L40 build on it.
 
-### 1.1.1 `echo` · recent actions and readings in the forward model (running)
+### 1.1.1 `echo` · recent actions and readings in the forward model (paused)
+
+[Branch notes](branches/1.1.1-echo.md) cover the short trials and frozen
+implementation. The final comparison stopped before publication.
 
 The test for L40. When a motor takes time to respond, the next reading may
 depend on commands sent well before the latest one. A measurement error can
-also be larger than the movement in a tick. The core will try retaining a
+also be larger than the movement in a tick. The core tried retaining a
 short record of the readings and actions and learning the body from more
 examples. Its choices have to work on the clean bodies and through changes
 of wiring too. The [brief](briefs/1.1.1-echo.md) fixes the comparisons,
@@ -818,10 +885,10 @@ an agent gathering its own data will make better decisions. See
   as the baseline for sound (it is beaten by octaves in relative form), the
   sign-and-bucket squeeze (a dead end here), L48 (not built: nothing in the layer
   learns).
-- **Children.** 1.2.1 `eyes` (running). Leaves L54 to L57; L12, L20 and L48 concern
+- **Children.** 1.2.1 `eyes` (paused). Leaves L54 to L57; L12, L20 and L48 concern
   it too.
 
-### 1.2.1 `eyes`: a frozen pretrained picture network in front of the brain (running)
+### 1.2.1 `eyes`: a frozen pretrained picture network in front of the brain (paused)
 
 - **What it is.** The project owner's idea from the first day: do not train a vision
   model; put a ready-made picture network, trained elsewhere on photographs and
@@ -866,7 +933,7 @@ an agent gathering its own data will make better decisions. See
   maps made in the first minutes is made while the brain behind it still flails and
   valence says little.
 - **Files.** `lab/brains/eyes.py`, `lab/brains/weights/`, brief
-  `briefs/1.2.1-eyes.md`, notes will be `branches/1.2.1-eyes.md`, scripts
+  `briefs/1.2.1-eyes.md`, notes `branches/1.2.1-eyes.md`, scripts
   `branches/1.2.1-experiments/`, results `results/eyes.json` and
   `results/eyes-random.json`, the formula's baseline `results/senses-steady.json`.
 - **The baseline** (the lead's run: the formula front end `senses` with `steady`
@@ -881,9 +948,10 @@ an agent gathering its own data will make better decisions. See
   included), so `steady` behind seven ports is not cheap, and the guideline of 20 ms
   leaves a network little room. The builder was told not to let the guideline
   decide the design and to report both costs measured alone.
-- **State on 20 December.** Uses early frozen SqueezeNet 1.1 maps. Full-length
-  comparisons interrupted yesterday are being rerun with matched exploration
-  randomness. The half-length pilot belongs to an earlier revision. The formula
+- **State on 20 December.** Early frozen SqueezeNet 1.1 maps improved
+  steering on all six [paired trials](branches/1.2.1-eyes.md#how-well-did-it-drive)
+  over matched random weights. Only the image features were pretrained.
+  The half-length pilot belongs to an earlier revision. The formula
   comparison across six seeds is saved in `results/senses-steady-6seeds.json`
   (−0.17 and −0.45). Its scale is pooled over six seeds, so the first three
   numbers there differ slightly from the earlier table.
@@ -999,7 +1067,7 @@ an agent gathering its own data will make better decisions. See
   (motor groups): not built; L49 and L15 are leads for 1.3.1.
 - **Children.** 1.3.1. Leaves L50 to L53.
 
-### 1.3.1 `reflex2`: a held body that goes where it is asked (running)
+### 1.3.1 `reflex2`: a held body that goes where it is asked (paused)
 
 - **What it is.** The reflex, changed so that a request is carried out by the loop and
   not resisted by it: a steady request gives a steady movement in proportion, and the
@@ -1038,14 +1106,14 @@ an agent gathering its own data will make better decisions. See
 - **Left out on purpose.** Noisy senses and an inexact rescue (L50). The life that
   scores them (`rough_pilot`) was added after this branch had started; L50 stays a
   branch of its own.
-- **Files.** `lab/brains/reflex2.py`, brief `briefs/1.3.1-reflex2.md`, notes will be
+- **Files.** `lab/brains/reflex2.py`, brief `briefs/1.3.1-reflex2.md`, notes
   `branches/1.3.1-reflex2.md`, scripts `branches/1.3.1-experiments/`, results
   `results/reflex2.json`, `results/reflex2-tumble.json`, `results/reflex2-steady.json`.
 - **State on 20 December.** The three previous runs survived the stop.
   The two-room flight mean was 0.47 with the planner, 0.41 with `steady` and
-  0.59 with `tumble`. The builder is checking speed toward the ball, targets
-  reached and cost, plus two cases of changing motor counts. The lead is
-  remeasuring on the final code. A hover alone earns some credit here.
+  0.59 with `tumble`. The [builder's checks](branches/1.3.1-reflex2.md)
+  found that the planner reached no balls. A hover alone earns some credit
+  here. The recovery study remains incomplete.
 
 ### 1.4 `belief`: its own estimate of the senses (handed in 19 December)
 
@@ -1071,7 +1139,7 @@ an agent gathering its own data will make better decisions. See
 - **Measured directly as well.** While the target is hidden, or with the noisy sonar
   alone: how close is the belief to the truth, compared with the raw reading? This
   number needs no core, so the builder steers by it until `steady` is handed in.
-- **Files.** `lab/brains/belief.py`, brief `briefs/1.4-belief.md`, notes will be
+- **Files.** `lab/brains/belief.py`, brief `briefs/1.4-belief.md`, notes
   `branches/1.4-belief.md`, scripts `branches/1.4-experiments/`, results
   `results/belief.json` and `results/belief-steady.json`.
 - **What helped.** The filter learned to distinguish fresh readings from old
@@ -1082,7 +1150,7 @@ an agent gathering its own data will make better decisions. See
   motion on fast noisy wires and leaves the delay in place.
 - **Evidence.** Full length, seeds 0–2 in
   [the hand-in](results/belief-steady-builder.json) and the [branch notes](branches/1.4-belief.md).
-  The independent whole-bench run is in progress. Both columns use `steady`.
+  The independent whole-bench run is paused. Both columns use `steady`.
 
 | Measurement | Bare core | With belief |
 |---|---:|---:|
@@ -1222,7 +1290,11 @@ other seeds. The old field called `visible` actually includes hidden ticks.
 
 ## Ideas that were not chosen (the leaves)
 
-Every idea that has been proposed and is in no branch. Codes say who proposed it:
+This list preserves the original proposals and the reasons given at the
+time. Some ideas later entered a branch. See [the current priorities](#where-things-stand)
+for the decisions that supersede these plans.
+
+Codes say who proposed each idea.
 "Opus 6" is idea 6 of that model's round-1 list; "Opus P3" is planner idea 3 of its
 round-2 report (P = planner, R = reinforcer, S = spiker); letters D to Q are the
 families of `round-1/evaluation.md`; F1 to F11 the families of
@@ -1465,7 +1537,7 @@ On the planner line (branch 1):
   spiking core. *Why it matters:* late and noisy senses are where the exam showed the
   planner at its worst. *Needs:* the anti-drift rule first, because echoes nearly
   copy their source when things move slowly; `steady` has it since 19 December, so
-  this leaf is free to start. *Measured by:* the `rough` lives, since 19 December. The belief layer (1.4) attacks the same lives from outside the core;
+  this leaf was tried in 1.1.1. *Measured by:* the `rough` lives, since 19 December. The belief layer (1.4) attacks the same lives from outside the core;
   whichever of the two is built second has to show what it adds to the first.
   *Evidence that it is needed:* motors that follow a command with a lag of a tenth of
   a second, with nothing else wrong, take the old planner from +0.38 to +0.11 in the
@@ -1951,8 +2023,8 @@ on the arm, at the wall and after plugging a motor are one defect in its sense o
 it costs (a fifth of all time in tracker lives is spent pinned at a wall), what holds
 the trap, and a rule: forget physics fast, keep values.
 
-**Level 2, so far** (1.1 `steady`, 1.2 `senses`, 1.3 `reflex` and the reference
-`tumble`; 1.2.1, 1.3.1 and 1.4 are still being built):
+**First level 2 results** (1.1 `steady`, 1.2 `senses`, 1.3 `reflex` and the reference
+`tumble`, before the results of 1.2.1, 1.3.1 and 1.4)
 
 - **The best brain's main defect was in its sense of "good", and one kind of feature
   repaired most of it.** The planner's valence model could not say "far from the
@@ -2030,7 +2102,7 @@ the trap, and a rule: forget physics fast, keep values.
   does not notice a single fall, so the hover is gone (+0.43 to -0.22). The `rough`
   score of the planner is 0.07, and of the repaired core `steady` 0.11: it loses as
   much (drone +0.97 to +0.02), and the noise alone does most of it. Three ideas aim at this: a belief around the core
-  (1.4, running), echoes of the recent past inside the core (L40), and a reflex that
+  (1.4), echoes of the recent past inside the core (L40), and a reflex that
   recognises a fall through noise (L50).
 
 ## Diary
@@ -2274,3 +2346,19 @@ the trap, and a rule: forget physics fast, keep values.
   14 different losses of control. Run the entire following route and
   check whether the same failed controller can trap the learner. L91–L93
   record three alternatives if simple recovery fails.
+- **20 December, round 4.** Archived the controllers and partial measurements
+  under `pre-general-pretraining` at `4a78434`. The specialist builds and
+  independent checks stopped. Preserve the original benchmark for learning
+  from scratch. Use the [new experiment](round-4/README.md) to test whether
+  pretraining the shared model on diverse physics helps it control
+  unfamiliar bodies and continue learning without losing earlier skills.
+  The earlier proposals for extra layers, hand-written recovery rules and
+  a fixed schedule of specialist descendants are deferred. A learned
+  generator of new worlds remains an option once its errors can be checked
+  against independent evidence.
+- **20 December, first transfer results.** [Pretraining](round-4/results.md)
+  improved arm control but failed the two-family test. The
+  [timing experiment](round-4/timing.md) found a tradeoff between immediate
+  and delayed control. Evaluate the shared learner's context length and
+  update rate before adding components. [Round 4](round-4/README.md)
+  records the decisions, limitations and commands for both runs.
