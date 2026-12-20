@@ -2,7 +2,7 @@
 
 In the first [four-step experiment](multistep.md), training on cumulative
 motion raised average reward on the delayed arm by 0.135 and lowered it
-on the ordinary arm by 0.102. The [recorded trials](data/multistep.json)
+on the ordinary arm by 0.102. The [recorded trials](./data/multistep.json)
 also show a split in command choice. The mean gap from the best simulated
 grid command fell from 0.042 to 0.030 on the delayed arm and rose from
 0.073 to 0.086 on the ordinary arm. Can we retain the benefits of each
