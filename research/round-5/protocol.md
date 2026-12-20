@@ -119,3 +119,30 @@ uses, the reason, evaluation measures and new seed ranges. Use the same
 training recipe on fresh seeds and report all held-out results, including
 failures. A confirmatory run can reject the development choice. Use a new
 holdout for any later tuning. Reproduce key outputs from the saved code.
+
+### Scale and variable-port budgets, fixed before running B and C
+
+The scale study uses the shared port predictor, eight recent transitions,
+width 48, 4,096 generated two-motor episodes, and a balanced four-family
+mixture with varied coefficients as the anchor. Every episode spans 32
+decisions. Use three training seeds and four test lives per seed beginning
+at 5000. Test frozen weights with two-step planning on the ordinary arm,
+the delayed arm and the raw drone, preserving the original offset goal and
+grid. Keep the primary outcome as first-five-second reward on each arm.
+Report source and held-out prediction errors and drone failures.
+
+- Widths 16, 48, 128 at identical experience and optimizer budgets.
+- Nested subsets of 256, 1,024, 4,096 and 16,384 episodes at **8,192** updates
+  of 128 transitions. Also test eight passes for each budget. For 4,096
+  episodes these are the same condition.
+- Cross slide-only versus mixed training with fixed versus varied coefficients.
+  Use the same starts, orientations, commands and batch permutation wherever
+  the changed physics allows. Fixed leaves motor directions and wiring random.
+
+For the variable-port study train one set of weights on multiple layouts.
+Use 1/1, 2/2, 4/3 and 6/2 observed channels/motors plus the reward signal,
+and evaluate other counts, including the native public lab interfaces.
+Do not declare success from predicting the reward on random actions alone.
+Compare closed-loop control to neutral and random commands, and include
+frozen, scratch and adaptive versions. Keep an unmodified transfer track
+and separate labels for any development follow-up.
