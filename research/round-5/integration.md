@@ -94,3 +94,38 @@ body and each layout, as well as mean differences at fixed sensor count.
 Keep the two-reading cases as a check on regressions. Use the same
 two-step action search as before. No new family is opened. Treat this
 as development evidence even though the model and trial seeds are new.
+
+## Does matching a gain to a particular sensor matter?
+
+The shared weight improved the mean in all eight five-reading cells.
+It could simply have changed the overall scale of the temporary fit.
+Test the role of alignment **at inference** with identical pretrained
+weights. Keep weights frozen in this diagnostic. The last eight
+observations still update the temporary fit on every decision.
+
+Train six new weighted models with seeds 50–55 and exactly the previous
+data recipe, 4,096 episodes, eight passes. Use development seeds
+12000–12023, four per initialization, on each of the four original
+families. Each new body has five readings and three motors. Use the same
+reversal and action search as before. Shuffle the five visible wires
+for each instance using stream 707. The simulator still scores the same
+two physical coordinates. The controller never receives the permutation.
+
+Compare three uses of a single trained model on each instance.
+
+- Use the learned gain on its own wire.
+- Replace all five gains by their current arithmetic mean.
+- Rotate the five gains one place after scrambling the visible wires.
+  This preserves the complete set of values on the same input but breaks
+  the match to their wires.
+
+Apply each intervention to both the temporary fit and its query.
+Use the same interventions again after dividing the three extra readings
+by four. Keep commands, reward and underlying physics identical for a
+given action. A change in scale tests reliance on units. Only the simulator
+knows which three readings to rescale. The primary outcome is reward in
+seconds 10–20. Average across all four families within each instance
+before computing paired changes against the two interventions. Report
+all six training-seed means and both unit settings. Do not select settings
+on the tether. These diagnostics cannot establish causal understanding,
+even if the alignment matters.

@@ -85,3 +85,39 @@ class ContextTests(unittest.TestCase):
         delta_error = np.array(predicted) / 0.1 - targets[:, :-1] / 0.1
         expected = np.mean(np.hypot(1, delta_error) - 1) + 0.5 * np.mean((scores - targets[:, -1]) ** 2)
         self.assertAlmostEqual(net.loss_and_gradients(*self.data)[0], expected, places=12)
+
+    def test_learned_gain_starts_equal_and_differentiates_with_real_memory(self):
+        net = ContextPredictor(1, width=8, features=7, weighted=True)
+        reference = ContextPredictor(1, width=8, features=7)
+        expected, base_grads = reference.loss_and_gradients(*self.data)
+        actual, grads = net.loss_and_gradients(*self.data)
+        self.assertEqual(expected, actual)
+        for a, b in zip(base_grads, grads[:-3], strict=True):
+            np.testing.assert_array_equal(a, b)
+        self.assertGreater(np.linalg.norm(grads[-1]), 0)
+        rng = np.random.default_rng(42)
+        net.importance[2][:] = rng.normal(0, 0.2, 7)
+        _, grads = net.loss_and_gradients(*self.data)
+        for w, g in zip(net.weights, grads, strict=True):
+            direction = rng.normal(size=w.shape)
+            initial = w.copy()
+            eps = 1e-6
+            w[:] = initial + eps * direction
+            high, _ = net.loss_and_gradients(*self.data)
+            w[:] = initial - eps * direction
+            low, _ = net.loss_and_gradients(*self.data)
+            w[:] = initial
+            self.assertAlmostEqual(np.sum(g * direction), (high - low) / (2 * eps), delta=2e-8)
+
+    def test_learned_channel_scores_follow_permutations(self):
+        net = ContextPredictor(1, weighted=True)
+        net.importance[2][:] = np.random.default_rng(51).normal(0, 0.5, 24)
+        packed, _, _ = self.data
+        past, memory = packed[9, :-1, :8], packed[9, :-1, 8:]
+        now = self.obs[0]
+        values = net.score(now, net.adjust(memory, past))
+        perm = [4, 3, 0, 2, 1]
+        perm_past = np.hstack((past[:, :3], past[:, 3:][:, perm]))
+        permuted = net.score(now[:, perm], net.adjust(memory[:, perm + [5, 6]], perm_past))
+        np.testing.assert_allclose(values, permuted, atol=1e-12)
+        self.assertFalse(np.allclose(values, net.score(now, net.adjust(memory, np.zeros_like(past)))))

@@ -11,6 +11,7 @@ from .goals import _ScoredBody
 from .lifetime import STEPS, GeneratedBody, schedule, visit_body
 from .run import arguments, run
 from .value import ValueAgent
+from .worlds import FAMILIES as DEVELOPMENT
 
 FAMILIES = ("slide", "contact")
 LAYOUTS = tuple(product((2, 5), (2, 3)))
@@ -20,8 +21,8 @@ class MaskedBody:
     """Hold the entire physical system fixed while changing its external interface."""
 
     def __init__(self, family, seed, sensors, motors):
-        if family not in FAMILIES or (sensors, motors) not in LAYOUTS:
-            raise ValueError("This test uses the two preregistered families and four interfaces")
+        if family not in DEVELOPMENT or (sensors, motors) not in LAYOUTS:
+            raise ValueError("This test uses the development families and four interfaces")
         self.sensors, self.motors = sensors, motors
         self.body = _ScoredBody(GeneratedBody(family, seed, sensors=5, motors=3), "reversal", seed)
 

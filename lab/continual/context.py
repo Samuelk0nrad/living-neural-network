@@ -27,21 +27,43 @@ def examples(observations, actions, rewards, history):
 class ContextPredictor(ValuePredictor):
     """The absolute readout with temporary ridge regression in its learned feature space."""
 
-    def __init__(self, seed, *, history=8, width=48, features=24, penalty=0.01):
+    def __init__(self, seed, *, history=8, width=48, features=24, penalty=0.01, weighted=False):
         super().__init__(seed, history=history, width=width, features=features)
         if not np.isfinite(penalty) or penalty <= 0:
             raise ValueError("A positive ridge penalty is required")
         self.penalty = penalty
+        self.weighted = weighted
+        if weighted:
+            rng = np.random.default_rng([seed, 706])
+            self.importance = [
+                rng.normal(0, 1 / np.sqrt(history), (history, features)),
+                rng.normal(0, 0.5, features),
+                np.zeros(features),
+            ]
+            self.weights.extend(self.importance)
 
-    def _fit(self, memory):
+    def _gain(self, past, sensors):
+        if not self.weighted:
+            return 1.0, None
+        w, b, out = self.importance
+        motion = past[..., -sensors:].swapaxes(-2, -1)
+        hidden = np.tanh(motion @ w + b)
+        gain = 1 + np.tanh(hidden @ out)
+        return gain[..., None], (motion, hidden)
+
+    def _features(self, x, gain):
+        slope, bias, out, intercept = self.readout
+        hidden = np.tanh(x[..., None] * slope + bias)
+        scaled = hidden * gain
+        pooled = scaled.sum(axis=-2) / np.sqrt(x.shape[-1])
+        return np.tanh(pooled @ out + intercept), hidden, scaled, pooled
+
+    def _fit(self, memory, gain):
         # Flattening preserves identity *within* the short context. Inner products
         # are invariant if every reading in the window is permuted identically.
         x, rewards, valid = memory[..., :-2], memory[..., -2], memory[..., -1]
-        slope, bias, out, intercept = self.readout
-        hidden = np.tanh(x[..., None] * slope + bias)
-        pooled = hidden.sum(axis=2) / np.sqrt(x.shape[-1])
-        base = np.tanh(pooled @ out + intercept)
-        flat = hidden.reshape(*x.shape[:2], -1)
+        base, hidden, scaled, pooled = self._features(x, gain)
+        flat = scaled.reshape(*x.shape[:2], -1)
         features = flat / np.sqrt(flat.shape[-1]) * valid[..., None]
         kernel = features @ features.swapaxes(1, 2) + valid[..., None] * valid[:, None]
         kernel += self.penalty * np.eye(self.history)
@@ -49,15 +71,16 @@ class ContextPredictor(ValuePredictor):
         alpha = np.linalg.solve(kernel, error[..., None])[..., 0]
         return features, alpha, (x, valid, hidden, pooled, base, kernel)
 
-    def adjust(self, memory):
+    def adjust(self, memory, past=None):
         """One temporary linear correction for all plans from this real history."""
-        features, alpha, _ = self._fit(memory[None])
-        return alpha[0] @ features[0], float(alpha[0] @ memory[:, -1])
+        gain, _ = self._gain(past, memory.shape[-1] - 2)
+        features, alpha, _ = self._fit(memory[None], gain)
+        return alpha[0] @ features[0], float(alpha[0] @ memory[:, -1]), gain
 
     def score(self, readings, adjustment):
-        value, (hidden, _) = self._value(readings, None)
-        flat = hidden.reshape(len(value), -1)
-        weights, bias = adjustment
+        weights, bias, gain = adjustment
+        value, _, scaled, _ = self._features(readings, gain)
+        flat = scaled.reshape(len(value), -1)
         return value + (flat @ weights) / np.sqrt(flat.shape[1]) + bias
 
     def loss_and_gradients(self, packed, actions, target):
@@ -71,10 +94,12 @@ class ContextPredictor(ValuePredictor):
             raise ValueError("Expected one reading and one reward record per past outcome")
         prediction, cache = self.dynamics._forward(past, actions)
         readings = now + SCALE * prediction
-        value, (hidden, pooled) = self._value(readings, None)
-        features, alpha, saved = self._fit(memory)
+        gain, trace = self._gain(past, sensors)
+        old_gain = gain[:, None] if self.weighted else 1.0
+        value, hidden, scaled, pooled = self._features(readings, gain)
+        features, alpha, saved = self._fit(memory, old_gain)
         x, valid, old_hidden, old_pooled, base, kernel = saved
-        flat = hidden.reshape(len(readings), -1)
+        flat = scaled.reshape(len(readings), -1)
         scale = np.sqrt(flat.shape[1])
         query = flat / scale
         similarities = (features @ query[..., None])[..., 0] + valid
@@ -95,15 +120,31 @@ class ContextPredictor(ValuePredictor):
         grad_features = alpha[..., None] * (query - projected)[:, None] - adjoint[..., None] * updated[:, None]
         grad_features *= (valid * g[:, None] / scale)[..., None]
         recent = g_past[..., None, None] * out / np.sqrt(sensors) + grad_features.reshape(old_hidden.shape)
-        recent *= 1 - old_hidden**2
         current = g_now[:, None, None] * out / np.sqrt(sensors)
-        current = (current + (g[:, None] * updated / scale).reshape(hidden.shape)) * (1 - hidden**2)
+        current = current + (g[:, None] * updated / scale).reshape(hidden.shape)
+        if self.weighted:
+            # A *single* gain for a sensor affects all its measured and proposed
+            # readings. Both paths train it, without a channel supervision signal.
+            dg = (current * hidden).sum(axis=-1) + (recent * old_hidden).sum(axis=(1, 3))
+        recent *= old_gain * (1 - old_hidden**2)
+        current *= gain * (1 - hidden**2)
         gradients = [
             (current * readings[..., None]).sum(axis=(0, 1)) + (recent * x[..., None]).sum(axis=(0, 1, 2)),
             current.sum(axis=(0, 1)) + recent.sum(axis=(0, 1, 2)),
             pooled.T @ g_now + old_pooled.reshape(-1, len(out)).T @ g_past.ravel(),
             np.array([g_now.sum() + g_past.sum()]),
         ]
+        if self.weighted:
+            motion, h = trace
+            dz = dg * (1 - (gain[..., 0] - 1) ** 2)
+            dx = dz[..., None] * self.importance[2] * (1 - h**2)
+            gradients.extend(
+                [
+                    motion.reshape(-1, self.history).T @ dx.reshape(-1, dx.shape[-1]),
+                    dx.sum(axis=(0, 1)),
+                    (h * dz[..., None]).sum(axis=(0, 1)),
+                ]
+            )
         grad = residual / (norm * residual.size) + SCALE * (current @ slope)
         return float(loss), self.dynamics._backward(cache, grad) + gradients
 
@@ -116,7 +157,7 @@ class ContextAgent(ValueAgent):
 
     def choose(self, observation, candidates, *, horizon, reward=True):
         past, readings = self.past, observation[:-1]
-        adjustment = self.model.adjust(self.memory)
+        adjustment = self.model.adjust(self.memory, self.past)
         scores = np.zeros(len(candidates))
         for t in range(horizon):
             delta = self.model.dynamics.predict(past, candidates)
