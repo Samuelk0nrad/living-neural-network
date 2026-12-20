@@ -14,7 +14,9 @@ METHODS = {
 }
 
 
-class _Adam:
+class GradientAdam:
+    """Adam accepting explicit gradients, with the original pilot arithmetic."""
+
     def __init__(self, model, rate):
         self.model, self.rate = model, rate
         self.mean = [np.zeros_like(w) for w in model.weights]
@@ -45,7 +47,7 @@ class Plasticity:
         self.rng = np.random.default_rng(seed)
         self.initial = [w.copy() for w in model.weights] if method == "anchored" else None
         default_rate = 0.0001 if method == "slow" else 0.001
-        self.optimizer = None if method == "frozen" else _Adam(model, default_rate if rate is None else rate)
+        self.optimizer = None if method == "frozen" else GradientAdam(model, default_rate if rate is None else rate)
         if self.optimizer is not None and (not np.isfinite(self.optimizer.rate) or self.optimizer.rate < 0):
             raise ValueError("rate must be finite and nonnegative")
         self.rows = []

@@ -146,3 +146,18 @@ Do not declare success from predicting the reward on random actions alone.
 Compare closed-loop control to neutral and random commands, and include
 frozen, scratch and adaptive versions. Keep an unmodified transfer track
 and separate labels for any development follow-up.
+
+### Reward forecast follow-up after the first variable-port study
+
+With identical action proposals and learned dynamics on the generated slide,
+slow updates averaged −0.454 using predicted changes in reward versus +0.636
+when given the two target channels. The first model receives only changes
+in readings. Absolute location can matter even when the movement is identical.
+Test predicting reward as a function of predicted **absolute** readings instead.
+Use a shared learned scalar readout, invariant to sensor reordering. The
+reward objective must also update the dynamics weights. No channel names
+or target indices are given. Preserve the same data, number of passes and
+base model width. Report any extra parameters. Test both a shared readout
+using the current predicted readings and one that also sees recent motion.
+Compare with the first reward-channel approach on paired development trials
+before choosing settings for fresh confirmation. Keep its failure cases.

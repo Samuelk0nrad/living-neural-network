@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 
 from lab.continual.ports import PortPredictor
-from lab.transfer.model import Adam, SCALE
+from lab.transfer.model import SCALE, Adam
 
 
 class PortPredictorTests(unittest.TestCase):

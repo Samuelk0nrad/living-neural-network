@@ -31,9 +31,7 @@ class WorldTests(unittest.TestCase):
         for family in FAMILIES:
             variants = []
             for randomized in (False, True):
-                y, v, _ = generate(
-                    np.random.default_rng(10), 32, 12, family=family, randomized=randomized
-                )
+                y, v, _ = generate(np.random.default_rng(10), 32, 12, family=family, randomized=randomized)
                 np.testing.assert_array_equal(x[:, 0], y[:, 0])
                 np.testing.assert_array_equal(u, v)
                 variants.append(y[:, 1:])

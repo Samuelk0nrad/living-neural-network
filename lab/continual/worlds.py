@@ -17,8 +17,14 @@ class Batch:
     """Independent episodes of one family. Only observation and reward go to the learner."""
 
     def __init__(
-        self, rng: np.random.Generator, count: int, *, family: str,
-        sensors: int = 2, motors: int = 2, randomized: bool = True,
+        self,
+        rng: np.random.Generator,
+        count: int,
+        *,
+        family: str,
+        sensors: int = 2,
+        motors: int = 2,
+        randomized: bool = True,
     ):
         if family not in (*FAMILIES, HOLDOUT):
             raise ValueError(f"Unknown physical family {family!r}")
@@ -28,9 +34,7 @@ class Batch:
         self.sensors, self.motors = sensors, motors
         # A change in wiring size or body topology must not shift the exploration
         # stream. A fixed-physics run draws the same values and uses midpoints.
-        pose, senses, drives, physics = (
-            np.random.default_rng(seed) for seed in rng.integers(2**63, size=4)
-        )
+        pose, senses, drives, physics = (np.random.default_rng(seed) for seed in rng.integers(2**63, size=4))
 
         def coefficient(low, high, shape=(count, 1)):
             values = physics.uniform(low, high, shape)
@@ -162,8 +166,14 @@ class Batch:
 
 
 def generate(
-    rng: np.random.Generator, count: int, steps: int, *, family: str,
-    sensors: int = 2, motors: int = 2, randomized: bool = True,
+    rng: np.random.Generator,
+    count: int,
+    steps: int,
+    *,
+    family: str,
+    sensors: int = 2,
+    motors: int = 2,
+    randomized: bool = True,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return observation, bounded command and resulting reward sequences per body."""
     if steps < 1:
