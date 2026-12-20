@@ -36,7 +36,8 @@ from one apparatus. Do not count them as five independent robots.
    the report. Leave speed in the recorded units. Do not fit a scale to a
    complete recording. A model sees a single input and output channel.
 3. At the primary interval of 100 ms take samples 0, 5, …, 495. Verify
-   voltage is constant within each of the 99 used five-tick intervals.
+   voltage timing within each of the 99 used five-tick intervals and use
+   the correction below.
    Treat the command on row t as the input for the transition t to t+1.
    The final command without a complete output is unused.
    For a secondary comparison keep every 20 ms sample and use five
@@ -56,6 +57,18 @@ from one apparatus. Do not count them as five independent robots.
    target samples on both grids. Also report the starts from 2.0–4.9 s
    and 5.0–9.5 s separately. Errors may be correlated. A late segment
    can be easier even if a model learns nothing.
+
+### Timing correction before fitting
+
+The input validation step found an early change on sample 349 (counting
+from zero) in records 11 and 12. In those two 100 ms intervals the first
+four samples agree and the final one differs. The other 493 intervals
+have a constant voltage. The original assumption of 495 constant holds
+failed. Retain all intervals, use the mean of the five known command
+values for a varying interval, and use the exact first value for constant
+holds. Keep all original commands at 20 ms. No speed measurement enters
+the command conversion. We made this correction before running any model
+on the recordings.
 
 ## Controls and decision
 
