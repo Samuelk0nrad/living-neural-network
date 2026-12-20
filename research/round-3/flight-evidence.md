@@ -480,3 +480,53 @@ before three seconds, including both newly caused and avoided crashes.
 Also record engagement and whether the model was dropped again. The
 same protocol applies to seeds 0–2 and 3–5. Even a useful recovery on an
 unchanged body needs a way to reject a broken motor mapping.
+
+### What the last motor model could still do
+
+All 68 missing-model launches reproduced, with 10,200 matched steps.
+The copies returned the last accepted motor model, feedback gains and
+request mapping to the learner. Its usual test of readiness near rest
+still had to engage the loop. The original controller remained unchanged.
+The weakened rotor came from the simulator's existing event. Reversal
+changed the sign on the first command in the hidden wiring.
+
+| Motors | Development seeds 0–2, failures before → after | Other seeds 3–5 | Total failures before → after |
+|---|---:|---:|---:|
+| Unchanged | 20 → 0 | 47 → 14 | 67 → 14 |
+| One rotor weak | 20 → 20 | 48 → 48 | 68 → 68 |
+| One command reversed | 20 → 20 | 48 → 48 | 68 → 68 |
+
+The loop took control in all restored copies. With altered motors it
+let go again in every case. The unchanged motors lost control again
+14 times, all on seed 5. The gain is concentrated in a small number
+of events. Group the launches by seed and last tick under control.
+Only 14 groups remain. On the first available launch of each group,
+the original failed all 14 times and the restored controller failed
+once. This grouping was an additional check chosen after seeing the
+concentration. A single sequence of rescues cannot supply dozens of
+independent confirmations.
+
+```sh
+PYTHONPATH=. uv run python research/tools/flight_launch.py --last-loop --run 0 1 2
+PYTHONPATH=. uv run python research/tools/flight_launch.py --last-loop --run 3 4 5
+PYTHONPATH=. uv run python research/tools/flight_launch.py --last-loop --show 0 1 2 3 4 5
+```
+
+### Continuing after a recovered launch
+
+Use the same six layouts. At minute ten continue unchanged, weaken a rotor
+or reverse the first motor command for the entire second half. Within each
+of these conditions compare normal learning with offering the last
+controller at every actual relaunch missing its motor model. Include a
+third treatment permitting at most one offer per accepted fit, so a failed
+fit cannot keep trying without new evidence. Only the diagnostic knows
+the launch tick. Keep every other decision and update live.
+
+The primary count is impacts in the entire second half, with repeated
+offers on unchanged motors compared to the natural continuation.
+Also record targets, early impacts, feeling, time airborne and number of
+offers. Repeat on the two motor changes even if the damaged drone never
+recovers. The original copy must match all 30,000 unchanged steps per seed.
+These conditions measure the consequences of intervening with perfect
+knowledge of launch times. They cannot establish that the learner could
+detect a launch, especially with noisy readings.

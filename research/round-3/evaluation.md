@@ -150,3 +150,45 @@ For the next steering trial, record progress, crashes, targets and average
 feeling on the **whole route**. A short local advantage alone cannot
 justify shipping a maneuver. On clean public tests, an improvement that
 vanishes on a new set of layouts is a reason to stop or simplify.
+
+### Which parts of a motor memory should survive a fall?
+
+A failed prediction has at least three explanations here. The motors
+changed, the controller took the body far outside its experience, or
+an unusual incoming reading confused the learner. The observations
+available at impact can make these hard to distinguish. The [paired
+relaunch test](flight-evidence.md#can-the-last-controller-still-hold-the-body)
+isolates the first two explanations in copies of the same situation.
+
+Three studies suggest different experiments for a future branch.
+
+- [Muijres and colleagues](https://pmc.ncbi.nlm.nih.gov/articles/PMC5206612/)
+  measured how fruit flies adjusted their wing strokes and body orientation
+  after losing part of one wing. The causes of unequal turning force and
+  inadequate lift could be separated. L91 asks if a learned predictor can
+  retain motor responses that remain reliable while it re-estimates a
+  single changed response. Commands normally vary together. Compare with
+  a deliberately incorrect choice of motor, and measure error on later,
+  unused commands. A good fit to the original crash is insufficient.
+- [Mueller and D’Andrea](https://hiperlab.berkeley.edu/wp-content/uploads/2018/05/2014_StabilityAndControlOfAQuadrocopterDespiteTheCompleteLossOfOneTwoOrThreePropellers.pdf)
+  gave up holding a fixed heading and controlled the direction of a
+  spinning vehicle. They tested losses of one and two opposing propellers
+  experimentally and a three-propeller loss in simulation. Their
+  controller used a known machine. L92 asks whether this lab could
+  discover a controllable subset of motion from its own experience. Keep
+  target approach and hits in the evaluation. A learner might appear
+  stable by abandoning every direction needed to reach a target.
+- [Cully and colleagues](https://arxiv.org/abs/1407.3501) used a map of
+  behaviours built before deployment to guide trials after robot damage.
+  The lab starts each life with no saved motor skill. L93 instead keeps
+  a few *different* successful corrections from earlier in the same life.
+  Compare retaining the most recent, the longest-lasting, and the most
+  different correction under the same storage budget. Measure how long
+  each takes to select and how often the first choice causes a new failure.
+
+The quickest test is still L86. Determine whether the lost controller
+was usable, and whether a learned change detector can reject a bad one
+quickly enough. Compare with continued learning after the first few
+seconds. Only pursue L91–L93 if that fails to resolve the problem or if
+the tests reveal a separate cause of failures. No algorithm here can
+read which part of the simulator changed.

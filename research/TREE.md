@@ -219,7 +219,7 @@ second run reproduced its first numbers exactly.
 ├─ 1.3  reflex       open        a learned reflex that holds the body: the quadcopter hovers
 │  └─ 1.3.1 reflex2  RUNNING     the same reflex, carrying out requests: fly to the ball
 ├─ 1.4  belief       open        estimates help sonar and a failed camera, verification under way
-└─ leaves L1 to L25, L33 to L40, L48 to L90: ideas, including those now being tested
+└─ leaves L1 to L25, L33 to L40, L48 to L93: ideas, including those now being tested
 S1   stack           combined    eyes → reflex2 → belief → steady, one controller across bodies
 2    reinforcer      open        trial and error with a dopamine signal
 ├─ 2.1  reinforcer2  parked      the repaired learner with a one-step model; one attempt, pass mark 0.40
@@ -1777,6 +1777,21 @@ experiments that could rule these ideas out. They wait for a free place.
   stop could miss a later opportunity to learn. Count interventions and
   time to first useful correction, as well as the score.
 
+- **L91. Repair one motor response at a time.** If the old model still
+  predicts most motion, test whether updating a single motor response
+  corrects the residual error. Compare with updating the wrong motor and
+  with relearning every response. Motors that moved together can be hard
+  to distinguish.
+- **L92. Learn which motion can still be controlled.** Temporarily stop
+  fighting a direction of motion that cannot be corrected. Keep predictions
+  of that motion and test when control returns. A vehicle spinning in place
+  can avoid a crash yet fail to go anywhere.
+- **L93. Remember several different corrections.** Store a small number
+  of successful corrections seen during this life. Compare with keeping
+  the most recent one or the one that worked for longest. Selecting a
+  correction can take longer than the body has before the next crash.
+  [Evidence, risks and controls for L91–L93](round-3/evaluation.md#which-parts-of-a-motor-memory-should-survive-a-fall).
+
 ### Ideas about the test bench
 
 Done since round 1: junk devices, memory measured in the first seconds after a return,
@@ -2252,3 +2267,10 @@ the trap, and a rule: forget physics fast, keep values.
   lacked its learned model in 67 of 74 failures. Test L86 with the last
   model on unchanged and deliberately altered motors before building a
   recovery rule.
+- **20 December, first test of L86.** Returning the last controller in
+  [copies of 68 launches](round-3/flight-evidence.md#what-the-last-motor-model-could-still-do)
+  with the model missing prevented 53 of 67 early failures on unchanged
+  motors. It prevented none with an altered motor. The copies cover only
+  14 different losses of control. Run the entire following route and
+  check whether the same failed controller can trap the learner. L91–L93
+  record three alternatives if simple recovery fails.

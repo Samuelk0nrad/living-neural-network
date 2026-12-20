@@ -1,3 +1,4 @@
+import json
 import unittest
 
 import numpy as np
@@ -5,7 +6,7 @@ import numpy as np
 from lab.brains import load
 from lab.life import live
 from lab.suite import LIVES
-from research.tools.flight_launch import CHOICES, STEPS, failed, outcome, state
+from research.tools.flight_launch import BACKUPS, CHOICES, SAVE, STEPS, failed, outcome, state
 from research.tools.flight_recovery import recoveries
 
 
@@ -63,6 +64,22 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse(record.error)
         self.assertEqual(len(expected), STEPS)
         np.testing.assert_array_equal(seen, expected)
+
+    def test_backup_copies_match_all_and_only_the_recorded_missing_models(self):
+        for seed in range(6):
+            with self.subTest(seed=seed):
+                initial = json.loads((SAVE / f"flight-launch-{seed}.json").read_text())
+                repeat = json.loads((SAVE / f"flight-loop-{seed}.json").read_text())
+                for key in ("seed", "dt", "steps", "recording"):
+                    self.assertEqual(repeat[key], initial[key])
+                expected = {r["tick"]: r for r in initial["launches"] if not r["has_model"]}
+                self.assertEqual(repeat["checked_ticks"], len(expected) * STEPS)
+                for record in repeat["launches"]:
+                    self.assertLess(record["held_at"], record["tick"])
+                    before = expected.pop(record["tick"])
+                    self.assertEqual(set(record["outcomes"]), set(BACKUPS))
+                    self.assertEqual(record["outcomes"]["unchanged"], before["outcomes"]["unchanged"])
+                self.assertFalse(expected)
 
 
 if __name__ == "__main__":
