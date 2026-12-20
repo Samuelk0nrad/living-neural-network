@@ -56,3 +56,41 @@ matched seed at fixed motor and sensor counts. Use each training seed
 as the replication unit. The selected extras are a mixture of speed,
 position and actuator response. A deficit would motivate a new study of
 relevance and units, without identifying a mechanism by itself.
+
+Each cell uses the same five-reading, three-motor body. For two readings
+we show only the original two. For two motors the third motor always
+receives zero. The same candidate commands are sliced identically. This
+keeps all coefficients, the physical axes and the reward function fixed.
+Neither model is told which of the visible readings determine reward.
+
+The [order comparison](../../lab/continual/mixed.py) uses training seed
+and stream 705 to permute the episode indices for each layout and
+rotate that order by one. No episode donates to itself. For the first
+eight queries after each cut, any part of the window predating the cut
+comes from the donor episode. Other history slots and all query targets
+are unchanged. Equal-size datasets use the same indices and cuts.
+
+## Can the same learned readout decide which signals matter?
+
+The matched channel check showed a positive benefit of reward memory
+on both bodies with two readings at either motor count. The mean benefit
+disappeared with five readings. This new development test asks whether
+a single shared weighting of sensor features can recover some of that loss.
+Give every channel the same trainable function of its eight recent
+changes. It scales that channel's existing reward features in the
+prediction and in the temporary fit. Initialize all gains at one. Use
+only errors from the normal end-to-end objective. Never tell the model
+which channels are relevant, provide masks, or condition on a body name.
+This is one additional learned transformation with a fixed architecture.
+Compare against the unweighted model with identical initial predictions.
+
+Train on the original generated trajectories with varied objectives,
+4,096 episodes, eight passes, slow lifetime updates and no online reset.
+Use six new initializations 40–45, with four paired instances each on
+seeds 11000–11023. Test the same four masked layouts on all four
+development families, including rotors and lattice. Report the last
+ten seconds of reward after the goal reversal separately in each
+body and each layout, as well as mean differences at fixed sensor count.
+Keep the two-reading cases as a check on regressions. Use the same
+two-step action search as before. No new family is opened. Treat this
+as development evidence even though the model and trial seeds are new.
