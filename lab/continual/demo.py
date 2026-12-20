@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import joint
 from .core import train
 from .data import SHAPES, datasets
 from .gated import GatedModel, RecurrentAgent
@@ -15,12 +16,15 @@ from .generalize import LAYOUTS, PUBLIC, make_body
 from .lifetime import STEPS, lifetime, schedule, standard_bodies
 from .switch_training import train_switch
 from .value import ValueAgent, ValuePredictor, examples
+from .wire_memory import WireAgent, WireMemory
 
 FOLDER = Path(__file__).resolve().parents[2] / "research" / "round-5"
 CHECKPOINT = FOLDER / "motion-0.npz"
 FORMAT = "round-5.motion.1"
 RECURRENT = FOLDER / "switch-gru-0.npz"
 GRU_FORMAT = "round-5.switch-gru.1"
+JOINT = FOLDER / "wire-gru-70.npz"
+JOINT_FORMAT = "round-5.wire-gru.1"
 
 
 def pretrain():
@@ -33,10 +37,12 @@ def pretrain():
 def save(model, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if isinstance(model, GatedModel) and model.width == 32:
+    if isinstance(model, WireMemory) and (model.width, model.history) == (46, 8):
+        version = JOINT_FORMAT
+    elif isinstance(model, GatedModel) and model.width == 32:
         version = GRU_FORMAT
     elif (
-        isinstance(model, ValuePredictor)
+        type(model) is ValuePredictor
         and model.motion
         and (model.width, model.history, model.readout[0].size) == (48, 8, 24)
     ):
@@ -47,12 +53,18 @@ def save(model, path):
         np.savez(stream, format=version, **{f"w{i}": w for i, w in enumerate(model.weights)})
 
 
-def load(path=CHECKPOINT, *, recurrent=False):
+def load(path=None, *, recurrent=False, wire=False):
     """Load fixed-shape numeric weights only. No optimizer or previous life is restored."""
-    model = GatedModel(0) if recurrent else ValuePredictor(0, motion=True)
-    version = GRU_FORMAT if recurrent else FORMAT
+    if wire and recurrent:
+        raise ValueError("Select exactly one demonstration architecture")
+    if wire:
+        model, version, default = WireMemory(70), JOINT_FORMAT, JOINT
+    elif recurrent:
+        model, version, default = GatedModel(0), GRU_FORMAT, RECURRENT
+    else:
+        model, version, default = ValuePredictor(0, motion=True), FORMAT, CHECKPOINT
     names = [f"w{i}" for i in range(len(model.weights))]
-    with np.load(path, allow_pickle=False) as arrays:
+    with np.load(path or default, allow_pickle=False) as arrays:
         if sorted(arrays.files) != sorted(["format", *names]) or arrays["format"].item() != version:
             raise ValueError("Unexpected model format")
         for key, w in zip(names, model.weights, strict=True):
@@ -65,7 +77,8 @@ def load(path=CHECKPOINT, *, recurrent=False):
 
 def trace(model, name, seed):
     """Stop at the first free choice. Record only the outcome of the action actually taken."""
-    agent = ValueAgent(model, "slow", seed)
+    wire = isinstance(model, WireMemory)
+    agent = (WireAgent if wire else ValueAgent)(model, "slow", seed)
     body = make_body(name, seed)
     agent.connect(len(body.observation) + 1, body.motors)
     before = np.append(body.observation, 0.0)
@@ -74,6 +87,7 @@ def trace(model, name, seed):
             forecast = agent.forecasts(before, proposals, horizon=2)
             chosen = int(forecast.sum(axis=1).argmax())
             action = proposals[chosen]
+            state = agent.past.T.tolist() if wire else None
         reward = body.step(action)
         after = np.append(body.observation, reward)
         agent.observe(action, after - before, before=before)
@@ -91,6 +105,7 @@ def trace(model, name, seed):
                 "chosen": chosen,
                 "observed": reward,
                 "next": after[:-1].tolist(),
+                **({"state": state, "next_state": agent.past.T.tolist()} if wire else {}),
             }
         before = after
     raise RuntimeError("No free choice on this schedule")
@@ -98,24 +113,41 @@ def trace(model, name, seed):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--weights", type=Path, help="Override the saved seed-0 model")
-    parser.add_argument("--train-to", type=Path, help="Pretrain seed 0, save fresh weights here and replay them")
+    parser.add_argument("--weights", type=Path, help="Override the saved demonstration model")
+    parser.add_argument(
+        "--train-to", type=Path, help="Pretrain the selected model, save fresh weights here and replay them"
+    )
+    parser.add_argument("--body", choices=(*LAYOUTS, *PUBLIC), help="Inspect one action on this interface")
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--body", choices=(*LAYOUTS, *PUBLIC), help="Inspect one action on this interface (default arm)")
     group.add_argument("--recurrent", action="store_true", help="Replay the GRU on the six-visit arm and drone route")
-    parser.add_argument("--seed", type=int, help="Life seed (6000 for one decision, 3000 for the GRU)")
+    group.add_argument(
+        "--joint", action="store_true", help="Replay the flexible GRU lifetime or inspect a decision with --body"
+    )
+    parser.add_argument(
+        "--seed", type=int, help="Life seed (6000 for a decision, 3000 for --recurrent, 14000 for --joint)"
+    )
     parser.add_argument("--output", type=Path, help="Write the record to a JSON file")
     args = parser.parse_args()
-    seed = args.seed if args.seed is not None else (3000 if args.recurrent else 6000)
+    if args.recurrent and args.body:
+        parser.error("--recurrent uses its own six-visit route")
+    whole_joint = args.joint and not args.body
+    default_seed = 3000 if args.recurrent else 14000 if whole_joint else 6000
+    seed = args.seed if args.seed is not None else default_seed
     if seed < 0:
         parser.error("--seed must be nonnegative")
     if args.train_to and args.weights:
         parser.error("Choose either --train-to or --weights")
     if args.train_to:
-        save(train_switch(0) if args.recurrent else pretrain(), args.train_to)
-    default = RECURRENT if args.recurrent else CHECKPOINT
-    model = load(args.train_to or args.weights or default, recurrent=args.recurrent)
-    if args.recurrent:
+        if args.joint:
+            model, _ = joint.fit(70, learned=True, switched=True)
+        else:
+            model = train_switch(0) if args.recurrent else pretrain()
+        save(model, args.train_to)
+    model = load(args.train_to or args.weights, recurrent=args.recurrent, wire=args.joint)
+    if whole_joint:
+        record = joint.evaluate(model, "slow", "lab", seed)
+        record["bodies"] = list(joint.ROUTES["lab"])
+    elif args.recurrent:
         rows = lifetime(RecurrentAgent(model, "slow", seed), seed, standard_bodies(seed))
         record = {"seed": seed, "bodies": ["arm", "delayed_arm", "raw_drone"], "visits": rows}
     else:

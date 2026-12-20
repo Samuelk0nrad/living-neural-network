@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from lab.continual import demo
+from lab.continual import demo, joint
 from lab.continual.gated import RecurrentAgent
 from lab.continual.lifetime import lifetime, standard_bodies
 from lab.continual.results import read
@@ -34,6 +34,40 @@ class DemoTests(unittest.TestCase):
                     self.assertIsNone(actual[k])
                 else:
                     self.assertAlmostEqual(actual[k], v, places=10)
+
+    def test_wire_model_observes_the_same_arm_and_stores_a_real_change(self):
+        fixed = read("decision")
+        trace = read("wire-decision")
+        for key in ("seed", "step", "readings", "previous", "proposals"):
+            self.assertEqual(fixed[key], trace[key])
+        net = demo.load(wire=True)
+        actual = demo.trace(net, "arm", 6000)
+        for key in actual.keys() - {"body"}:
+            np.testing.assert_allclose(actual[key], trace[key], rtol=0, atol=1e-12)
+        self.assertEqual(np.shape(trace["state"]), (10, 8))
+        self.assertFalse(np.array_equal(trace["state"], trace["next_state"]))
+        self.assertEqual(trace["chosen"], np.argmax(np.sum(trace["forecasts"], axis=1)))
+        with self.assertRaises(ValueError):
+            demo.load(demo.JOINT)
+        with self.assertRaises(ValueError):
+            demo.load(wire=True, recurrent=True)
+
+    def test_joint_lifetime_replays_the_first_recorded_lab_route(self):
+        original = next(
+            life
+            for run in read("joint")["runs"]
+            if run["learned"] and run["switched"] and run["init"] == 70
+            for life in run["lives"]
+            if life["seed"] == 14000 and life["method"] == "slow"
+        )
+        replay = joint.evaluate(demo.load(wire=True), "slow", "lab", 14000)
+        self.assertEqual(len(replay["visits"]), 6)
+        for actual, expected in zip(replay["visits"], original["visits"], strict=True):
+            for key, value in expected.items():
+                if value is None:
+                    self.assertIsNone(actual[key])
+                else:
+                    self.assertAlmostEqual(actual[key], value, places=10)
 
     def test_checkpoint_roundtrip_and_validation(self):
         with tempfile.TemporaryDirectory() as work:

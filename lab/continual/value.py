@@ -23,6 +23,8 @@ def examples(observations, actions, rewards, history):
 class ValuePredictor:
     """One anonymous-port predictor with a scalar output for the resulting reward."""
 
+    advance = staticmethod(advance)
+
     def __init__(self, seed, *, motion=False, history=8, width=48, features=24):
         self.history = history
         self.width = width
@@ -55,7 +57,7 @@ class ValuePredictor:
         value, _ = self._value(readings + delta, history)
         return delta, value
 
-    def loss_and_gradients(self, packed, actions, target):
+    def loss_and_gradients(self, packed, actions, target, *, with_history=False):
         motors = actions.shape[1]
         past, now = packed[:, :-1], packed[:, -1, motors:]
         delta, reward = target[:, :-1], target[:, -1]
@@ -81,6 +83,11 @@ class ValuePredictor:
             gradients.append(history.reshape(-1, self.history).T @ inner.reshape(-1, len(out)))
         # A poor reward forecast also trains the same physical prediction.
         grad = error / (norm * error.size) + SCALE * (inner @ slope)
+        if with_history:
+            physical, prior = self.dynamics._backward(cache, grad, with_history=True)
+            if self.motion:
+                prior[:, :, motors:] += (inner @ self.readout[4].T).swapaxes(1, 2)
+            return float(loss), physical + gradients, prior
         return float(loss), self.dynamics._backward(cache, grad) + gradients
 
 
@@ -97,7 +104,7 @@ class ValueAgent(Agent):
             delta, predicted = self.model.forecast(past, readings, candidates)
             scores[:, t] = predicted
             if t + 1 < horizon:
-                past = advance(past, candidates, delta)
+                past = self.model.advance(past, candidates, delta)
                 readings = readings + delta
         return scores
 

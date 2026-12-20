@@ -87,7 +87,7 @@ class PortPredictor:
         grad = error / (norm * error.size)
         return float(np.mean(norm - 1)), self._backward(cache, grad)
 
-    def _backward(self, cache, grad):
+    def _backward(self, cache, grad, *, with_history=False):
         """Propagate a gradient on normalized change, including any downstream loss."""
         x, u, state, gain, motor, actions, command, message, hidden = cache
         _, _, context, _, _, _, _, out, _ = self.weights
@@ -115,6 +115,10 @@ class PortPredictor:
             hidden.reshape(-1, self.width).T @ grad.ravel(),
             np.array([grad.sum()]),
         ]
+        if with_history:
+            dx = (sensor_grad @ self.weights[0].T).reshape(len(grad), sensors, self.history)
+            du = (motor_grad @ self.weights[3].T).reshape(len(grad), motors, self.history)
+            return gradients, np.concatenate((du, dx), axis=1).swapaxes(1, 2)
         return gradients
 
     def rollout(self, past, commands):
