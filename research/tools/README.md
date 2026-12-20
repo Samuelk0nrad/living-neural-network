@@ -11,9 +11,11 @@ lead's alone.
 | `compare.py <a> <b> --verify` | checks the brain, scale, seed list, metrics per seed and pooled, curves, events, command faults, errors, jerk, prediction and shared statistics. The repeat must include every original life. Wall time is excluded. It reports when the two memory windows differ |
 | `refresh_memory.py --jobs 3 <names>` | reruns the two memory lives, verifies the unchanged measurements, preserves old scores under `memory_v1` and replaces the result atomically |
 | `archive_memory.py steady planner reinforcer` | independently recalculates both windows from the archived valence traces and reference runs without fitting any model or editing a published file |
+| `open_lives.py steady planner` | exports development baselines under `lab/.cache/open/` without exam lives, private scores or fresh seeds. Run by the lead |
 | `continuous.py stack` | keeps one brain in the live viewer's simulation across five bodies, a camera failure, changing motors and other events. Checks commands and forecasts on every tick. `--save PATH` keeps the event record |
 | `flight_paths.py reflex2-tumble` | counts hits, surface types at impact and target approaches from full measured flight recordings |
 | `flight_warnings.py reflex2-tumble [--test other-run]` | calibrates passive warnings on the original first halves, then tests them on the second halves. See the [method and limits](../round-3/flight-evidence.md) |
+| `flight_actions.py --run 0 1 2` | Tests short requests in copies at warning times. The untouched copy must agree with the real flight on every tick. Use `--show 0 1 2` to print the stored comparison |
 | `paired.py <before> <after> --lives pilot,course` | prints changes per seed as Markdown. Requires the same full set of seeds and the same duration. `--seeds 3,4,5` selects a subset without changing the reference scale |
 | `spans.py` | simulates two actions from identical states to check how well an action's effect can be predicted at different horizons. It counts surviving pairs |
 | `show.py [--wide] [--seeds] <names>` | prints result files as tables, side by side or with every seed alone |

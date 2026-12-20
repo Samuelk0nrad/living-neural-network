@@ -69,6 +69,11 @@ Do not run, read or tune on the exam: not `lab/worlds/exam.py`, not the tracker'
 project lead runs them. The result files of measured brains contain the lead's exam
 numbers; do not use those either.
 
+Use the lead's public baseline copies under `lab/.cache/open/` when available.
+They contain only public lives scored together on seeds 0–2. Leave seeds
+above 2 for the independent check. The lead can refresh the copies after a
+baseline has been verified.
+
 The lives `rough_drone`, `rough_arm`, `rough_cartpole` and `rough_pilot` (in the bench
 since the afternoon of 19 December) are standard lives, not exam lives: they are part
 of `--lives all`, and you may read `lab/worlds/rough.py` and use that wrapper in your

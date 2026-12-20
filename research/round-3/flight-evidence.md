@@ -139,10 +139,47 @@ the peak alone on all three seeds. Even then, 32 crashes were flagged
 only in the last fifth of a second. Treating every alarm as an instruction
 to brake could still be harmful.
 
+## Can an action still help?
+
+The [copy experiment](../tools/flight_actions.py) samples the first loose
+peak-plus-change warning after halftime, then the next eligible warning
+at least four seconds later. Each window must fit in the flight. Selection
+uses the recorded cue alone, including alarms that turn out to be false.
+The same threshold is used on both groups. The earlier warning counts
+allowed many warnings per approach and counted each crash once. The action
+experiment counts windows instead. It asks a different question.
+
+From each point, copy the world, reflex, pilot and their random streams.
+Leave the original trajectory alone. Continue each copy for four seconds,
+changing only the first half-second of the request to the balance loop.
+The loop still learns and controls individual rotors. Raw motor commands
+are never replaced by these probes. If there is a crash, the intervention
+ends. Compare the following choices.
+
+- Continue with the original pilot. Check position, velocity, attitude,
+  spin, thrust, target, crash, target count and valence at every step
+  against the uninterrupted simulation.
+- Ask for no movement, negate the last request, or choose random signs and
+  a permutation of the same request, preserving its size.
+- Play back the last half-second of requests in reverse order with the
+  signs flipped. Shuffle those same requests to isolate the effect of order.
+- Try both signs of each individual request direction. The best outcome
+  from any of the copies, including continuing unchanged, estimates how much
+  room for improvement this particular menu gives a perfect selector. The
+  selector sees the future and cannot itself be deployed.
+
+Count windows with at least one collision after one and four seconds.
+Count both avoided and newly caused collisions over four seconds and the
+change in average valence, including the cost of lying on the floor.
+These are local interventions on the original route. Acting continuously
+would change the route and the future warnings.
+
 ```sh
 export PYTHONPATH=.
 uv run python research/tools/flight_paths.py reflex2-tumble
 uv run python research/tools/flight_warnings.py reflex2-tumble
 uv run python research/tools/flight_warnings.py reflex2-tumble --test reflex2-tumble-fresh
 uv run python research/tools/flight_warnings.py reflex2-tumble --test reflex2-steady
+uv run python research/tools/flight_actions.py --run 0 1 2
+uv run python research/tools/flight_actions.py --run 3 4 5
 ```

@@ -12,6 +12,7 @@ from lab.brains import load
 from lab.life import Record, Segment
 from lab.suite import DT, LIVES, Performance, memory, partial_scores, properties, segment_means
 from research.tools.compare import differences
+from research.tools.open_lives import public
 from research.tools.paired import paired
 
 
@@ -138,6 +139,24 @@ class CheckpointTests(unittest.TestCase):
 
 
 class ReproductionTests(unittest.TestCase):
+    def test_public_baselines_keep_neither_exam_data_nor_a_mixed_reference_scale(self):
+        trial = {"brain": "noise", "seeds": [0, 1, 2], "scale": 1.0,
+                 "scores": {"exam": .8}, "memory_v1": {"scores": {"exam": .9}},
+                 "lives": {"tracker": {"metrics": {"learn": .1, "final": .2}},
+                           "exam_boat": {"metrics": {"final": .8}},
+                           "private": {"metrics": {"final": .8}}}}
+        data = public(trial)
+        self.assertEqual(list(data["lives"]), ["tracker"])
+        self.assertNotIn("exam", json.dumps(data))
+        self.assertNotIn("memory_v1", data)
+        self.assertNotIn("overall", data["scores"])
+        for seeds in ([3, 4, 5], list(range(6))):
+            with self.assertRaises(ValueError):
+                public({**trial, "seeds": seeds})
+        trial["lives"]["motor_flip"] = {"metrics": {"kept": .8}}
+        with self.assertRaisesRegex(ValueError, "legacy"):
+            public(trial)
+
     def test_seed_pairing_requires_the_same_reference_group(self):
         run = {"brain": "x", "seeds": [0, 1, 2], "scale": 1, "lives": {"arm": {
             "metrics": {"final": .5}, "per_seed": [{"final": .2}, {"final": .5}, {"final": .8}],

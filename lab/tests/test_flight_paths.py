@@ -10,11 +10,58 @@ from lab.brains import load
 from lab.life import live
 from lab.replay import Recorder
 from lab.suite import DT, LIVES
+from research.tools.flight_actions import PUSH, SIGNAL, STEPS, future, menu, moments, state, summarize
 from research.tools.flight_paths import audit, nearest
 from research.tools.flight_warnings import Trial, count, quiet, signals, thresholds
 
 
 class PathTests(unittest.TestCase):
+    def test_trial_selection_uses_the_cue_and_a_refractory_period_only(self):
+        times = np.array([3., 10., 10.1, 10.2, 14., 14.1, 14.2, 16., 16.1])
+        trial = Trial(0, times, {SIGNAL: np.ones(len(times))}, 10., 20., np.array([]), np.array([]))
+        chosen = moments(trial, .8)
+        self.assertEqual(chosen, [505, 705])
+        trial.impacts = times + .01
+        self.assertEqual(moments(trial, .8), chosen)
+
+    def test_control_and_order_probes_share_the_same_commands(self):
+        requests = np.random.default_rng(42).uniform(-1, 1, (PUSH, 4))
+        paths = menu(requests, 2, 199)
+        np.testing.assert_array_equal(paths["reverse_order"], -requests[::-1])
+        self.assertEqual(sorted(map(tuple, paths["reverse_order"])), sorted(map(tuple, paths["shuffled_order"])))
+        np.testing.assert_allclose(np.linalg.norm(paths["opposite"], axis=1), np.linalg.norm(paths["random"], axis=1))
+        self.assertIsNone(paths["continue"])
+
+    def test_unmodified_copy_reproduces_every_future_tick(self):
+        brain = load("reflex2:inner='tumble'")(2)
+        expected = []
+        observed = []
+
+        def watch(tick, world, senses, actions, feeling):
+            if tick == 70:
+                row, predictions = future(brain, world, 2, senses, feeling, None)
+                self.assertEqual(row["modified_ticks"], 0)
+                expected.extend(predictions)
+                future(brain, world, 2, senses, feeling, np.zeros((PUSH, 4)))
+            if 70 < tick <= 70 + STEPS:
+                observed.append(state(world, feeling))
+
+        record = live(LIVES["course"].scaled(.005), 2, brain, watch=watch)
+        self.assertFalse(record.error)
+        self.assertEqual(len(expected), STEPS)
+        np.testing.assert_array_equal(expected, observed)
+
+    def test_avoided_and_new_crashes_are_both_counted(self):
+        def pair(a, b):
+            return {"outcomes": {"continue": {"first": a, "mean_valence": 0.},
+                                 "release": {"first": b, "mean_valence": 0.1}}}
+        rows = [pair(10, None), pair(None, 100), pair(25, 30)]
+        early = summarize(rows, "release", 1)
+        late = summarize(rows, "release", 4)
+        self.assertEqual((early["prevented"], early["caused"]), (1, 0))
+        self.assertEqual((late["prevented"], late["caused"]), (1, 1))
+        self.assertEqual(summarize(rows, "any_clear", 4)["still_crash"], 1)
+
     def test_distance_to_the_four_surface_categories_and_a_tie(self):
         room = dict(room=[-5, -5, 0, 5, 5, 4], radius=.2, boxes=[[0, 0, 0, 1, 1, 3]],
                     cylinders=[[3, 3, 1, 0, 4]])

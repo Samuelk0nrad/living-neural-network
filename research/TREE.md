@@ -2109,3 +2109,9 @@ the trap, and a rule: forget physics fast, keep values.
   and definitions are in [flight evidence](round-3/flight-evidence.md).
   This warrants testing whether a command can still make a difference in
   copies of the measured states. It is not a measured reduction in crashes.
+- **20 December, planner memory.** The new six-life simulation matched
+  all 495,000 saved observations exactly. Memory is 0.18783 and overall
+  0.22965 with the revised windows, compared with 0.20455 and 0.23174 in
+  the old measurement. Across planner, steady and reinforcer, the lead
+  checked 1,485,000 valence values. The [open baselines](tools/open_lives.py)
+  keep both the exam and fresh cohorts out of the builder's comparison.
