@@ -15,7 +15,7 @@ def arguments(description):
     return parser
 
 
-def run(args, jobs, worker, **settings):
+def run(args, jobs, worker, *, flatten=False, **settings):
     if args.jobs < 1:
         raise ValueError("--jobs must be positive")
     results = [None] * len(jobs)
@@ -30,6 +30,8 @@ def run(args, jobs, worker, **settings):
                 i = futures[future]
                 results[i] = future.result()
                 print(f"{completed}/{len(jobs)} {jobs[i]}", flush=True)
+    if flatten:
+        results = [record for batch in results for record in batch]
     payload = {"numpy": np.__version__, **settings, "runs": results}
     args.output.parent.mkdir(exist_ok=True, parents=True)
     temporary = args.output.with_suffix(".json.part")
