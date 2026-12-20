@@ -435,3 +435,48 @@ signal or a free move to the centre of the room.
 ```sh
 PYTHONPATH=. uv run python research/tools/flight_recovery.py reflex2-tumble reflex2-tumble-fresh --by-seed
 ```
+
+### Position and motor tests at launch
+
+The original copies agreed on all 21,450 steps of the three-second
+windows. These include overlapping steps after fast repeated failures.
+Each trial used an identical heading, controller history and current
+target for its four copies. The table counts a collision strictly before
+the third second in each copy. No treatment introduced a new early
+failure in any of these 143 cases.
+
+| Change at launch | 0–2, out of 52 | 3–5, out of 91 | All, out of 143 |
+|---|---:|---:|---:|
+| Unchanged | 24 | 50 | 74 |
+| Put it at the initial clear spot | 23 | 50 | 73 |
+| Block a new deliberate re-test | 21 | 48 | 69 |
+| Both changes | 20 | 48 | 68 |
+
+The observer also read the controller state **before** the next motor
+command. The reflex had already dropped its learned motor model at 67
+of the 74 failed launches and only one of the 69 successful ones. In
+72 failures it tried the motors again. Blocking deliberate questioning
+after a fall cannot recover a model already lost. These trials locate a
+failure mode. They do not prove that the earlier controller would still
+work, or that a change at one launch helps over the rest of the route.
+
+```sh
+PYTHONPATH=. uv run python research/tools/flight_launch.py --show 0 1 2 3 4 5
+```
+
+### Can the last controller still hold the body?
+
+For each of those 68 launches without a motor model, repeat the unchanged
+three-second window. In a copy give the reflex its most recent set of
+motor predictions, gains and request mapping from an earlier flight when
+it was in charge. Retain the current sensor history, evidence of model
+failure, inner controller, learned data and random states. Let the usual
+checks decide when to engage or drop the loop. Never change the actual
+scored controller.
+
+Compare these two copies again after secretly weakening one rotor and
+after reversing one motor command. The first outcome is a crash strictly
+before three seconds, including both newly caused and avoided crashes.
+Also record engagement and whether the model was dropped again. The
+same protocol applies to seeds 0–2 and 3–5. Even a useful recovery on an
+unchanged body needs a way to reject a broken motor mapping.

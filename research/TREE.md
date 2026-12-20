@@ -2245,3 +2245,10 @@ the trap, and a rule: forget physics fast, keep values.
   failed trials, detects incompatible simulator versions and never mixes
   the two memory windows. Checked against all 42 saved files present
   during development and synthetic cases with incomplete results.
+- **20 December, where control is lost.** [Four copies at 143 launches](round-3/flight-evidence.md#position-and-motor-tests-at-launch)
+  rule out the nearest clear restart spot as the main explanation for
+  immediate failures in these recordings. Moving the drone helped one
+  case. Blocking a new deliberate trial helped five. The reflex already
+  lacked its learned model in 67 of 74 failures. Test L86 with the last
+  model on unchanged and deliberately altered motors before building a
+  recovery rule.
