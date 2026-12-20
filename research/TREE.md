@@ -2215,3 +2215,10 @@ the trap, and a rule: forget physics fast, keep values.
   Individual scores are missing from the old Planner record on several
   common tasks. Remeasure those six lives for the comparison with Steady
   and Reflex2. A separate comparison tests Belief and Echo together.
+- **20 December, warning response closed.** [Six new layouts](round-3/flight-evidence.md#six-new-routes-after-a-warning)
+  confirm the risk of acting on an immediate improvement. Reversing the
+  last request saved 22 crashes on four layouts but added 78 on the other
+  two. Across twelve ten-minute continuations the pilot alone hit 269
+  times and reached nine targets. Reversal hit 370 times and reached six.
+  Release and random changes also increased the total. Drop these blanket
+  rules. Keep L86 and L88 as tests of launch recovery and later costs.

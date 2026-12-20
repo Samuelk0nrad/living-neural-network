@@ -373,3 +373,33 @@ a usable avoidance controller.
 PYTHONPATH=. uv run python research/tools/flight_timing.py --show 0 1 2 3 4 5
 PYTHONPATH=. uv run python research/tools/flight_follow.py --show 0 1 2 3 4 5
 ```
+
+### Six new routes after a warning
+
+The fixed rule failed its second ten-minute test. Negating the most
+recent request helped on four of the six new routes, saving 2, 12, 5 and
+3 crashes. It added 40 on seed 13 and 38 on seed 15. A count of wins
+would hide those two large losses.
+
+| Request | Crashes on seeds 12–17 | Total crashes | Targets | Airborne | Mean feeling | Alerts |
+|---|---|---:|---:|---:|---:|---:|
+| Unchanged | 14, 40, 24, 17, 21, 11 | 127 | 6 | 96.47% | +0.00241 | 267 |
+| Negate last | 12, 80, 12, 55, 16, 8 | 183 | 3 | 94.92% | −0.02346 | 326 |
+| Release | 15, 49, 18, 39, 21, 17 | 159 | 4 | 95.58% | −0.03148 | 248 |
+| Random, same size | 19, 88, 20, 54, 22, 16 | 219 | 2 | 93.91% | −0.05227 | 321 |
+
+Across twelve routes, all 360,000 steps of the unchanged second halves
+matched. Leaving the pilot in charge gave 269 impacts and nine targets.
+Negating the request gave 370 impacts and six targets. Release gave 356
+and eight. Random changes gave 368 and five. Each choice accumulated two
+simulated hours after the shared warmup.
+
+Close this particular warning response. Keep the warning as a diagnostic
+and require trials that continue after each decision. We cannot infer
+from these counts whether the extra impacts came from repeated failed
+launches or from steering into new obstacles. The next experiments must
+record those separately. Seeds 6–11 remain unused by this test.
+
+```sh
+PYTHONPATH=. uv run python research/tools/flight_follow.py --show 12 13 14 15 16 17
+```
