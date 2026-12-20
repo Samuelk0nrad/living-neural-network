@@ -42,13 +42,19 @@ class ContextPredictor(ValuePredictor):
             ]
             self.weights.extend(self.importance)
 
+    def _gain_values(self, logits):
+        return 1 + np.tanh(logits)
+
+    def _gain_backward(self, gain, dg):
+        return dg * (1 - (gain - 1) ** 2)
+
     def _gain(self, past, sensors):
         if not self.weighted:
             return 1.0, None
         w, b, out = self.importance
         motion = past[..., -sensors:].swapaxes(-2, -1)
         hidden = np.tanh(motion @ w + b)
-        gain = 1 + np.tanh(hidden @ out)
+        gain = self._gain_values(hidden @ out)
         return gain[..., None], (motion, hidden)
 
     def _features(self, x, gain):
@@ -136,7 +142,7 @@ class ContextPredictor(ValuePredictor):
         ]
         if self.weighted:
             motion, h = trace
-            dz = dg * (1 - (gain[..., 0] - 1) ** 2)
+            dz = self._gain_backward(gain[..., 0], dg)
             dx = dz[..., None] * self.importance[2] * (1 - h**2)
             gradients.extend(
                 [

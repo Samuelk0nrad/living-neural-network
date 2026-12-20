@@ -170,6 +170,12 @@ def regret(model, probe):
 
 def measure(init, *, episodes=EPISODES, epochs=EPOCHS, lives=LIVES):
     models = fit(init, episodes=episodes, epochs=epochs)
+    first = 19000 + (init - INITS.start) * LIVES
+    return evaluate(init, models, first, episodes=episodes, lives=lives)
+
+
+def evaluate(init, models, first, *, episodes=EPISODES, lives=LIVES):
+    """Use identical simulated starts and private grids for each model in a matched study."""
     source = source_blocks(init)
     cases = {}
     for case, (model, steps) in models.items():
@@ -181,7 +187,6 @@ def measure(init, *, episodes=EPISODES, epochs=EPOCHS, lives=LIVES):
             "drift": {family: drift(model, data) for family, data in source.items()},
             "trials": [],
         }
-    first = 19000 + (init - INITS.start) * LIVES
     for name, seed in product(SCENARIOS, range(first, first + lives)):
         data, probe = replay(name, seed)
         for case, (model, _) in models.items():
