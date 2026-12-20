@@ -31,8 +31,8 @@ class WireMemory(ValuePredictor):
         current, _ = cell_step(self.cell, earlier, frame.reshape(-1, 1))
         return current.reshape(shape).swapaxes(-1, -2)
 
-    def loss_and_gradients(self, readings, commands, targets, initial=None):
-        """Each loss sees only state preceding this command. Backpropagate through real frames."""
+    def measured_states(self, readings, commands, targets, initial=None):
+        """Prefix states just before each command, using only earlier measurements."""
         n, steps, motors = commands.shape
         sensors = readings.shape[2]
         if readings.shape != (n, steps, sensors) or targets.shape != (n, steps, sensors + 1):
@@ -54,19 +54,29 @@ class WireMemory(ValuePredictor):
             next_state, saved = cell_step(self.cell, prior, frames[:, t].reshape(-1, 1))
             states[:, t + 1] = next_state.reshape(n, wires, self.history)
             caches.append(saved)
+        return states, caches
 
+    def through_history(self, states, caches, direct):
+        """Propagate gradients on prefix states through the measured trajectory."""
+        cell_grad = [np.zeros_like(w) for w in self.cell]
+        future = direct[:, -1].reshape(-1, self.history)
+        for t in range(states.shape[1] - 2, -1, -1):
+            prior = states[:, t].reshape(-1, self.history)
+            future = cell_backward(self.cell, cell_grad, prior, caches[t], future)
+            future += direct[:, t].reshape(-1, self.history)
+        return cell_grad
+
+    def loss_and_gradients(self, readings, commands, targets, initial=None):
+        """Each loss sees only state preceding this command. Backpropagate through real frames."""
+        states, caches = self.measured_states(readings, commands, targets, initial)
+        n, steps, wires, _ = states.shape
+        motors, sensors = commands.shape[-1], readings.shape[-1]
         packed = pack(states.swapaxes(-1, -2), readings).reshape(n * steps, self.history + 1, wires)
         loss, gradients, state_grad = super().loss_and_gradients(
             packed, commands.reshape(-1, motors), targets.reshape(-1, sensors + 1), with_history=True
         )
         direct = state_grad.swapaxes(1, 2).reshape(n, steps, wires, self.history)
-        cell_grad = [np.zeros_like(w) for w in self.cell]
-        future = direct[:, -1].reshape(-1, self.history)
-        for t in range(steps - 2, -1, -1):
-            prior = states[:, t].reshape(-1, self.history)
-            future = cell_backward(self.cell, cell_grad, prior, caches[t], future)
-            future += direct[:, t].reshape(-1, self.history)
-        return loss, gradients + cell_grad
+        return loss, gradients + self.through_history(states, caches, direct)
 
 
 class WireAgent(ValueAgent):

@@ -71,6 +71,18 @@ class ValuePredictor:
         norm = np.hypot(1, error)
         loss = np.mean(norm - 1) + 0.5 * np.mean((value - reward) ** 2)
         g = (value - reward) * (1 - value**2) / len(value)
+        gradients, d_readings, inner = self._value_backward(readings, history, hidden, pooled, g)
+        # A poor reward forecast also trains the same physical prediction.
+        grad = error / (norm * error.size) + SCALE * d_readings
+        if with_history:
+            physical, prior = self.dynamics._backward(cache, grad, with_history=True)
+            if self.motion:
+                prior[:, :, motors:] += (inner @ self.readout[4].T).swapaxes(1, 2)
+            return float(loss), physical + gradients, prior
+        return float(loss), self.dynamics._backward(cache, grad) + gradients
+
+    def _value_backward(self, readings, history, hidden, pooled, g):
+        """Differentiate the shared reward readout given the gradient on its final logit."""
         slope, _, out, _ = self.readout[:4]
         inner = g[:, None, None] * out * (1 - hidden**2) / np.sqrt(readings.shape[1])
         gradients = [
@@ -81,14 +93,7 @@ class ValuePredictor:
         ]
         if self.motion:
             gradients.append(history.reshape(-1, self.history).T @ inner.reshape(-1, len(out)))
-        # A poor reward forecast also trains the same physical prediction.
-        grad = error / (norm * error.size) + SCALE * (inner @ slope)
-        if with_history:
-            physical, prior = self.dynamics._backward(cache, grad, with_history=True)
-            if self.motion:
-                prior[:, :, motors:] += (inner @ self.readout[4].T).swapaxes(1, 2)
-            return float(loss), physical + gradients, prior
-        return float(loss), self.dynamics._backward(cache, grad) + gradients
+        return gradients, inner @ slope, inner
 
 
 class ValueAgent(Agent):

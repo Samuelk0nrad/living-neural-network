@@ -38,7 +38,7 @@ def cell_step(weights, hidden, x):
     return new, (x, z, r, candidate, new)
 
 
-def cell_backward(weights, grads, hprev, saved, future):
+def cell_backward(weights, grads, hprev, saved, future, *, with_input=False):
     """Accumulate the weight gradients and return the gradient on the entering state."""
     x, z, r, candidate, _ = saved
     dn = future * (1 - z)
@@ -54,6 +54,9 @@ def cell_backward(weights, grads, hprev, saved, future):
         grads[gate + 2] += grad.sum(0)
     previous = future * z + z_pre @ weights[1].T + r_pre @ weights[4].T
     previous += drh * r
+    if with_input:
+        # A predicted input can also receive supervision from later steps.
+        return previous, z_pre @ weights[0].T + r_pre @ weights[3].T + cand_pre @ weights[6].T
     return previous
 
 

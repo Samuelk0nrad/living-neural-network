@@ -20,7 +20,10 @@ PASSES = 8
 METHODS = ("frozen", "slow")
 
 
-def sequences(seed, switched):
+def sequences(seed, switched, *, block=1):
+    if block < 1 or 8 % block:
+        raise ValueError("Block size must divide the first allowed switch position")
+
     def prepare(observations, actions, rewards, history):
         n, steps, motors = actions.shape
         delta = np.diff(observations, axis=1)
@@ -33,7 +36,7 @@ def sequences(seed, switched):
         rng = np.random.default_rng([seed, 710, observations.shape[-1], motors])
         mixed = tuple(row.copy() for row in rows)
         for start in range(0, n, 32):
-            cut = int(rng.integers(8, 25))
+            cut = block * int(rng.integers(8 // block, 24 // block + 1))
             source = start + _derangement(rng, 32)
             for column, original in zip(mixed, rows, strict=True):
                 column[start : start + 32, cut:] = original[source, cut:]
