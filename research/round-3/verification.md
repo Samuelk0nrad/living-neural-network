@@ -66,3 +66,36 @@ that helps several seeds and bodies and does not erase a learned skill.
 If gains collide, compare the variants independently. A specialized win
 can justify a layer experiment even if a different core stays the current
 general baseline. Every parked idea belongs in the [tree](../TREE.md).
+
+### Do two good changes work together?
+
+Measure all four conditions on the same initial bodies and compare
+before averaging. The table lists the two planned comparisons.
+
+| Base | Only A | Only B | A and B |
+|---|---|---|---|
+| Planner | Steady | Reflex2 over Planner | Reflex2 over Steady |
+| Steady | Belief over Steady | Echo | Belief over Echo |
+
+The first separates a change to the core from a change to the balance
+loop. Repeat Planner on the six common lives under `planner-controls`.
+The original aggregate record lacks some individual scores. Check its
+existing curves and metrics before using the repeat. The second asks
+whether smoothing helps a model that already carries recent readings and
+commands. Report it on noisy bodies and separately when a sensor is lost
+or changes. The new cohort for the second cross is seeds 3–5 on the three
+rough vector bodies. Record the two original comparisons alongside it.
+
+For each body, calculate the change from adding A on top of B and subtract
+the change from adding A on its own. This is the interaction. A negative
+value alone is insufficient to reject the combination. Both additions can
+help the same examples and leave little room for the second. Inspect
+the combined score relative to each component on each seed. Do not mix
+a new seed cohort or a new simulation length into a single contrast.
+
+```sh
+export PYTHONPATH=.
+uv run python research/tools/interaction.py planner-controls steady reflex2 reflex2-steady
+uv run python research/tools/interaction.py steady belief-steady echo echo-belief
+uv run python research/tools/interaction.py steady-fresh belief-steady-fresh echo-fresh echo-belief-fresh
+```

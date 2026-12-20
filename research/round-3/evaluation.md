@@ -115,3 +115,38 @@ combined controller. A new component should keep ordinary plug events,
 working bodies and motor adaptation intact, with regressions listed per
 seed. A branch without a repeatable gain leaves its code, failure and next
 ideas in the tree.
+
+### Which test can select a maneuver?
+
+The intervention study asks two different questions. A four-second copy
+can show whether a change of command affected a particular impact. The
+next ten minutes show whether that command leaves the pilot in a better
+position for the next turn. After the first different action, the two
+flights can face different obstacles and even spend different amounts
+of time recovering. The length of a rescue sequence matters, too.
+
+[Ross, Gordon and Bagnell](https://proceedings.mlr.press/v15/ross11a.html)
+analyze the learning problem that arises when earlier decisions determine
+later examples. They study imitation. This lab has no demonstrator, but
+the dependence of later observations on earlier actions still applies.
+[Waymo's Waymax](https://waymo.com/research/waymax/) separates replayed
+traffic from simulated reactions to a changed situation. Here the obstacles
+stay fixed. The position, momentum and next warning change with the pilot.
+Use copies to diagnose action effects, then require a complete free-running
+trial before accepting an intervention.
+
+A second question is whether a movement cue should always have the same
+effect. In [Reiser and Dickinson's tethered fly study](https://pubmed.ncbi.nlm.nih.gov/23197097/)
+slow visual expansion could attract a fly while rapid expansion elicited
+avoidance. Our range readings are a different signal from the optical flow
+in that study. The transferable question is whether a change should be
+judged relative to motion the animal itself caused. Test the interaction
+of movement and the unexpected part of a reading, with matches for speed,
+starting distance and warning count. The learner would need to discover
+that relation from the stream. A sensor label or known obstacle position
+is allowed only in the diagnostic.
+
+For the next steering trial, record progress, crashes, targets and average
+feeling on the **whole route**. A short local advantage alone cannot
+justify shipping a maneuver. On clean public tests, an improvement that
+vanishes on a new set of layouts is a reason to stop or simplify.

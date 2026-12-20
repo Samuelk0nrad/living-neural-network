@@ -219,7 +219,7 @@ second run reproduced its first numbers exactly.
 ├─ 1.3  reflex       open        a learned reflex that holds the body: the quadcopter hovers
 │  └─ 1.3.1 reflex2  RUNNING     the same reflex, carrying out requests: fly to the ball
 ├─ 1.4  belief       open        estimates help sonar and a failed camera, verification under way
-└─ leaves L1 to L25, L33 to L40, L48 to L87: ideas, including those now being tested
+└─ leaves L1 to L25, L33 to L40, L48 to L89: ideas, including those now being tested
 S1   stack           combined    eyes → reflex2 → belief → steady, one controller across bodies
 2    reinforcer      open        trial and error with a dopamine signal
 ├─ 2.1  reinforcer2  parked      the repaired learner with a one-step model; one attempt, pass mark 0.40
@@ -1756,6 +1756,18 @@ experiments that could rule these ideas out. They wait for a free place.
   the cross terms between two sensors when one disappears. Compare
   predictions after a return against the original dense model, wire by wire.
 
+- **L88. Charge an action for the next recovery.** Keep track of what
+  happened after the immediate improvement, including any sequence of
+  failed launches. Compare the change in feeling over several durations
+  on copies and then on free-running flights. An improved four-second
+  prediction cannot by itself decide which pilot to keep.
+- **L89. Turn away only from unexpected closing motion.** Estimate how a
+  reading should change under the current command. Compare normal progress
+  toward a target with a rapid, unexplained change. The [insect analogy
+  and controls](round-3/evaluation.md#which-test-can-select-a-maneuver)
+  motivate a test. It might mistake a wanted approach for danger or suffer
+  from delayed readings. Keep separate matches for speed and alert count.
+
 ### Ideas about the test bench
 
 Done since round 1: junk devices, memory measured in the first seconds after a return,
@@ -2185,3 +2197,21 @@ the trap, and a rule: forget physics fast, keep values.
   ones, keeping the seed cohorts and independent checkpoint labels. The
   first complete route comparison survived and was kept. The first compact
   restart comparison had no completed record and was started from birth.
+
+- **20 December, the path changed.** The [first six complete route comparisons](round-3/flight-evidence.md#following-the-changed-flight-for-ten-minutes)
+  found 187 impacts after reversing the last request and 142 without it.
+  Both pilots reached three targets. Neither release nor a random change
+  reduced total impacts. Keep this rule out of the controller. A separate
+  cohort tests the same choices. L88 and L89 record ways to follow up.
+- **20 December, all 142 approaches.** The [timing experiment](round-3/flight-evidence.md#timing-check-on-the-three-fresh-seeds)
+  checked 69,200 unchanged steps. In 72 of 74 short flights the request
+  never reached the reflex in the last half-second. Of 68 longer flights,
+  53 ended against internal obstacles. A selector with full knowledge of
+  the future could avert 50 by acting two seconds in advance. A real
+  controller still has to discover when and how to act. Separate early
+  recovery from navigation in the next two flight tests.
+- **20 December, testing combinations.** The [four-way comparison](round-3/verification.md#do-two-good-changes-work-together)
+  measures each change separately, together and against the same parent.
+  Individual scores are missing from the old Planner record on several
+  common tasks. Remeasure those six lives for the comparison with Steady
+  and Reflex2. A separate comparison tests Belief and Echo together.

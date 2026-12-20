@@ -312,3 +312,64 @@ Negating the most recent request avoided 11, 11, 12 and 13. In the 24
 short flights, 22 did not pass a request to the loop in the last half
 second. Only one could be kept clear through the following second. A
 warning can only help if some action is still possible.
+
+### Following the changed flight for ten minutes
+
+The first six routes produced a reversal. Negating the last movement
+request reduced four-second windows with collisions on the old path, but
+led to **45 more actual impacts** on the continuing flights. The target
+count stayed at three. The first six trials span one hour of control per
+choice. Each unchanged copy matched 30,000 original ticks.
+
+| Request | Crashes by seed | Total crashes | Targets | Airborne | Mean feeling | Alerts |
+|---|---|---:|---:|---:|---:|---:|
+| Unchanged | 18, 18, 16, 26, 19, 45 | 142 | 3 | 96.03% | −0.02285 | 258 |
+| Negate last | 41, 17, 16, 48, 11, 54 | 187 | 3 | 94.79% | −0.06922 | 338 |
+| Release | 14, 19, 20, 48, 27, 69 | 197 | 4 | 94.50% | −0.05418 | 336 |
+| Random, same size | 39, 19, 11, 17, 17, 46 | 149 | 3 | 95.84% | −0.04997 | 295 |
+
+Two layouts improved under reversal, one tied and three got worse.
+The changed routes triggered more warnings. That alone cannot distinguish
+a worse route from repeated bad launches or an unfortunate approach to the
+next target. The controller does not use this rule. The experiment keeps
+exactly the same four treatments for its last six layouts. See [the rationale](evaluation.md#which-test-can-select-a-maneuver).
+
+### Timing check on the three fresh seeds
+
+Of 90 late impacts on the new layouts, 50 came within three seconds of
+a launch. Not one of the half-second alternatives reached the balance loop
+for any of those 50. Of the 40 remaining approaches, the best request in
+hindsight could avert 19 at half a second, 23 at one second, 28 at two
+seconds and 25 at three seconds. Having more lead does not guarantee that a
+fixed half-second push is useful. On seed 5 alone there were 34 short
+flights. The crashes are concentrated in a few sequences.
+
+Together the two timing studies matched 69,200 unchanged ticks across
+346 copies. All 74 short cases really did follow a launch within three
+seconds. None was classified short just because it crossed the midpoint.
+Use the same 68 longer approaches in every row labelled matched.
+
+| Cases | Lead | Impacts | Loop never received request | Median largest displacement | Negate last, rescues | Best in hindsight, rescues |
+|---|---:|---:|---:|---:|---:|---:|
+| Short | 0.5 s | 74 | 72 | 0 cm | 1 | 1 |
+| Matched | 0.5 s | 68 | 7 | 7.1 cm | 25 | 34 |
+| Matched | 1 s | 68 | 2 | 15.5 cm | 24 | 41 |
+| Matched | 2 s | 68 | 0 | 22.5 cm | 31 | 50 |
+| Matched | 3 s | 68 | 0 | 30.2 cm | 32 | 47 |
+
+| Cases | Floor | Internal obstacle | Wall | Ceiling |
+|---|---:|---:|---:|---:|
+| Short | 33 | 22 | 18 | 1 |
+| Matched | 8 | 53 | 5 | 2 |
+
+The first engineering question is whether a learned motor loop can take
+control promptly after a restart. The second is whether a pilot already
+in control can choose a better route. Penalize both failures during
+evaluation, but separate them when diagnosing the cause. The larger
+counts in hindsight rely on future information and are not scores for
+a usable avoidance controller.
+
+```sh
+PYTHONPATH=. uv run python research/tools/flight_timing.py --show 0 1 2 3 4 5
+PYTHONPATH=. uv run python research/tools/flight_follow.py --show 0 1 2 3 4 5
+```

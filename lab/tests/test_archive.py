@@ -1,5 +1,7 @@
 """Restoring an existing life must not advance, resample or replace any device."""
 
+import asyncio
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -11,7 +13,9 @@ import numpy as np
 from lab.tests.test_watch import frame
 from lab.watch.__main__ import main
 from lab.watch.archive import LifeFile
+from lab.watch.server import make_app
 from lab.watch.session import Session
+from lab.watch.storage import LiveSession
 
 
 def equal_signals(a, b):
@@ -27,6 +31,44 @@ class SavedLifeTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+
+    def test_save_button_uses_the_same_session_as_the_real_socket(self):
+        async def interact(session):
+            app = make_app(session)
+            inbound, frames = asyncio.Queue(), asyncio.Queue()
+
+            async def send(message):
+                if message["type"] == "websocket.send":
+                    frames.put_nowait(json.loads(message["text"]))
+
+            scope = {"type": "websocket", "path": "/ws", "headers": [], "scheme": "ws",
+                     "query_string": b"", "root_path": "", "http_version": "1.1"}
+            async with app.router.lifespan_context(app):
+                inbound.put_nowait({"type": "websocket.connect"})
+                task = asyncio.create_task(app(scope, inbound.get, send))
+                try:
+                    async with asyncio.timeout(10):
+                        self.assertEqual((await frames.get())["type"], "hello")
+                        for cmd in ({"type": "step", "ticks": 5}, {"type": "save"}):
+                            inbound.put_nowait({"type": "websocket.receive", "text": json.dumps(cmd)})
+                        while True:
+                            message = await frames.get()
+                            if message["type"] == "frame" and message["saved"]["tick"] is not None:
+                                self.assertEqual(message["saved"]["tick"], 5)
+                                self.assertEqual(message["saved"]["label"], "bird")
+                                break
+                finally:
+                    inbound.put_nowait({"type": "websocket.disconnect", "code": 1000})
+                    await task
+
+        with LifeFile("bird", self.root) as file:
+            s = LiveSession("stack", "tracker", 4, archive=file)
+            s.running = False
+            asyncio.run(interact(s))
+            self.assertFalse(s.thread.is_alive())
+        with LifeFile("bird", self.root) as file:
+            saved = LiveSession(archive=file)
+            self.assertEqual((saved.spec, saved.ticks, saved.running), ("stack", 5, False))
 
     def test_exact_return_to_previous_body_with_same_wiring_shadows_and_randomness(self):
         with LifeFile("bird", self.root) as file:

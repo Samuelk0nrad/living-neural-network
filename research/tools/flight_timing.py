@@ -8,12 +8,13 @@ future. No timing information is available to the controllers under test.
 """
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 
 import numpy as np
 
 from research.tools.flight_actions import DT, PUSH, STEPS, SAVE, course, probes, summarize
+from research.tools.flight_paths import nearest
 
 
 LEADS = tuple(round(t / DT) for t in (.5, 1, 2, 3))
@@ -67,6 +68,16 @@ def assess(rows, lead):
                 preventable=summarize(rows, "any_clear", horizon)["prevented"], avoided=avoid)
 
 
+def surfaces(movie, windows):
+    """Count each actual impact once, even when it was tested at four lead times."""
+    tags = {row["impact"]: row["paired"] for row in windows}
+    counts = Counter((tags[f["tick"]], nearest(f, movie["room"]))
+                     for f in movie["frames"] if f["tick"] in tags)
+    if counts.total() != len(tags):
+        raise ValueError("Missing or repeated impact frame")
+    return counts
+
+
 def show(runs):
     grouped = defaultdict(list)
     for run in runs:
@@ -90,6 +101,7 @@ def main():
     mode.add_argument("--show", type=int, nargs="+")
     args = parser.parse_args()
     runs = []
+    counts = Counter()
     for seed in args.run or args.show:
         path = SAVE / f"flight-timing-{seed}.json"
         if args.run:
@@ -100,13 +112,20 @@ def main():
         else:
             result = json.loads(path.read_text())
         ident, movie = course(seed)
+        starts = incidents(movie)
         if (result["seed"] != seed or result["replay"] != ident or result["dt"] != DT
                 or tuple(result["lead_ticks"]) != LEADS or result["push_ticks"] != PUSH
                 or result["window_ticks"] != STEPS or result["checked_ticks"] != len(result["windows"]) * STEPS
-                or [row["tick"] for row in result["windows"]] != sorted(incidents(movie))):
+                or [row["tick"] for row in result["windows"]] != sorted(starts)
+                or any(row["outcomes"]["continue"]["first"] != row["lead"] or
+                       any(row[k] != expected for k, expected in starts[row["tick"]].items())
+                       for row in result["windows"])):
             raise ValueError("Incorrect flight, times or coverage")
+        counts.update(surfaces(movie, result["windows"]))
         runs.append(result)
     show(runs)
+    for paired, title in ((False, "Short"), (True, "Matched")):
+        print(title, {k: counts[paired, k] for k in ("floor", "obstacle", "wall", "ceiling", "ambiguous")})
 
 
 if __name__ == "__main__":
