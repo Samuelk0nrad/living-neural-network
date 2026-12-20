@@ -8,8 +8,9 @@ The project lead (the AI that runs the builds) keeps this file up to date: whene
 branch is started, parked, measured or closed, and whenever new ideas arrive.
 
 **Last update 20 December 2026.** Three active builds, all with Codex. The
-camera experiment and the steering reflex have resumed. The new core `echo`
-tests whether a brain can learn its motors from noisy, delayed readings.
+camera branch has a first complete hand-in. Its controls and the steering
+reflex tests are running. The code of `echo` is fixed for its tests on
+noisy, delayed readings and on ordinary bodies.
 `belief` was handed in on 19 December. Its independent check is running.
 The first memory scores used a 30-second window. The revised scores are
 being measured on the same trajectories. The diary and earlier experiments
@@ -218,7 +219,7 @@ second run reproduced its first numbers exactly.
 ├─ 1.3  reflex       open        a learned reflex that holds the body: the quadcopter hovers
 │  └─ 1.3.1 reflex2  RUNNING     the same reflex, carrying out requests: fly to the ball
 ├─ 1.4  belief       open        estimates help sonar and a failed camera, verification under way
-└─ leaves L1 to L25, L33 to L40, L48 to L83: ideas, including those now being tested
+└─ leaves L1 to L25, L33 to L40, L48 to L85: ideas, including those now being tested
 S1   stack           combined    eyes → reflex2 → belief → steady, one controller across bodies
 2    reinforcer      open        trial and error with a dopamine signal
 ├─ 2.1  reinforcer2  parked      the repaired learner with a one-step model; one attempt, pass mark 0.40
@@ -1731,6 +1732,17 @@ experiments that could rule these ideas out. They wait for a free place.
   unlikely. The point of the test is whether the order carries useful
   information about how the body entered the situation.
 
+- **L84. How much time does a change of direction need?** Test the same
+  collisions at known lead times, including cases with no response at all.
+  An alarm that works a fraction of a second before impact is of little
+  help if the body needs two seconds to turn. Compare with the time a
+  warning can provide without raising an unreasonable number of false alarms.
+- **L85. Learn when a request reached the motors.** Estimate which parts of
+  a movement request can actually change the resulting motor commands.
+  Compare a planner using that estimate against one that assumes every
+  request is obeyed. An error in the estimate could discourage precisely
+  the new movements needed to escape. Re-probe when confidence is low.
+
 ### Ideas about the test bench
 
 Done since round 1: junk devices, memory measured in the first seconds after a return,
@@ -2115,3 +2127,16 @@ the trap, and a rule: forget physics fast, keep values.
   the old measurement. Across planner, steady and reinforcer, the lead
   checked 1,485,000 valence values. The [open baselines](tools/open_lives.py)
   keep both the exam and fresh cohorts out of the builder's comparison.
+
+- **20 December, first intervention results.** In [117 paired copies](round-3/flight-evidence.md)
+  from the first three obstacle flights, reversing the last movement request
+  avoided nine four-second windows with collisions and introduced five.
+  The effect reversed sign on one seed. Reordering recent commands changed
+  no collision outcomes at either cutoff. See L84–L85 for the next checks.
+- **20 December, frozen code.** The [Eyes hand-in](results/eyes-builder.json)
+  scored 0.66041 on the two camera lives. The basic picture and sound
+  measurements matched the parent. Random filters, fresh layouts and the
+  independent full run are separate checks. [Echo](../lab/brains/echo.py)
+  is fixed at source digest
+  `97615225d4660d83c92fd7d75ebe7036afb06875856aaad5e0886f94b208b54c`.
+  Matching fresh-seed runs on three rough and three ordinary bodies began.

@@ -65,7 +65,7 @@ def state(body, valence):
                            [body.down, body.crashes, body.reached, valence]])
 
 
-def future(brain, world, seed, senses, valence, commands):
+def future(brain, world, seed, senses, valence, commands, *, track_ticks=0):
     """Take a fresh copy of the complete state, including both random streams."""
     model, body = deepcopy((brain, world))
     wiring = Wiring(seed, "#0")
@@ -97,6 +97,8 @@ def future(brain, world, seed, senses, valence, commands):
             first = i + 1
         if commands is None:
             trace.append(state(body, valence))
+        elif i < track_ticks and (first is None or first == i + 1):
+            trace.append(body.pos.copy())
         total += valence
     if wiring.faults or not np.isfinite(total):
         raise ValueError("Invalid trial in copied body")
@@ -107,45 +109,71 @@ def future(brain, world, seed, senses, valence, commands):
     return row, trace
 
 
-def run(seed, limit):
+def course(seed):
     name = BASE if seed <= 2 else BASE + "-fresh"
     data = json.loads((ROOT / "results" / f"{name}.json").read_text())
     ident = data["lives"]["course"]["replay_per_seed"][data["seeds"].index(seed)]
     movie = load_recording(ident)
     if (movie["seed"], movie["life"], movie["brain"], movie["dt"]) != (seed, "course", "reflex2:inner='tumble'", DT):
         raise ValueError("This diagnostic needs the original clean mixed-room tumble flights.")
-    starts = set(moments(signals(movie), limit))
+    return ident, movie
+
+
+def probes(movie, starts, *, track_until_impact=False):
+    """Run disposable futures at specified ticks, including overlapping intervals."""
+    seed = movie["seed"]
     frames = {f["tick"]: f for f in movie["frames"]}
-    brain = load(data["brain"])(seed)
+    brain = load(movie["brain"])(seed)
     history = deque(maxlen=PUSH)
-    expected = deque()
+    expected = {}
     rows = []
 
     def observe(tick, world, senses, actions, valence):
         elapsed = tick + 1
-        if expected and not np.array_equal(expected.popleft(), state(world, valence)):
-            raise ValueError(f"Unchanged copy diverged at tick {elapsed}")
+        if elapsed in expected:
+            actual = state(world, valence)
+            for prediction in expected.pop(elapsed):
+                if not np.array_equal(prediction, actual):
+                    raise ValueError(f"Unchanged copy diverged at tick {elapsed}")
+        if elapsed in frames:
+            view = world.view()
+            if any(view[k] != frames[elapsed][k] for k in ("pos", "rot", "target", "rays", "crashes", "reached")):
+                raise ValueError(f"Replay diverged at tick {elapsed}")
         history.append(brain._vector(brain.inner.command))
         if elapsed not in starts:
             return
-        view = world.view()
-        if any(view[k] != frames[elapsed][k] for k in ("pos", "rot", "target", "rays", "crashes", "reached")):
-            raise ValueError(f"Replay diverged at tick {elapsed}")
-        if expected or len(history) != PUSH:
-            raise ValueError("Overlapping or incomplete probes")
+        if len(history) != PUSH:
+            raise ValueError("Incomplete request history")
         outcomes = {}
+        positions = None
         for label, sequence in menu(history, seed, elapsed).items():
-            row, trace = future(brain, world, seed, senses, valence, sequence)
+            row, trace = future(brain, world, seed, senses, valence, sequence,
+                                track_ticks=0 if positions is None else len(positions))
             outcomes[label] = row
             if label == "continue":
-                expected.extend(trace)
+                for when, prediction in enumerate(trace, elapsed + 1):
+                    expected.setdefault(when, []).append(prediction)
+                if track_until_impact:
+                    if row["first"] is None:
+                        raise ValueError("The timed probe must include a collision")
+                    positions = np.asarray(trace)[:row["first"], :3]
+            elif track_until_impact:
+                # Compare only until the first contact in either trajectory.
+                delta = np.asarray(trace) - positions[:len(trace)]
+                row["max_distance"] = float(np.linalg.norm(delta, axis=1).max())
         rows.append(dict(tick=elapsed, engaged=bool(brain.engaged), outcomes=outcomes))
         if len(rows) % 10 == 0:
-            print(f"seed {seed} · {len(rows)} of {len(starts)} alerts", flush=True)
+            print(f"seed {seed} · {len(rows)} of {len(starts)} probes", flush=True)
 
     record = live(LIVES["course"], seed, brain, watch=observe)
     if record.error or record.faults or expected or len(rows) != len(starts):
         raise ValueError(record.error or "Incomplete or faulty reproduction")
+    return rows
+
+
+def run(seed, limit):
+    ident, movie = course(seed)
+    rows = probes(movie, moments(signals(movie), limit))
     return dict(seed=seed, replay=ident, threshold=limit, dt=DT, push_ticks=PUSH,
                 window_ticks=STEPS, checked_ticks=len(rows) * STEPS, windows=rows)
 

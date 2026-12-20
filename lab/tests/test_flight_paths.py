@@ -12,10 +12,38 @@ from lab.replay import Recorder
 from lab.suite import DT, LIVES
 from research.tools.flight_actions import PUSH, SIGNAL, STEPS, future, menu, moments, state, summarize
 from research.tools.flight_paths import audit, nearest
+from research.tools.flight_timing import LEADS, assess, incidents
 from research.tools.flight_warnings import Trial, count, quiet, signals, thresholds
 
 
 class PathTests(unittest.TestCase):
+    def test_timing_pairs_same_impacts_and_separates_short_flights(self):
+        film = {"ticks": 2000, "frames": [
+            {"tick": t, "down": x} for t, x in (
+                (1, False), (1020, True), (1030, True), (1050, False),
+                (1090, True), (1110, False), (1260, True), (1290, False),
+                (1830, True), (1860, False),
+            )
+        ]}
+        starts = incidents(film)
+        # Too early, one short flight, a full match, then an incomplete window.
+        self.assertEqual(starts.pop(1090 - LEADS[0]),
+                         dict(impact=1090, lead=LEADS[0], paired=False))
+        self.assertEqual(starts, {1260 - lead: dict(impact=1260, lead=lead, paired=True)
+                                  for lead in LEADS})
+
+    def test_timing_counts_a_rescue_only_through_the_extra_second(self):
+        rows = []
+        for late, size in ((75, .2), (76, .4), (25, 0.)):
+            rows.append({"outcomes": {"continue": {"first": 25, "mean_valence": 0.},
+                                      "release": {"first": late, "mean_valence": .1,
+                                                  "modified_ticks": 0 if size == 0 else 25,
+                                                  "max_distance": size}}})
+        results = assess(rows, LEADS[0])
+        self.assertEqual(results["preventable"], 1)
+        self.assertEqual(results["unavailable"], 1)
+        self.assertEqual(results["median"], .2)
+
     def test_trial_selection_uses_the_cue_and_a_refractory_period_only(self):
         times = np.array([3., 10., 10.1, 10.2, 14., 14.1, 14.2, 16., 16.1])
         trial = Trial(0, times, {SIGNAL: np.ones(len(times))}, 10., 20., np.array([]), np.array([]))

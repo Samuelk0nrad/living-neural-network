@@ -183,3 +183,60 @@ uv run python research/tools/flight_warnings.py reflex2-tumble --test reflex2-st
 uv run python research/tools/flight_actions.py --run 0 1 2
 uv run python research/tools/flight_actions.py --run 3 4 5
 ```
+
+### Development results for the requests
+
+Across seeds 0–2 there were 117 eligible alerts. Balance was engaged at
+107 of them. Every one of the 23,400 ticks in the unchanged copies matched
+the uninterrupted flight. A crash here means a window with at least one
+impact, even if it contained more.
+
+| Request | By one second | By four seconds | Avoided by four seconds | New by four seconds | Change in mean valence |
+|---|---:|---:|---:|---:|---:|
+| Unchanged | 23 | 39 | 0 | 0 | 0 |
+| Release | 15 | 39 | 2 | 2 | −0.00113 |
+| Negate last | 16 | 35 | 9 | 5 | +0.00566 |
+| Random, same size | 20 | 40 | 2 | 3 | −0.00740 |
+| Reverse and negate history | 16 | 35 | 9 | 5 | +0.00625 |
+| Shuffle and negate history | 16 | 35 | 9 | 5 | +0.00638 |
+| Best in hindsight, including individual axes | 13 | 26 | 13 | 0 | +0.03181 |
+
+Negating the last request avoided 2, 1 and 6 windows while causing 1, 3
+and 1 new windows, respectively. On seed 1 it made things worse. Negating
+the last request and the two history variants all changed exactly the same
+windows at both cutoffs. The order of recent requests adds no evidence of
+a benefit on this test. Release looks more useful over one second than
+over four. Counting only the first second can reward postponing a crash.
+The balance loop never received the alternative during the half-second
+intervention in 11 of the 23 windows with an impact by one second.
+
+### How early could one of these actions help?
+
+The [timing study](../tools/flight_timing.py) uses the known crash times
+in the original flights. It explicitly gives the experiment two advantages
+a flying robot would lack. It knows when the impact will happen and it
+can select the best of several futures. The intervention itself has no
+such information. It uses the same fixed half-second commands as above.
+
+In the second half of six trials there are 68 impacts with at least three
+seconds since both the midpoint and the latest launch. For **each of the
+same 68 impacts**, start the intervention 0.5, 1, 2 and 3 seconds beforehand.
+Keep the other 74 impacts in a separate group at 0.5 seconds only. A shorter
+flight cannot be tested at all four lead times. Require an intact four-second
+copy even at the shortest lead. No late impacts in these six recordings
+are lost to that requirement.
+
+Count a success only if no impact occurs through one second after the
+original crash. An earlier crash also counts as a failure. Check the
+natural trajectory tick by tick, including the overlaps, and require the
+first impact in every unchanged copy to occur at exactly the planned tick.
+Measure the largest distance between the unchanged and any changed copy,
+only up to the first collision in either, then take the median across
+incidents. A request can reach the balance loop and still have little
+effect. Zero request calls and small displacements are distinct diagnoses.
+
+```sh
+export PYTHONPATH=.
+uv run python research/tools/flight_timing.py --run 0 1 2
+uv run python research/tools/flight_timing.py --run 3 4 5
+```
