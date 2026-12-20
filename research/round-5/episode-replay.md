@@ -56,8 +56,9 @@ signature is computed once for both methods and never recomputed. It is not
 used to change the learner's update.
 
 For **uniform**, use standard reservoir admission over eligible blocks: fill
-empty slots, then for the nth eligible block draw uniformly from `[0, n]` and
-replace only when the draw is below 16. For **diverse**, when full, calculate
+empty slots, then for the nth eligible block (one-based, n > 16) draw an
+integer uniformly from `[0, n)` and replace that slot only when the draw is
+below 16. The replacement probability is exactly 16/n. For **diverse**, when full, calculate
 cosine similarities between the candidate signature and all retained
 signatures. Identify the retained block with the greatest mean cosine similarity
 to the other retained blocks (the most redundant block). Replace it only if
