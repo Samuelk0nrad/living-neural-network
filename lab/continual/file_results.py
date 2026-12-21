@@ -21,7 +21,7 @@ from .command_interval import DURATION
 GOALS = ("ring", "feedback", "reversal", "moving", "moving_benefit")
 CHOICE = study.FOLDER / "file-choice.md"
 OUTPUT = study.FOLDER / "file-results.md"
-NAMES = motion_results.NAMES
+NAMES = {**motion_results.NAMES, "delayed_tanks_after": "Tanks after target swap, 40 ms delay"}
 
 
 def arrays(data, chosen=None):
@@ -168,10 +168,39 @@ def summarize(data, chosen):
     return {"chosen": chosen, "comparisons": comparisons, "failures": failures, "decision": outcome}
 
 
+def dashboard():
+    """Adapt the fixed-file study to the shared reward chart. A sample here is one starting seed."""
+    chosen = choose(json.loads(study.SOURCE.read_text()))[0]
+    if chosen != 341:
+        raise ValueError("The chosen file and viewer registry disagree")
+    summary = summarize(json.loads(study.CONFIRMATION.read_text()), chosen)
+    aliases = {chosen: "selected", study.CURRENT: "candidate", study.PREVIOUS: "immediate"}
+    scores, comparisons, failures = {}, {}, {}
+    for i, rows in summary["comparisons"].items():
+        comparisons[aliases[i]] = rows
+        scores[aliases[i]] = {k: v["old"] for k, v in rows.items()}
+        scores["selected"] = {k: v["new"] for k, v in rows.items()}
+    for i, counts in summary["failures"].items():
+        failures[aliases[i]] = {
+            prefix + k: v
+            for key, prefix in (("trials", ""), ("delayed", "delayed_"))
+            for k, v in zip(transfer_check.FAILURES, counts[key], strict=True)
+        }
+    return {
+        "labels": {"selected": "Fit 341 · 80 ms", "candidate": "Fit 460 · 80 ms", "immediate": "Fit 380 · 100 ms"},
+        "names": {k: NAMES[k] for k in scores["selected"]},
+        "starts": len(study.FRESH),
+        "scores": scores,
+        "comparisons": comparisons,
+        "failures": failures,
+        "decision": summary["decision"],
+    }
+
+
 def report(summary):
     chosen = summary["chosen"]
     decision = summary["decision"]
-    names = {**NAMES, "delayed_tanks_after": "Tanks after target swap, 40 ms delay"}
+    names = NAMES
     lines = [
         "# Which file works better on fresh starts?",
         "",
