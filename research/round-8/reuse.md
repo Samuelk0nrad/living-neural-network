@@ -28,6 +28,24 @@ body starts used for the other stage comparisons. Separate pools
 double the simulation budget needed from scratch. They do not
 establish transfer to a different generator or an actual robot.
 
+## How much does each body contribute?
+
+This descriptive check compares with Fresh start at 40 ms.
+We added it after seeing the differences across bodies.
+Each row omits one body and recomputes the mean reward change
+on the other six. Intervals resample the twelve training pairs.
+The decision still uses all seven bodies.
+
+| Omitted body | Change on this body | Mean on the other six | 95% interval | Fits ahead |
+| --- | ---: | ---: | ---: | ---: |
+| Telescoping arm | +0.20852 | +0.00649 | [-0.00328, +0.01598] | 9 |
+| Reaching arm | -0.01404 | +0.04359 | [+0.02623, +0.05984] | 11 |
+| Planar drone | -0.00016 | +0.04127 | [+0.02467, +0.05675] | 11 |
+| Cart and pole | +0.00961 | +0.03965 | [+0.02340, +0.05518] | 11 |
+| Tracker | +0.03514 | +0.03539 | [+0.01945, +0.05063] | 11 |
+| Quadcopter | +0.00991 | +0.03960 | [+0.02234, +0.05550] | 11 |
+| Rover | -0.00149 | +0.04150 | [+0.02902, +0.05320] | 11 |
+
 ## Decision
 
 - Ordinary improvement in at least ten training pairs — false

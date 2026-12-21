@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import control_results, file_trials, motion_results
+from .. import control_results, file_trials, motion_results, screen
 from .. import latency_results as paired
 from ..attention import confirm_results, motion, scale, scale_choice
 from ..attention.scale_choice import table
@@ -154,6 +154,41 @@ def examples(raw, protocol, folder=None, *, copy=False):
             stages.physics_check(net, init, model)
 
 
+def sensitivity(summary, protocol, reference):
+    """Describe dependence on each body without changing the registered seven-body average."""
+    rows = summary["comparisons"][reference]
+    gains = np.array([[rows[f"delayed_{body}"]["by_init"][str(i)] for i in protocol.INITS] for body in screen.BODIES])
+    np.testing.assert_allclose(gains.mean(), rows["delayed"]["gain"], atol=1e-14)
+    draws = np.random.default_rng(protocol.settings()["resampling"]).integers(
+        len(protocol.INITS), size=(20_000, len(protocol.INITS))
+    )
+    lines = [
+        "## How much does each body contribute?",
+        "",
+        f"This descriptive check compares with {summary['labels'][reference]} at 40 ms.",
+        "We added it after seeing the differences across bodies.",
+        "Each row omits one body and recomputes the mean reward change",
+        "on the other six. Intervals resample the twelve training pairs.",
+        "The decision still uses all seven bodies.",
+        "",
+        table("Omitted body", "Change on this body", "Mean on the other six", "95% interval", "Fits ahead"),
+        table("---", "---:", "---:", "---:", "---:"),
+    ]
+    for j, body in enumerate(screen.BODIES):
+        remaining = np.delete(gains, j, axis=0).mean(axis=0)
+        low, high = np.quantile(remaining[draws].mean(axis=1), [0.025, 0.975])
+        lines.append(
+            table(
+                summary["names"][body],
+                f"{gains[j].mean():+.5f}",
+                f"{remaining.mean():+.5f}",
+                f"[{low:+.5f}, {high:+.5f}]",
+                int((remaining > 0).sum()),
+            )
+        )
+    return [*lines, ""]
+
+
 def report(summary, protocol):
     method, model = study.CASES[protocol.chosen]
     lines = [
@@ -214,6 +249,7 @@ def report(summary, protocol):
         "The decision below concerns the comparison with Restart only.",
         "The experiment does not authorize replacing any deployed model.",
         "",
+        *sensitivity(summary, protocol, "cold"),
         *motion_results.tables(summary, protocol, "physics", "Pass against Restart"),
         "",
         "[New training examples](reuse.md) · [Movement and decision checks](stages-decisions.md) · [Additional runs](data/stages.json) · [Reproduction](reproduce.md)",
@@ -272,6 +308,7 @@ def reuse_report(summary, obs, protocol):
         "double the simulation budget needed from scratch. They do not",
         "establish transfer to a different generator or an actual robot.",
         "",
+        *sensitivity(summary, protocol, "reusestart"),
         *motion_results.tables(summary, protocol, "reuse", "Pass against Fresh start"),
         "",
         "[All stage visits](data/stages.json) · [Repeated choices](data/stages-decisions.json) · [Reproduction](reproduce.md)",

@@ -43,6 +43,24 @@ The first row is the primary comparison. Other rows are descriptive.
 The decision below concerns the comparison with Restart only.
 The experiment does not authorize replacing any deployed model.
 
+## How much does each body contribute?
+
+This descriptive check compares with Cold at 40 ms.
+We added it after seeing the differences across bodies.
+Each row omits one body and recomputes the mean reward change
+on the other six. Intervals resample the twelve training pairs.
+The decision still uses all seven bodies.
+
+| Omitted body | Change on this body | Mean on the other six | 95% interval | Fits ahead |
+| --- | ---: | ---: | ---: | ---: |
+| Telescoping arm | +0.18742 | +0.00838 | [-0.00355, +0.02011] | 8 |
+| Reaching arm | -0.00214 | +0.03998 | [+0.02815, +0.05151] | 12 |
+| Planar drone | -0.00111 | +0.03981 | [+0.02641, +0.05405] | 11 |
+| Cart and pole | +0.00922 | +0.03808 | [+0.02521, +0.05144] | 11 |
+| Tracker | +0.03230 | +0.03424 | [+0.02114, +0.04837] | 11 |
+| Quadcopter | -0.00491 | +0.04044 | [+0.02705, +0.05422] | 11 |
+| Rover | +0.01694 | +0.03680 | [+0.02713, +0.04697] | 12 |
+
 ## Decision
 
 - Ordinary improvement in at least ten training pairs — false

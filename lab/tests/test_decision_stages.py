@@ -122,6 +122,15 @@ class TestStageControls(TestCase):
         self.assertAlmostEqual(parsed["comparisons"]["candidate"]["main"]["gain"], -0.1)
         self.assertEqual(parsed["comparisons"]["restart"]["main"]["gain"], 0)
 
+    def test_sensitivity_excludes_exactly_one_body_per_row(self):
+        comparison = results.summarize(self.raw, self.base, self.p)
+        rows = comparison["comparisons"]["cold"]
+        rows["delayed_polar"]["by_init"] = {str(i): 0.7 for i in self.p.INITS}
+        rows["delayed"]["gain"] = 0.1
+        table = results.sensitivity(comparison, self.p, "cold")
+        self.assertIn("| Telescoping arm | +0.70000 | +0.00000 | [+0.00000, +0.00000] | 0 |", table)
+        self.assertIn("| Rover | +0.00000 | +0.11667 | [+0.11667, +0.11667] | 12 |", table)
+
     def test_shared_driver_and_joint_forecasts_must_match(self):
         raw = fake_probes("stages", self.p, self.raw, self.base)
         original = fake_probes("fresh", self.p.original, self.raw, self.base)
