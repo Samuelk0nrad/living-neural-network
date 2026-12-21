@@ -1,10 +1,14 @@
 """Evaluate more training schedules without modifying the independent comparison."""
 
+import argparse
 import json
 from itertools import product
+from pathlib import Path
 
 import numpy as np
 
+from .. import control_results
+from .. import latency_results as paired
 from ..attention import scale, transfer_confirm
 from . import audit, audit_results, study
 
@@ -52,3 +56,72 @@ def observations(phase, raw, original, protocol, records, baseline, folder=None)
             b = summary[1][k][..., cfg["observers"].index(new)]
             np.testing.assert_array_equal(a, b, err_msg="The shared observers made different decisions")
     return summary
+
+
+def compare(indexed, p, variants):
+    """Apply the same whole-visit requirements to each follow-up and every control."""
+    comparisons, checks = {}, {}
+    for key in variants:
+        scores, failures, rows = paired.compare(
+            indexed, p, key, p.settings()["resampling"], extra_metrics=control_results.after_swap
+        )
+        comparisons[key] = rows
+        checks[key] = {
+            ref: paired.adoption(
+                {"original": rows[ref]},
+                {"original": failures[ref], key: failures[key]},
+                key,
+                ("tanks", "tanks_after", "wheel"),
+            )
+            for ref in p.PRIMARY
+            if ref != key
+        }
+    return scores, failures, comparisons, checks
+
+
+def run(description, name, protocol, folder, cases, train, training, *, report=None):
+    """Use one cache for weights and visits, with separate records for each study."""
+    parser = argparse.ArgumentParser(description=description)
+    phases = ("gpu", "evaluate", "audit")
+    parser.add_argument("phase", choices=(*phases, "report") if report else phases)
+    parser.add_argument("--folder", type=Path, default=folder)
+    parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--resume", action="store_true")
+    if report:
+        parser.add_argument("--check", action="store_true")
+        parser.add_argument("--verify", type=Path)
+    args = parser.parse_args()
+    if args.phase == "gpu":
+        args.folder.mkdir(exist_ok=True, parents=True)
+        train(protocol, args.folder, args.resume)
+    elif args.phase == "evaluate":
+        evaluate(
+            protocol,
+            args.folder,
+            args.jobs,
+            args.output or study.CACHE / f"{name}.json",
+            args.resume,
+            cases,
+            training(protocol, args.folder),
+        )
+    elif args.phase == "audit":
+        audit.run(
+            name,
+            args.jobs,
+            args.folder,
+            None,
+            args.resume,
+            False,
+            args.output or study.CACHE / f"{name}-decisions.json",
+            protocol,
+        )
+    else:
+        content = report(protocol, args.verify)
+        dest = study.FOLDER / f"{name}.md"
+        if args.check:
+            if dest.read_text() != content:
+                raise SystemExit("Regenerate " + dest.name)
+        else:
+            dest.write_text(content)
+        print(content.splitlines()[2])

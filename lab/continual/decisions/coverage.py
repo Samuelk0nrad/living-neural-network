@@ -1,10 +1,8 @@
 """Spend the same number of forecasts on more states, and isolate the cost of the extra simulation."""
 
-import argparse
 import json
 import re
 from itertools import product
-from pathlib import Path
 
 import numpy as np
 
@@ -268,51 +266,14 @@ def report(summary, obs, p):
     return "\n".join(lines) + "\n"
 
 
+def render(protocol, folder):
+    raw, original, records, baseline = (
+        json.loads(f.read_text()) for f in (SOURCE, confirm.SOURCE, AUDIT, audit.SOURCES["fresh"])
+    )
+    summary = compare(raw, original, protocol, folder)
+    obs = additional.observations("coverage", raw, original, protocol, records, baseline, folder)
+    return report(summary, obs, protocol)
+
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("gpu", "evaluate", "audit", "report"))
-    parser.add_argument("--folder", type=Path, default=stages.FOLDER)
-    parser.add_argument("--jobs", type=int, default=1)
-    parser.add_argument("--output", type=Path)
-    parser.add_argument("--resume", action="store_true")
-    parser.add_argument("--verify", type=Path)
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-    protocol = nominated()
-    if args.phase == "gpu":
-        train(protocol, args.folder, args.resume)
-    elif args.phase == "evaluate":
-        additional.evaluate(
-            protocol,
-            args.folder,
-            args.jobs,
-            args.output or study.CACHE / "coverage.json",
-            args.resume,
-            ALLOCATION,
-            training(protocol, args.folder),
-        )
-    elif args.phase == "audit":
-        audit.run(
-            "coverage",
-            args.jobs,
-            args.folder,
-            None,
-            args.resume,
-            False,
-            args.output or study.CACHE / "coverage-decisions.json",
-            protocol,
-        )
-    else:
-        raw, original, records, baseline = (
-            json.loads(f.read_text()) for f in (SOURCE, confirm.SOURCE, AUDIT, audit.SOURCES["fresh"])
-        )
-        summary = compare(raw, original, protocol, args.verify)
-        obs = additional.observations("coverage", raw, original, protocol, records, baseline, args.verify)
-        content = report(summary, obs, protocol)
-        dest = study.FOLDER / "coverage.md"
-        if args.check:
-            if dest.read_text() != content:
-                raise SystemExit("Regenerate " + dest.name)
-        else:
-            dest.write_text(content)
-        print(content.splitlines()[2])
+    additional.run(__doc__, "coverage", nominated(), stages.FOLDER, ALLOCATION, train, training, report=render)

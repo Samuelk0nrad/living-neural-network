@@ -76,7 +76,7 @@ def settings(phase, protocol=None):
         inits = selection.INITS
         observers = (DRIVER, *data.METHODS)
         seeds = latency_selection.seeds
-    elif phase in ("fresh", "stages", "coverage") and protocol is not None:
+    elif phase in ("fresh", "stages", "coverage", "scoring") and protocol is not None:
         models = (protocol.gpu["candidate"][1],)
         inits = protocol.INITS
         if phase != "fresh":

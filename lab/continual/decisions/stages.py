@@ -1,10 +1,8 @@
 """Separate sensor prediction from goal learning, with cold, restart and joint controls."""
 
-import argparse
 import hashlib
 import json
 from itertools import product
-from pathlib import Path
 
 import numpy as np
 
@@ -137,7 +135,9 @@ def fit_phase(init, model, directory, examples, plan, digest, meta, *, prior=Non
 
         def trainer(net):
             # Motion-only training never calls the comparison loss.
-            return PhysicsTrainer(net, "zero") if method == "motion" else Trainer(net, method)
+            if method == "motion":
+                return PhysicsTrainer(net, "zero")
+            return Trainer(net, method, reward_input=meta.get("reward_input", "joint"))
 
         row = scale.train_scheduled(
             init,
@@ -176,10 +176,10 @@ def train(protocol, folder, resume):
             del examples
 
 
-def training(protocol, folder):
+def training(protocol, folder, roles=ROLES):
     rows = []
     _, model = study.CASES[protocol.chosen]
-    for role, init in product(ROLES, protocol.INITS):
+    for role, init in product(roles, protocol.INITS):
         path = motion.checkpoint(folder / role, model, init)
         record = json.loads(path.with_suffix(".json").read_text())
         timing = json.loads(path.with_suffix(".times.json").read_text())
@@ -192,37 +192,4 @@ def training(protocol, folder):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("gpu", "evaluate", "audit"))
-    parser.add_argument("--folder", type=Path, default=FOLDER, help="Same folder as the fresh study")
-    parser.add_argument("--output", type=Path)
-    parser.add_argument("--jobs", type=int, default=1)
-    parser.add_argument("--resume", action="store_true")
-    args = parser.parse_args()
-    protocol = nominated()
-    args.folder.mkdir(exist_ok=True, parents=True)
-    if args.phase == "gpu":
-        train(protocol, args.folder, args.resume)
-    elif args.phase == "evaluate":
-        additional.evaluate(
-            protocol,
-            args.folder,
-            args.jobs,
-            args.output or study.CACHE / "stages.json",
-            args.resume,
-            PARENTS,
-            training(protocol, args.folder),
-        )
-    else:
-        from . import audit
-
-        audit.run(
-            "stages",
-            args.jobs,
-            args.folder,
-            None,
-            args.resume,
-            False,
-            args.output or study.CACHE / "stages-decisions.json",
-            protocol,
-        )
+    additional.run(__doc__, "stages", nominated(), FOLDER, PARENTS, train, training)

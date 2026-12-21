@@ -37,11 +37,28 @@ def _motion(error):
     return ((1 + error.square()).sqrt() - 1).mean()
 
 
-def menu_loss(weights, batch, mode, eye, penalty, method):
+def measured_readings(batch, readings):
+    """Absolute endpoints in action-major order. Never feed these back into the dynamics."""
+    packed, actions, target = batch
+    m, s = actions.shape[-1], readings.shape[-1]
+    now = packed[:, -1, m : m + s]
+    return (now[:, None] + target[..., :-1].cumsum(dim=2).reshape_as(readings)).detach()
+
+
+def detached_readings(batch, readings):
+    return readings.detach()
+
+
+READOUTS = {"joint": None, "detached": detached_readings, "measured": measured_readings}
+
+
+def menu_loss(weights, batch, mode, eye, penalty, method, readout=None):
     """Absolute motion and reward still train on every command, including zero."""
     packed, actions, target = batch
     sensors = target.shape[-1] - 1
     history, past, readings, forecasts = accelerated.forecast_commands(weights, packed, actions, sensors, mode)
+    if readout is not None:
+        readings = readout(batch, readings)
     predicted = accelerated.scores(history, past, readings, weights, eye, penalty).reshape_as(target[..., -1])
     residual = forecasts.reshape_as(target[..., :-1]) - target[..., :-1].cumsum(dim=2) / SCALE
     motion = _motion(residual)
@@ -52,9 +69,9 @@ def menu_loss(weights, batch, mode, eye, penalty, method):
     return motion + 0.5 * (predicted - measured).square().mean() + 30 * decision
 
 
-def objective(weights, pairs, menus, mode, eye, penalty, method):
-    ordinary = accelerated.objective(weights, pairs, mode, eye, penalty=penalty)
-    alternatives = menu_loss(weights, menus, mode, eye, penalty, method)
+def objective(weights, pairs, menus, mode, eye, penalty, method, readout=None):
+    ordinary = accelerated.objective(weights, pairs, mode, eye, penalty=penalty, readout=readout)
+    alternatives = menu_loss(weights, menus, mode, eye, penalty, method, readout)
     n = pairs[1].shape[0] * pairs[1].shape[1]
     m = menus[1].shape[0] * menus[1].shape[1]
     return (n * ordinary + m * alternatives) / (n + m)
@@ -63,9 +80,12 @@ def objective(weights, pairs, menus, mode, eye, penalty, method):
 class Trainer(accelerated.Trainer):
     """Shuffle the two groups independently, sharing a single optimizer and CUDA graph per layout."""
 
-    def __init__(self, model, method, *, allocation="standard", **kwargs):
+    def __init__(self, model, method, *, allocation="standard", reward_input="joint", **kwargs):
         if method not in data.METHODS:
             raise ValueError("Unknown decision loss")
+        if reward_input not in READOUTS:
+            raise ValueError("Unknown input to the reward objective")
+        self.readout = READOUTS[reward_input]
         super().__init__(model, **kwargs)
         self.method = method
         self.width = data.ALLOCATIONS[allocation][0]
@@ -110,4 +130,4 @@ class Trainer(accelerated.Trainer):
 
     def batch_loss(self, layout):
         pairs, menus = self.batches(layout)
-        return objective(self.weights(), pairs, menus, self.mode, self.eye, self.penalty, self.method)
+        return objective(self.weights(), pairs, menus, self.mode, self.eye, self.penalty, self.method, self.readout)

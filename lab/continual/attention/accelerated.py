@@ -140,9 +140,11 @@ def forecast_pair(weights, packed, actions, target, mode):
     return history, past, readings, forecasts, motion_loss
 
 
-def objective(weights, batch, mode, eye, *, penalty=0.01, strength=60.0, details=False, exponent=None):
+def objective(weights, batch, mode, eye, *, penalty=0.01, strength=60.0, details=False, exponent=None, readout=None):
     packed, actions, target = batch
     history, past, readings, forecasts, motion_loss = forecast_pair(weights, packed, actions, target, mode)
+    if readout is not None:
+        readings = readout(batch, readings)
     predicted = scores(history, past, readings, weights, eye, penalty, exponent=exponent)
     error = predicted - target[..., -1].reshape(len(target), 4)
     gap = (error[:, :2] - error[:, 2:]).sum(-1) * 0.25

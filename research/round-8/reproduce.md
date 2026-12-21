@@ -21,6 +21,7 @@ done
 "$py" -W error -m "$r.stage_results" --check
 "$py" -W error -m "$r.generated" report --check
 "$py" -W error -m "$r.coverage" report --check
+"$py" -W error -m "$r.scoring" report --check
 "$py" -W error -m "$r.live_files" --check
 "$py" -W error -m lab.continual.report --check
 "$py" -W error -m lab.continual.offline
@@ -88,7 +89,7 @@ mkdir -p "$out"
 uv venv --python "$py" "$out/env"
 gpu="$out/env/bin/python"
 uv pip install --python "$gpu" torch==2.13.0 numpy==2.5.5
-"$gpu" -W error -m unittest lab.tests.test_decision_data lab.tests.test_decision_loss lab.tests.test_decision_pretrain
+"$gpu" -W error -m unittest lab.tests.test_decision_data lab.tests.test_decision_loss lab.tests.test_decision_pretrain lab.tests.test_decision_scoring
 "$py" -W error -m unittest lab.tests.test_decision_study lab.tests.test_decision_stages lab.tests.test_decision_coverage lab.tests.test_decision_generated
 ```
 
@@ -163,8 +164,11 @@ The three additional schedules for [reuse](reuse-protocol.md) run
 with the other stages and share the same archive. The first six
 checkpoints per initialization use one pool. Only the remaining
 three use new examples and the two designated parent files or the
-same fresh initialization. None of these commands overwrites the
-published records.
+same fresh initialization. The [reward supervision study](scoring-protocol.md)
+takes the same motion checkpoints as the first stage and repeats
+post-training with two ways of supplying readings to the scorer.
+The two final movement models per seed must match exactly. None of
+these commands overwrites the published records.
 
 ```sh
 "$gpu" -W error -m "$r.study" --jobs "$workers" --resume
@@ -178,8 +182,11 @@ published records.
 "$py" -W error -m "$r.stages" audit --jobs "$workers" --resume
 "$py" -W error -m "$r.generated" run --jobs "$workers" --resume
 "$gpu" -W error -m "$r.coverage" gpu --resume
+"$gpu" -W error -m "$r.scoring" gpu --resume
 "$py" -W error -m "$r.coverage" evaluate --jobs "$workers" --resume
+"$py" -W error -m "$r.scoring" evaluate --jobs "$workers" --resume
 "$py" -W error -m "$r.coverage" audit --jobs "$workers" --resume
+"$py" -W error -m "$r.scoring" audit --jobs "$workers" --resume
 ```
 
 `--resume` reuses files in the local cache. For a different training
@@ -204,6 +211,7 @@ done
 "$py" -W error -m "$r.stage_results" --check --verify "$out/fresh"
 "$py" -W error -m "$r.generated" report --check --verify "$out/fresh"
 "$py" -W error -m "$r.coverage" report --check --verify "$out/fresh"
+"$py" -W error -m "$r.scoring" report --check --verify "$out/fresh"
 "$py" -W error -m "$r.live_files" --check --verify "$out/development"
 ```
 
@@ -211,8 +219,10 @@ The original archives are [development](data/development.json),
 [development choices](data/development-decisions.json),
 [fresh visits](data/fresh.json), [fresh choices](data/fresh-decisions.json),
 [additional stages](data/stages.json), [stage choices](data/stages-decisions.json),
-[new generated worlds](data/generated.json), [coverage visits](data/coverage.json)
-and [coverage choices](data/coverage-decisions.json). The stage and
-coverage visit archives store only the additional runs. Join them with
-the fresh archive using `stage_results.validate` or `coverage.validate`.
+[new generated worlds](data/generated.json), [coverage visits](data/coverage.json),
+[coverage choices](data/coverage-decisions.json), [scoring visits](data/scoring.json)
+and [scoring choices](data/scoring-decisions.json). Follow-up archives
+store only the additional runs. Join them with the fresh archive
+using `stage_results.validate` or `coverage.validate`. The scorer
+comparison uses both the fresh and stage archives via `scoring.validate`.
 The reproduction checks include failed comparisons, falls and crashes.
