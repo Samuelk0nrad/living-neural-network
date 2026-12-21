@@ -105,6 +105,15 @@ data and batch size.
   model. It won nine ordinary pairs and eight delayed pairs. The
   delayed gain of +0.0014 was uncertain. Against Adaptive 8/16 there
   were 20 extra cart falls and 16 extra quadcopter crashes.
+- **[Smaller updates on the million-weight model](width-confirm.md).**
+  In [development](width.md), smaller updates beat the original ones
+  in six out of six pairs at both timings. On new fits, that fell to
+  nine of twelve with ordinary motors and six of twelve under delay.
+  The two mean gains (+0.0144 and +0.0020) both had intervals spanning
+  zero. Against Adaptive 8/16 the same models earned +0.0197 and
+  +0.1168, with 53 extra ordinary cart falls and 26 extra quad crashes.
+  This supports the value of the larger training setup under delay.
+  The evidence for changing the update size is weaker.
 
 ## What happened when we changed the sensors or the goal?
 
