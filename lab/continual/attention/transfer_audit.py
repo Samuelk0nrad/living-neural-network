@@ -168,7 +168,7 @@ def probe(models, owner, body, seen, actions, menus, targets, recent_failure, ac
     return [metrics[k] for k in SHARED], rows, measured[driver, 0], rewards[driver, 0]
 
 
-def visit(models, owner, name, seed, delay):
+def visit(models, owner, name, seed, delay, *, inspect=probe):
     """Run the unchanged driver for 20 s, recording only offline comparisons at the declared forks."""
     if delay not in audit.DELAYS:
         raise ValueError("Unexpected motor timing")
@@ -190,7 +190,7 @@ def visit(models, owner, name, seed, delay):
     for t, menu in enumerate(menus):
         actions[t] = agent.choose(seen[t], menu, horizon=2)
         if t in CHECKS:
-            shared, observed, x, r = probe(
+            shared, observed, x, r = inspect(
                 models,
                 owner,
                 body,

@@ -1659,6 +1659,7 @@ export const notes = {
   "round-7/compute-protocol.md": "How to match GPU training time",
   "round-7/tick-feedback.md": "Scoring each physics tick",
   "round-7/channel-density.md": "How the number of sensors affects reward",
+  "round-7/redundancy.md": "Same readings, more copies",
   "round-7/redundancy-protocol.md": "Do extra copies change the command?",
   "round-7/volume-protocol.md": "More experience or more varied worlds?",
   "round-7/physics-protocol.md": "Do broader simulated dynamics transfer?",
