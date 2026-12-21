@@ -24,13 +24,27 @@ PREFIXES = np.arange(STRIDE - 1, LENGTH, STRIDE)
 BRANCH_SIGNS = np.array([1.0, 1.0, -1.0, -1.0])
 
 
-def collect(seed, shape_id, slot, count, *, zero=False, shapes=SHAPES, horizon=2, continuation="zero", ticks=TICKS):
+def collect(
+    seed,
+    shape_id,
+    slot,
+    count,
+    *,
+    zero=False,
+    shapes=SHAPES,
+    horizon=2,
+    continuation="zero",
+    ticks=TICKS,
+    delay_ticks=None,
+):
     """Keep the original trajectory intact while measuring two held commands at each fork."""
     if horizon < 2 or continuation not in ("zero", "random", "hold"):
         raise ValueError("Expected at least two held steps and a known continuation")
     sensors, motors = shapes[shape_id]
     rng = np.random.default_rng([seed, 30, shape_id, slot])
-    body = Batch(rng, count, family=FAMILIES[slot], sensors=sensors, motors=motors, ticks=ticks)
+    body = Batch(
+        rng, count, family=FAMILIES[slot], sensors=sensors, motors=motors, ticks=ticks, delay_ticks=delay_ticks
+    )
     actions = rng.uniform(-1, 1, (LENGTH, count, motors))
     readings = [body.observation]
     outcomes = []

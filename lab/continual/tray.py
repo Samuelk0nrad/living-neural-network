@@ -75,14 +75,16 @@ class TiltTray:
             "edge": EDGE,
         }
 
-    def step(self, action, *, on_tick=None):
+    def step(self, action, *, on_tick=None, ticks=TICKS):
+        if type(ticks) is not int or ticks < 1:
+            raise ValueError("A command must last a positive whole number of ticks")
         command = np.asarray(action, dtype=float)
         if command.shape != (2,) or not np.isfinite(command).all():
             raise ValueError("Expected two finite tray commands")
         request = np.clip(command[self._motor_order], -1, 1) * self._motor_sign * self._tilt
         total = 0.0
-        for _ in range(TICKS):
+        for _ in range(ticks):
             total += self._tick(request)
             if on_tick is not None:
                 on_tick()
-        return total / TICKS
+        return total / ticks

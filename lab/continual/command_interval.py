@@ -17,14 +17,14 @@ INTERVALS = (1, 2, 4, 5, 8, 10, 20)
 CASES = [(t, "fixed") for t in INTERVALS] + [(t, "budget") for t in INTERVALS if t != TICKS]
 
 
-def proposals(seed, motors, ticks, mode):
+def proposals(seed, motors, ticks, mode, *, visit=0):
     """Match random directions at coinciding times. Preserve the exact published 100 ms menus."""
-    if ticks not in INTERVALS or mode not in ("fixed", "budget"):
+    if type(ticks) is not int or ticks not in INTERVALS or mode not in ("fixed", "budget"):
         raise ValueError("Choose a supported interval and proposal budget")
-    original = schedule(seed, 0, motors, STEPS, grid=False)
+    original = schedule(seed, visit, motors, STEPS, grid=False)
     # Reserve fifty random vectors at each physics tick. Use the same first
     # twelve as the live planner at every multiple of the reference interval.
-    rng = np.random.default_rng([seed, 1646])
+    rng = np.random.default_rng([seed, 1646, visit] if visit else [seed, 1646])
     bank = rng.uniform(-1, 1, (DURATION, 50, motors))
     bank[::TICKS, :12] = np.asarray([row[2][1:13] for row in original])
     for step, vectors in enumerate(bank[::ticks]):
@@ -32,7 +32,8 @@ def proposals(seed, motors, ticks, mode):
             n = 12
         else:
             # One zero plus +/- pairs. Alternate around an even budget to
-            # preserve the exact total and the symmetry of every menu.
+            # preserve symmetry. At 160 ms, 125 odd menus sum to 4,999
+            # proposals. Every other supported rate totals exactly 5,000.
             n = (5 * ticks - 1 + step % 2) // 2
         yield np.concatenate((np.zeros((1, motors)), vectors[:n], -vectors[:n]))
 
@@ -42,6 +43,7 @@ def visit(model, body, seed, ticks, mode):
     agent = ContextAgent(model, "frozen", seed)
     before = np.append(body.observation, 0.0)
     agent.connect(len(before), body.motors)
+    initial_crashes = body.crashes
     rewards = []
     count = 0
     for menu in proposals(seed, body.motors, ticks, mode):
@@ -52,13 +54,14 @@ def visit(model, body, seed, ticks, mode):
         before = after
         rewards.append(reward)
         count += len(menu)
-    # Repeated values preserve exact physical weighting for quarter boundaries.
+    # Whole-visit means are exact. A partial interval contributes its mean
+    # in proportion to overlap when a quarter boundary falls within it.
     scores = np.repeat(rewards, ticks)
     return {
         "mean": float(np.mean(rewards)),
         "early": float(scores[: DURATION // 4].mean()),
         "late": float(scores[DURATION // 2 :].mean()),
-        "crashes": body.crashes,
+        "crashes": body.crashes - initial_crashes,
         "decisions": len(rewards),
         "proposals": count,
     }

@@ -26,6 +26,7 @@ class Batch:
         motors: int = 2,
         randomized: bool = True,
         ticks: int = TICKS,
+        delay_ticks: np.ndarray | None = None,
     ):
         if family not in (*FAMILIES, HOLDOUT):
             raise ValueError(f"Unknown physical family {family!r}")
@@ -34,6 +35,15 @@ class Batch:
         if type(ticks) is not int or ticks < 1:
             raise ValueError("A command must last a positive whole number of ticks")
         self.ticks = ticks
+        self._delay = None
+        if delay_ticks is not None:
+            delay = np.asarray(delay_ticks)
+            if delay.shape != (count,) or delay.dtype.kind not in "iu" or np.any((delay < 0) | (delay >= ticks)):
+                raise ValueError("Expected one integer delay per episode, shorter than the command interval")
+            self._delay = delay[:, None].copy()
+            # The motor map is constant through a life. Queue its requested
+            # vector before the usual actuator dynamics, including on forks.
+            self._pending = np.zeros((count, 2))
         self.family, self.count = family, count
         self.sensors, self.motors = sensors, motors
         # A change in wiring size or body topology must not shift the exploration
@@ -162,8 +172,13 @@ class Batch:
         if commands.shape != (self.count, self.motors) or not np.isfinite(commands).all():
             raise ValueError("Expected one finite command per episode and motor")
         requested = np.matvec(self._axes, self._gain * np.clip(commands, -1, 1))
-        for _ in range(self.ticks):
-            self._tick(requested)
+        if self._delay is None:
+            for _ in range(self.ticks):
+                self._tick(requested)
+        else:
+            for tick in range(self.ticks):
+                self._tick(np.where(tick < self._delay, self._pending, requested))
+            self._pending = requested
         self._observation = self._read()
         distance2 = np.sum(self._observation[:, :2] ** 2, axis=1)
         return 2 / (1 + distance2 / 0.6**2) - 1

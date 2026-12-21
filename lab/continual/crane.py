@@ -72,20 +72,22 @@ class Crane:
             self.spin += self.speed * cos(self.angle) / self.length
             self.speed = 0.0
 
-    def step(self, action, *, on_tick=None):
+    def step(self, action, *, on_tick=None, ticks=TICKS):
+        if type(ticks) is not int or ticks < 1:
+            raise ValueError("A command must last a positive whole number of ticks")
         command = np.asarray(action, dtype=float)
         if command.shape != (1,) or not np.isfinite(command).all():
             raise ValueError("Expected one finite trolley command")
         requested = self._motor * self.authority * float(np.clip(command[0], -1, 1))
         total = 0.0
-        for _ in range(TICKS):
+        for _ in range(ticks):
             for _ in range(SUBSTEPS):
                 self._advance(requested, DT / SUBSTEPS)
             x, z = self.load
             total += closeness(hypot(x - self.goal, z - (HEIGHT - self.length)), 0.4)
             if on_tick is not None:
                 on_tick()
-        return total / TICKS
+        return total / ticks
 
     def view(self):
         x, z = self.load

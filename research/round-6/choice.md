@@ -35,9 +35,9 @@ candidate can replace the default in this experiment.
 
 ## Why this model
 
-On training seeds 340–345, we compared [23 configurations](data/selection.json),
-[16 combinations](data/extra.json), [10 mixtures with hidden training goals](data/mix.json)
-and [14 settings for the temporary reward fit](data/penalties.json).
+On training seeds 340–345, we compared [23 configurations](./data/selection.json),
+[16 combinations](./data/extra.json), [10 mixtures with hidden training goals](./data/mix.json)
+and [14 settings for the temporary reward fit](./data/penalties.json).
 These 63 complete comparisons were adaptive. Exploratory partial runs
 also informed the search. They do not measure performance on new seeds.
 

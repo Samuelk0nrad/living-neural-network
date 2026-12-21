@@ -21,6 +21,7 @@ def labelled(
     horizon=2,
     continuation="zero",
     ticks=TICKS,
+    delay_ticks=None,
 ):
     """Apply the same synthetic reward rule to real observations and all forks."""
     if variant not in ("future", "future-wide", "future-view", "future-view-wide"):
@@ -28,6 +29,9 @@ def labelled(
     shapes = diverse_training.WIDE if variant.endswith("wide") else SHAPES
     if episodes < len(FAMILIES) or episodes % len(FAMILIES):
         raise ValueError("Use the same positive number of episodes per family")
+    if delay_ticks is not None and np.shape(delay_ticks) != (episodes,):
+        raise ValueError("Expected a delay for every episode")
+    delays = [None] * len(FAMILIES) if delay_ticks is None else np.split(delay_ticks, len(FAMILIES))
     streams = [
         rank_training.collect(
             init,
@@ -39,6 +43,7 @@ def labelled(
             horizon=horizon,
             continuation=continuation,
             ticks=ticks,
+            delay_ticks=delays[slot],
         )
         for slot in range(len(FAMILIES))
     ]
