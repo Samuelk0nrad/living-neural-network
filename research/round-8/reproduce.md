@@ -92,6 +92,41 @@ uv pip install --python "$gpu" torch==2.13.0 numpy==2.5.5
 "$py" -W error -m unittest lab.tests.test_decision_study lab.tests.test_decision_stages lab.tests.test_decision_coverage lab.tests.test_decision_generated
 ```
 
+## Train just one network in two stages
+
+After setting up the GPU environment above, the following commands
+independently run the two stages for initialization 800. The first
+command saves a reusable motion model. It receives no rewards. The
+second restores that file, starts a new optimizer and learns from
+both movement and rewards. The first four environment variables and
+`PYTHONPATH` at the top also apply here.
+
+```sh
+model=$("$py" -c 'from lab.continual.decisions.stages import nominated; print(nominated().gpu["candidate"][1])')
+"$gpu" -m "$r.learn" pretrain --out "$out/one/world"
+"$gpu" -m "$r.learn" posttrain --world "$out/one/world/$model-800.npz" --out "$out/one/goals"
+```
+
+To start from the published pretraining file, skip the `pretrain` call
+and pass `--world "research/round-8/stages/world-$model-800.npz"`.
+The original comparison uses the same generated data pool across both
+stages. To try a new sample without changing the saved network, run
+
+```sh
+"$gpu" -m "$r.learn" posttrain --world "research/round-8/stages/world-$model-800.npz" \
+  --data-seed 130000 --out "$out/one/new-goals"
+```
+
+This draws fresh trajectories and goals from the same world generator.
+It is an optional experiment outside the published comparison. Use
+`--method pairs`, `soft`, `regret`, `effects` or `zero` to change the
+post-training objective. Set `--init` and `--model` consistently in
+both phases to train a different network. The output folder contains
+weights, a record of the parent, dataset and minibatch order, and
+timings. Use a new folder for each run to keep existing files.
+
+## Recreate the full study
+
 For the development decision audit, the unchanged predictors must drive
 the original visits. The reports already contain those visits, but this
 audit needs the weights. If `lab/.cache/r7/scale` is empty, the following

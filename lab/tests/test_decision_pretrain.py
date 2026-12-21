@@ -4,14 +4,55 @@ import importlib.util
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 
 from lab.continual.attention import motion, scale
-from lab.continual.decisions import data, stages
+from lab.continual.decisions import data, learn, stages
 
 
 class ScheduleTests(unittest.TestCase):
+    def test_single_phase_refuses_goal_leakage_wrong_parent_and_overwriting(self):
+        with TemporaryDirectory() as tmp:
+            folder, model = Path(tmp), "small-signed"
+            with self.assertRaises(ValueError):
+                learn.run(folder, model, 800, 801, method="effects")
+            path = motion.checkpoint(folder, model, 800)
+            motion.save(scale.model(800, model), path, model)
+            with self.assertRaises(FileExistsError):
+                learn.run(folder, model, 800, 801)
+            with self.assertRaisesRegex(ValueError, "untouched reward"):
+                learn.run(folder / "goals", model, 800, 801, world=path, method="pairs")
+
+    def test_new_examples_keep_initialization_and_use_the_correct_half(self):
+        model = "small-attention"
+        net = scale.model(800, model)
+        for w in net.weights:
+            w[:] = w.astype(np.float32)
+        net.dynamics.weights[0][:] += 0.1
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(stages.study, "gpu"),
+            patch.object(stages, "fit_phase") as fit,
+            patch.object(data, "prepare", return_value=([], "data")) as prepare,
+        ):
+            folder = Path(tmp)
+            path = motion.checkpoint(folder, model, 800)
+            motion.save(net, path, model)
+            for phase, parent, method in ((1, None, None), (2, path, "soft")):
+                target = learn.run(folder / "new", model, 800, 999, world=parent, method=method)
+                self.assertEqual(target, motion.checkpoint(folder / "new", model, 800))
+                prepare.assert_called_with(999)
+                init, case, directory, _, plan, _, meta = fit.call_args.args
+                self.assertEqual((init, case, directory), (800, model, target.parent))
+                self.assertEqual(meta["data_seed"], 999)
+                self.assertEqual(meta["phase"], phase)
+                self.assertEqual(meta["method"], method or "motion")
+                self.assertEqual(fit.call_args.kwargs["prior"], parent)
+                expected = stages.split(data.schedule(999))[phase - 1]
+                self.assertEqual(stages.fingerprint(plan), stages.fingerprint(expected))
+
     def test_both_halves_reconstruct_the_exact_joint_training_sequence(self):
         plan = data.schedule(9099)
         first, second = stages.split(plan)

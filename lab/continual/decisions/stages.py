@@ -111,10 +111,43 @@ def physics_check(net, init, model):
         raise ValueError("Expected learned motion and untouched reward weights")
 
 
-def train(protocol, folder, resume):
+def fit_phase(init, model, directory, examples, plan, digest, meta, *, prior=None, resume=False):
+    """Run a single half of the training recipe and verify its saved numeric weights."""
     from .loss import Trainer
     from .pretrain import PhysicsTrainer
 
+    if meta["schedule"] != fingerprint(plan) or meta["parent"] != (file_trials.fingerprint(prior) if prior else None):
+        raise ValueError("Phase metadata does not match the starting weights or schedule")
+    target = motion.checkpoint(directory, model, init)
+    method = meta["method"]
+    if resume and target.with_suffix(".json").exists():
+        row = json.loads(target.with_suffix(".json").read_text())
+    else:
+
+        def trainer(net):
+            # Motion-only training never calls the comparison loss.
+            return PhysicsTrainer(net, "zero") if method == "motion" else Trainer(net, method)
+
+        row = scale.train_scheduled(
+            init,
+            model,
+            directory,
+            examples,
+            plan,
+            digest,
+            trainer,
+            meta,
+            factory=lambda seed, case: starting_model(seed, case, prior),
+        )
+    scale.verify_row(row, init, model, target, updates=HALF)
+    if row["data"] != digest or any(k not in row or row[k] != v for k, v in meta.items()):
+        raise ValueError("Different phase, goal, data, schedule or parent checkpoint")
+    if method == "motion":
+        physics_check(scale.load(target, model, "fixed8"), init, model)
+    return row
+
+
+def train(protocol, folder, resume):
     study.gpu()
     method, model = study.CASES[protocol.chosen]
     for init in protocol.INITS:
@@ -125,31 +158,8 @@ def train(protocol, folder, resume):
             prev = PARENTS.get(role)
             prior = motion.checkpoint(folder / prev, model, init) if prev else None
             meta = metadata(role, method, fingerprint(plan), file_trials.fingerprint(prior) if prior else None)
-            target = motion.checkpoint(folder / role, model, init)
             print(f"{role} {init} ({meta['method']})", flush=True)
-            if resume and target.with_suffix(".json").exists():
-                row = json.loads(target.with_suffix(".json").read_text())
-            else:
-
-                def trainer(net, name=meta["method"]):
-                    return PhysicsTrainer(net, method) if name == "motion" else Trainer(net, name)
-
-                row = scale.train_scheduled(
-                    init,
-                    model,
-                    target.parent,
-                    examples,
-                    plan,
-                    digest,
-                    trainer,
-                    meta,
-                    factory=lambda seed, case, path=prior: starting_model(seed, case, path),
-                )
-            scale.verify_row(row, init, model, target, updates=HALF)
-            if row["data"] != digest or any(row.get(k) != v for k, v in meta.items()):
-                raise ValueError("Different phase, goal, data, schedule or parent checkpoint")
-            if role == "world":
-                physics_check(scale.load(target, model, "fixed8"), init, model)
+            fit_phase(init, model, folder / role, examples, plan, digest, meta, prior=prior, resume=resume)
         del examples
 
 
