@@ -98,6 +98,13 @@ data and batch size.
   on new seeds, the difference was +0.0006 with ordinary motors and
   −0.0064 with delay. **The advantage of changing direction did not
   repeat.**
+- **[Larger batches and more practice](volume-confirm.md).** At 8,192
+  updates, raising the batch size from 256 to 2,048 and repeating the
+  same examples improved ordinary reward by +0.0171 over the matching
+  GPU model. It reduced all three ordinary failure totals against that
+  model. It won nine ordinary pairs and eight delayed pairs. The
+  delayed gain of +0.0014 was uncertain. Against Adaptive 8/16 there
+  were 20 extra cart falls and 16 extra quadcopter crashes.
 
 ## Where did attention help?
 
