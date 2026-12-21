@@ -1,4 +1,4 @@
-"""Exercise the conditional confirmation entirely on fabricated scores, starts and nanoseconds."""
+"""Test the fixed GPU comparison on fabricated visits and the archived CPU measurements."""
 
 import json
 import unittest
@@ -81,6 +81,18 @@ def timing():
 
 
 class GpuFileConfirmationTests(unittest.TestCase):
+    def test_published_timing_runs_use_the_same_checkpoint_and_distinct_samples(self):
+        chosen = study.selected()["gpu"]
+        self.assertEqual(chosen["case"], "large-original/adaptive")
+        first, repeat = (json.loads(path.read_text()) for path in (study.TIMES, results.REPEAT))
+        self.assertEqual(first["affinity"], repeat["affinity"])
+        self.assertLess(first["end"], repeat["start"])
+        self.assertNotEqual(first["layouts"], repeat["layouts"])
+        for raw in (first, repeat):
+            durations = results.timing(raw, chosen)
+            self.assertEqual(durations["decisions"], 4000)
+            self.assertEqual(durations["misses"], 0)
+
     def test_requires_published_winner_and_keeps_same_seed_models_separate(self):
         raw = {"controllers": list(FILES.values())}
         archive = Mock(read_text=lambda: json.dumps(raw))

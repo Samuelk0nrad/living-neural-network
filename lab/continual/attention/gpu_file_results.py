@@ -12,6 +12,7 @@ from . import gpu_file_confirm as study
 from . import latency, model_latency, model_latency_results, scale_choice, trust
 
 OUTPUT = trust.FOLDER / "gpu-file-results.md"
+REPEAT = study.TIMES.with_name("gpu-file-repeat.json")
 
 
 def arrays(raw, files):
@@ -93,7 +94,15 @@ def summarize(raw, times):
 
 
 def load():
-    return summarize(json.loads(study.SOURCE.read_text()), json.loads(study.TIMES.read_text()))
+    first = json.loads(study.TIMES.read_text())
+    second = json.loads(REPEAT.read_text())
+    summary = summarize(json.loads(study.SOURCE.read_text()), first)
+    if (second["cpu"], second["affinity"]) != (first["cpu"], first["affinity"]) or (
+        datetime.fromisoformat(second["start"]) < datetime.fromisoformat(first["end"])
+    ):
+        raise ValueError("Expected a second measurement on the same core")
+    summary["repeat"] = timing(second, summary["controllers"]["gpu"])
+    return summary
 
 
 def labels(summary):
@@ -203,6 +212,18 @@ def report(summary):
                 s["misses"],
             )
         )
+    if "repeat" in summary:
+        repeat = summary["repeat"]
+        worst = max(row["us"]["controller"]["max"] for row in repeat["layouts"].values()) / 1000
+        lines += [
+            "",
+            "A separate CPU diagnostic briefly shared the timed core, using about",
+            "0.65 seconds of CPU time during the first run. The decision above",
+            "keeps all first-run measurements. After moving the other process we",
+            "repeated the same test once as a sensitivity check. The",
+            f"[repeat](./data/gpu-file-repeat.json) had {repeat['misses']} missed deadlines in",
+            f"{repeat['decisions']:,} warm decisions. The slowest took {worst:.3f} ms.",
+        ]
     lines += [
         "",
         "## Frozen controller identities",
