@@ -60,8 +60,13 @@ def measure(seed, init, archives, chosen):
     path = source(init, archives, fresh=chosen is not None)
     _, ticks, calibration, mode = FILES[init][1]
     model = selection.configure(demo.load(path, centered=True), calibration)
+    return {"seed": seed, "init": init, "sha256": fingerprint(path), **measurements(seed, model, ticks, mode, bodies)}
+
+
+def measurements(seed, model, ticks, mode, bodies):
+    """Measure a fixed controller at both timings and with changed goals."""
     transform = partial(control_selection.transform, mode=mode)
-    row = {"seed": seed, "init": init, "sha256": fingerprint(path)}
+    row = {}
     for timing in TIMINGS:
         row[timing] = [
             latency_check.rollout(model, motion_check.body(name, seed), name, seed, timing, ticks, transform=transform)
