@@ -14,9 +14,35 @@ py=.venv/bin/python
 r=lab.continual.attention
 out=lab/.cache/r7
 mkdir -p "$out"
-for report in choice recovery_results command_results reached_results motion_choice motion_command_results horizon_results checkpoint_choice latency
+# Check saved analyses, without an optimizer or a simulation run.
+for report in choice recovery_results command_results reached_results motion_choice motion_command_results horizon_results checkpoint_choice latency transfer_audit_results redundancy_results scale_choice gpu_files_shortlist gpu_files_choice model_latency_results physics_choice unseen_results
 do
   "$py" -W error -m "$r.$report" --check || exit 1
+done
+for report in compute_results gpu_file_results volume_choice density_choice twin_audit_results
+do
+  case "$report" in
+    compute_results) file=compute ;;
+    gpu_file_results) file=gpu-file-results ;;
+    volume_choice) file=volume ;;
+    density_choice) file=density ;;
+    twin_audit_results) file=twin-audit ;;
+  esac
+  if test -f "research/round-7/$file.md"
+  then "$py" -W error -m "$r.$report" --check || exit 1
+  fi
+done
+for study in width twins
+do
+  if test -f "research/round-7/$study.md"
+  then "$py" -W error -m "$r.learning_choice" "$study" --check || exit 1
+  fi
+done
+for study in scale physics volume density width twins
+do
+  if test -f "research/round-7/$study-confirm.md"
+  then "$py" -W error -m "$r.confirm_results" "$study" --check || exit 1
+  fi
 done
 "$py" -W error -m "$r.drives" --report-only --output research/round-7/data/drives.json
 "$py" -W error -m lab.continual.report --check
@@ -68,7 +94,9 @@ The measured runs used Python 3.13, NumPy 2.5.5 and PyTorch 2.13.0+cu130.
 uv venv --python "$py" "$out/env"
 gpu="$out/env/bin/python"
 uv pip install --python "$gpu" torch==2.13.0 numpy==2.5.5
-"$gpu" -W error -m unittest lab.tests.test_attention_trust lab.tests.test_attention_accelerated
+"$gpu" -W error -m unittest lab.tests.test_attention_trust lab.tests.test_attention_accelerated \
+    lab.tests.test_attention_power lab.tests.test_attention_density lab.tests.test_attention_width \
+    lab.tests.test_attention_twin_data lab.tests.test_attention_twin_loss lab.tests.test_attention_learning
 "$gpu" -W error -m "$r.fit"
 for item in screen:memory recovery_study:recovery command_study:command-audit
 do
@@ -104,6 +132,17 @@ cmp "$out/reached-states.json" research/round-7/data/reached-states.json
 "$py" -W error -m "$r.horizon_results" --compare "$out/horizon.json" --verify "$out/horizon"
 ```
 
+Replay the [forecast and choice checks](transfer-audit.md) and
+[duplicate sensor test](redundancy.md) using the saved motion and
+CPU references.
+
+```sh
+"$py" -W error -m "$r.transfer_audit_study" --jobs "$workers" --output "$out/transfer-audit.json"
+"$py" -W error -m "$r.redundancy" --jobs "$workers" --output "$out/redundancy.json"
+cmp "$out/transfer-audit.json" research/round-7/data/transfer-audit.json
+cmp "$out/redundancy.json" research/round-7/data/redundancy.json
+```
+
 ## Run the GPU comparison
 
 The [design](scale-protocol.md) specifies six training schedules, three
@@ -124,3 +163,95 @@ regenerate the visits without training. Different GPU kernels, floating
 point order and hardware can change the resulting weights and actions.
 The gradient and optimizer tests check agreement on identical inputs.
 They do not require a long trajectory on two devices to be identical.
+
+## Check scaling, forecasts and frozen files
+
+The archived [selection](scale.md) is a training comparison. The
+[shortlist](gpu-shortlist.md) is a separate choice among files. The
+first three checks below expect the original weights, their training
+records and data. A local retraining that produces different weights
+can still run experiments. Keep the results separate from the archived
+decisions. Use `--check` without `--verify` to check the published
+calculations directly. The [full timing study](model-latency.md)
+explains how to capture its raw samples. The [forecast test](unseen.md)
+uses PyTorch on the CPU.
+
+```sh
+"$py" -W error -m "$r.scale_choice" --check --verify "$out/scale"
+"$py" -W error -m "$r.gpu_files_shortlist" --check --verify "$out/scale"
+"$py" -W error -m "$r.unseen_results" --check --verify
+"$gpu" -W error -m "$r.unseen" --jobs "$workers" --output "$out/unseen.json"
+"$py" -W error -m "$r.gpu_files" --jobs "$workers" --output "$out/gpu-files.json"
+cmp "$out/gpu-files.json" research/round-7/data/gpu-files.json
+```
+
+To test the selected file alone, the three frozen networks are
+included in the repository. This step works before running any
+training. Use one available core for latency. Keep the first timed
+sample even if repeating a measurement to check system load. The
+original comparison used CPU 6.
+
+```sh
+"$py" -W error -m "$r.gpu_file_confirm" visits --folder research/round-7 \
+    --jobs "$workers" --output "$out/gpu-file-confirm.json"
+taskset -c 6 "$py" -W error -m "$r.gpu_file_confirm" timing --folder research/round-7 \
+    --output "$out/gpu-file-latency.json"
+```
+
+## Change one aspect of training
+
+The [physics](physics-protocol.md), [training time](compute-protocol.md),
+[experience volume](volume-protocol.md), [sensor count](density-protocol.md),
+[optimizer and paired goals](learning-protocol.md) tests reuse the full
+GPU comparison and saved controls. Run only the studies of interest.
+Each separates learning from controller evaluation. The time-matched
+study uses saved GPU durations to choose update counts. For a new
+machine pass `--times "$out/scale"` in both phases to set local
+budgets. Rerunning the training phase of `compute` replaces its cached
+fits. Use a fresh cache or pass a separate `--folder` if preserving an
+earlier run.
+
+```sh
+for study in compute physics_study volume density
+do
+  "$gpu" -W error -m "$r.$study" --train-only || exit 1
+  "$py" -W error -m "$r.$study" --evaluate-only --jobs "$workers" || exit 1
+done
+for study in width twins
+do
+  "$gpu" -W error -m "$r.learning" "$study" --train-only || exit 1
+  "$py" -W error -m "$r.learning" "$study" --evaluate-only --jobs "$workers" || exit 1
+done
+"$py" -W error -m "$r.width_probe"
+"$py" -W error -m "$r.twin_audit" --jobs "$workers"
+```
+
+These commands leave new results under `lab/.cache/r7`. They never
+replace the published reports. With matching checkpoints, add the
+corresponding `--verify` argument to an archived check, for example
+`"$py" -m "$r.physics_choice" --check --verify "$out/physics"`. It
+compares checkpoint fingerprints, training data and control records.
+The volume study also writes `volume-times.json`. Wall times and
+peak memory belong to the machine and run that produced them.
+
+## Confirm a preselected training method
+
+Use only a study with a published nominee. The runner reads the
+selection from the archive and stops if nothing qualified. Each
+uses fresh training seeds, eight test starts per fit and twelve
+independent fits. The two CPU controls share their weights. The
+separate matched GPU control, where present, also trains from scratch.
+Each checkpoint file test above uses a different set of seeds.
+
+```sh
+study=scale
+"$py" -W error -m "$r.transfer_confirm" "$study" cpu --jobs "$workers"
+"$gpu" -W error -m "$r.transfer_confirm" "$study" gpu
+"$py" -W error -m "$r.transfer_confirm" "$study" evaluate --jobs "$workers" --resume
+"$py" -W error -m "$r.confirm_results" "$study" --check --verify "$out/$study-confirm"
+```
+
+The last command checks the published report against the local
+training records. Compare a newly generated raw evaluation with the
+published archive separately. Visit chunks are reusable only with
+matching weights, controller settings and simulator starts.

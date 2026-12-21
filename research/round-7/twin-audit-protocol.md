@@ -86,7 +86,7 @@ The [runner](../../lab/continual/attention/twin_audit.py) caches each
 fit under `lab/.cache/r7/twin-audit/`. Use `--force` to replace cached
 measurements. The default output is `lab/.cache/r7/twin-audit.json`.
 After publication, the [report](../../lab/continual/attention/twin_audit_results.py)
-reads [the archive](./data/twin-audit.json) and checks identities against
+reads `research/round-7/data/twin-audit.json` and checks identities against
 the paired training records. It needs no model files.
 
 ```sh
