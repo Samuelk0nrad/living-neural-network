@@ -179,7 +179,7 @@ test("every pretraining tab has the right units, inventory and export", () => {
 
 test("the notebook lists every document and resolves real study links", () => {
   const files = readdirSync(new URL(study, import.meta.url)).filter((s) => s.endsWith(".md"));
-  for (const folder of ["round-6", "round-7"]) {
+  for (const folder of ["round-6", "round-7", "round-8"]) {
     files.push(
       ...readdirSync(new URL("../../research/" + folder + "/", import.meta.url))
         .filter((s) => s.endsWith(".md"))
@@ -674,14 +674,14 @@ test("adaptive history across new weights stays separate from the live file comp
 
 test("research compares paired visits, failure counts, movement history and model sizes", () => {
   const groups = data.research.groups;
-  const exact = view("#research");
+  const exact = view("#research?group=files");
   assert.match(exact, /Starts won<\/dt><dd>12 \/ 16/);
   assert.match(
     exact,
     /href="live.html\?body=rover&amp;model=adaptive&amp;reference=candidate&amp;seed=88000&amp;stop=1"/,
   );
   assert.ok(exact.includes("+0.086"));
-  assert.equal(view("#research?group=unknown&timing=bad&first=__proto__&ref=constructor"), exact);
+  assert.equal(view("#research?group=unknown&timing=bad&first=__proto__&ref=constructor"), view("#research"));
   assert.equal(view("#research?group=files&first=adaptive-341&ref=adaptive-341"), exact);
   assert.equal(Object.keys(groups.files.rows).length, 84);
   assert.equal(Object.keys(groups.gpu.rows).length, 38);
@@ -733,4 +733,189 @@ test("research compares paired visits, failure counts, movement history and mode
   }
   assert.equal(noteHref("../round-7/README.md", "round-6/README.md"), "#notes?file=round-7/README.md");
   assert.equal(noteHref("../round-6/two-step.md", "round-7/README.md"), "#notes?file=round-6/two-step.md");
+});
+
+test("the phases view follows the saved motion weights into either goal pool", () => {
+  const base = "#model?memory=phases";
+  const repeat = view(base);
+  assert.match(repeat, /Round 8/);
+  assert.match(repeat, /How the model learns/);
+  assert.match(repeat, /80 and 160 ms/);
+  assert.match(repeat, /model=r8-physics&amp;reference=r8-world/);
+  assert.equal(view(base + "&pool=unknown&timing=bad"), repeat);
+  for (const [pool, study] of [
+    ["same", "stagesConfirm"],
+    ["new", "reuseConfirm"],
+  ]) {
+    const target = base + "&pool=" + pool + "&timing=late";
+    const html = view(target);
+    const group = data.research.groups[study];
+    assert.deepEqual(downloadData(data, target), downloadData(data, "#research?group=" + study));
+    assert.ok(html.includes("group=" + study + "&amp;timing=late"));
+    assert.ok(html.includes(num(group.rows[group.candidate].probe.regret[1], 6, false)));
+    assert.ok(html.includes(num(group.world.regret[1], 6, false)));
+    assert.equal(html.includes("reference=r8-world"), pool === "same");
+    assert.ok(html.includes(pool === "same" ? "+0.03396" : "+0.03535"));
+    assert.ok(html.includes(pool === "same" ? "−0.01108" : "+0.00022"));
+    assert.match(html, /11 \/ 12/);
+    assert.ok(html.includes(pool === "same" ? "+0.1874" : "+0.2085"));
+    assert.ok(html.includes(pool === "same" ? "+0.0084" : "+0.0065"));
+  }
+});
+
+test("21 alternatives use the same measured consequences and reveal all six saved observers", () => {
+  const d = data.research.example;
+  const page = "#model?memory=alternatives";
+  assert.deepEqual(downloadData(data, page), d);
+  assert.match(view(page), /Round 8/);
+  assert.equal(d.step, 32);
+  assert.equal(d.driver, "r8-original");
+  assert.match(view(page), /All 6 models picked command 18/);
+  assert.match(view(page + "&timing=late"), /6 models chose 3 different commands/);
+  assert.equal(d.seed, 44004);
+  assert.equal(d.init, 341);
+  for (const [field, timing] of [
+    ["trials", "now"],
+    ["delayed", "late"],
+  ]) {
+    const sample = d[field];
+    assert.equal(sample.actions.length, 21);
+    assert.equal(sample.rewards.length, 21);
+    assert.equal(Object.keys(sample.observers).length, 6);
+    assert.ok(Object.hasOwn(sample.observers, d.selected));
+    for (const [id, model] of Object.entries(sample.observers)) {
+      const url = page + "&observer=" + id + "&timing=" + timing;
+      const html = view(url);
+      assert.equal(html.match(/data-choice="command"/g).length, 21);
+      assert.match(html, /Changes in 2 sensor readings/);
+      assert.ok(html.includes('data-value="' + model.chosen + '" aria-pressed="true"'));
+      assert.ok(html.includes("Command " + (sample.best + 1)));
+      assert.ok(html.includes("model=r8-original&amp;reference=" + (id === d.driver ? "r8-zero" : id)));
+      assert.equal(view(url + "&command=42"), html);
+      for (const i of [0, 1, 11, 20]) {
+        const selected = view(url + "&command=" + i);
+        assert.ok(selected.includes('data-value="' + i + '" aria-pressed="true"'));
+        for (const v of [
+          ...model.rewards[i],
+          ...sample.rewards[i],
+          ...model.movement[i].flat(),
+          ...sample.movement[i].flat(),
+        ]) {
+          assert.ok(selected.includes(num(v, 5)));
+        }
+      }
+    }
+  }
+  assert.equal(view(page + "&observer=__proto__&command=wrong"), view(page));
+});
+
+test("decision research only compares short choices on identical histories and uses the right saved files", () => {
+  const { menuConfirm, stagesConfirm, reuseConfirm, coverageConfirm, scoringConfirm, balanceConfirm, menus } =
+    data.research.groups;
+  assert.equal(menus.starts, 24);
+  assert.equal(menuConfirm.starts, 96);
+  assert.equal(stagesConfirm.starts, 96);
+  assert.equal(coverageConfirm.starts, 96);
+  assert.equal(Object.keys(coverageConfirm.rows).length, 9);
+  assert.equal(Object.keys(menus.rows).length, 56);
+  assert.equal(Object.keys(menuConfirm.rows).length, 5);
+  assert.equal(Object.keys(stagesConfirm.rows).length, 9);
+  assert.equal(menus.reference, "zero-" + data.research.example.model);
+  assert.equal(view("#research"), view("#research?group=menuConfirm"));
+  for (const [group, study] of Object.entries({
+    menuConfirm,
+    stagesConfirm,
+    reuseConfirm,
+    coverageConfirm,
+    scoringConfirm,
+    balanceConfirm,
+    menus,
+  })) {
+    const url = "#research?group=" + group;
+    assert.ok(view(url).includes("Round 8"));
+    assert.ok(view(url).includes("Which command did each model choose?"));
+    for (const row of Object.values(study.rows)) {
+      if (!row.probe) {
+        assert.equal(group, "menus");
+        continue;
+      }
+      const d = row.probe;
+      assert.equal(d.decisions, study.starts * 7 * 8);
+      for (const key of ["best", "regret", "randomRegret", "zeroRegret", "motionError", "gapError"]) {
+        assert.equal(d[key].length, 2);
+        assert.ok(d[key].every((n) => Number.isFinite(n) && n >= 0));
+      }
+      assert.ok(d.best.every((n) => n <= 1));
+      for (const i of [0, 1]) {
+        assert.ok(d.flat[i] >= 0 && d.flat[i] < 1);
+        // Recover counts before dividing. The static export rounds rates to eight decimals.
+        const tied = Math.round(d.flat[i] * d.decisions);
+        const best = Math.round(d.best[i] * d.decisions);
+        assert.equal(d.bestIfDifferent[i], Number(((best - tied) / (d.decisions - tied)).toFixed(8)));
+      }
+    }
+  }
+  const main = view("#research?group=menuConfirm&timing=late");
+  assert.ok(main.includes("5,376 decisions"));
+  assert.match(main, /Best when rewards differ/);
+  for (const key of ["randomRegret", "zeroRegret"]) {
+    assert.ok(main.includes(num(menuConfirm.rows.candidate.probe[key][1], 6, false)));
+    for (const row of Object.values(menuConfirm.rows))
+      assert.deepEqual(row.probe[key], menuConfirm.rows.candidate.probe[key]);
+  }
+  assert.ok(
+    main.includes(
+      "model=" + data.research.example.selected + "&amp;reference=r8-zero&amp;seed=44004&amp;stop=1&amp;delay=40",
+    ),
+  );
+  assert.ok(main.includes(num(menuConfirm.rows.candidate.probe.regret[1], 6, false)));
+  assert.match(main, /round-8\/fresh.md/);
+  assert.match(view("#research?group=stagesConfirm"), /round-8\/stages-decisions.md/);
+  assert.match(view("#research?group=stagesConfirm"), /model=r8-physics&amp;reference=r8-restart&amp;seed=110000/);
+  const phases = view("#research?group=stagesConfirm&timing=late");
+  assert.match(phases, /Before goals/);
+  assert.ok(phases.includes(num(stagesConfirm.world.regret[1], 6, false)));
+  assert.match(phases, /model=r8-physics&amp;reference=r8-world&amp;seed=110000&amp;stop=1&amp;delay=40/);
+  assert.match(phases, /After goals/);
+  assert.match(phases, /Continual learning is still open/);
+  assert.ok(phases.includes(num(stagesConfirm.world.motionError[1], 5, false)));
+  assert.ok(phases.includes(num(stagesConfirm.rows.physics.probe.regret[1], 6, false)));
+  const pretraining = view("#research?group=reuseConfirm");
+  assert.match(pretraining, /round-8\/reuse.md/);
+  assert.match(view("#notes?file=round-8/reuse.md"), /round-8\/reuse-protocol.md/);
+  assert.match(view("#notes?file=round-8/coverage.md"), /round-8\/coverage-protocol.md/);
+  assert.match(view("#overview"), /#research\?group=stagesConfirm/);
+  assert.match(pretraining, /round-8\/stages-decisions.md/);
+  assert.doesNotMatch(pretraining, /reuse-decisions.md|live.html/);
+  assert.equal(Object.keys(reuseConfirm.rows).length, 4);
+  assert.equal(reuseConfirm.starts, 96);
+  assert.deepEqual(reuseConfirm.rows.physics, stagesConfirm.rows.physics);
+  assert.deepEqual(reuseConfirm.world, stagesConfirm.world);
+  assert.ok(pretraining.includes(num(reuseConfirm.rows.reuse.probe.regret[0], 6, false)));
+  const budget = view("#research?group=coverageConfirm");
+  assert.match(budget, /round-8\/coverage.md/);
+  assert.doesNotMatch(budget, /coverage-decisions.md|live.html/);
+  assert.deepEqual(coverageConfirm.rows.candidate.probe, menuConfirm.rows.candidate.probe);
+  const balance = view("#research?group=balanceConfirm");
+  assert.match(balance, /round-8\/balance.md/);
+  assert.doesNotMatch(balance, /balance-decisions.md|live.html/);
+  assert.match(view("#notes?file=round-8/balance.md"), /round-8\/balance-protocol.md/);
+  assert.equal(balanceConfirm.starts, 96);
+  assert.equal(balanceConfirm.candidate, "balanced");
+  assert.equal(balanceConfirm.reference, "physics");
+  assert.deepEqual(balanceConfirm.rows.physics, stagesConfirm.rows.physics);
+  assert.deepEqual(balanceConfirm.rows.control.probe, menuConfirm.rows.control.probe);
+  const score = view("#research?group=scoringConfirm");
+  assert.match(score, /round-8\/scoring.md/);
+  assert.doesNotMatch(score, /scoring-decisions.md|live.html/);
+  assert.match(view("#notes?file=round-8/scoring.md"), /round-8\/scoring-protocol.md/);
+  assert.equal(scoringConfirm.starts, 96);
+  assert.equal(scoringConfirm.candidate, "measured");
+  assert.equal(scoringConfirm.reference, "detached");
+  assert.deepEqual(scoringConfirm.rows.physics, stagesConfirm.rows.physics);
+  assert.deepEqual(scoringConfirm.rows.measured.probe.motionError, scoringConfirm.rows.detached.probe.motionError);
+  const mismatch = view("#research?group=menus&first=soft-small-signed&ref=soft-large-signed");
+  assert.match(mismatch, /Compare choices from the same state/);
+  assert.doesNotMatch(mismatch, /Reward gap error/);
+  assert.equal(noteHref("../round-8/live.md", "round-7/live.md"), "#notes?file=round-8/live.md");
 });

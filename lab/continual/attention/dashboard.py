@@ -158,6 +158,11 @@ def confirmation(raw, protocol):
         "fixed8": "Fixed 8",
         "adaptive": "Adaptive 8/16",
     }
+    return confirmed_rows(indexed, protocol, labels, training)
+
+
+def confirmed_rows(indexed, protocol, labels, training, candidate="candidate"):
+    """Reduce validated visits, retaining one trial mean per independently trained model."""
     rows = {}
     for k in protocol.PRIMARY:
         values, failures = latency_results.measurements(indexed, k, protocol=protocol)
@@ -166,10 +171,13 @@ def confirmation(raw, protocol):
         counts = np.array([[failures[p + k] for k in checkpoints.FAILURES] for p in ("", "delayed_")])
         goals = [float(values[field].mean()) for field in ("feedback", "reversal", "moving")]
         rows[k] = record(labels[k], means, pairs, counts, parameters=training.get(k, training["cpu"]), goals=goals)
-    return {"rows": rows, "starts": len(protocol.INITS) * protocol.LIVES, "candidate": "candidate"}
+    return {"rows": rows, "starts": len(protocol.INITS) * protocol.LIVES, "candidate": candidate}
 
 
 def research():
+    from ..decisions import dashboard as decisions
+    from ..decisions import example
+
     groups = {"files": files()}
     for key, source, module in (
         ("memory", screen.SOURCE, choice),
@@ -200,4 +208,12 @@ def research():
     for k in ("scale", "physics", "volume", "width"):
         protocol = transfer_confirm.nominated(k)
         groups[k + "Confirm"] = confirmation(json.loads(protocol.source.read_text()), protocol)
-    return {"bodies": {b: transfer_results.NAMES[b] for b in BODIES}, "groups": groups}
+    new = decisions.groups()
+    example_data = example.current()
+    screen_data = new["menus"]
+    example_data["selected"] = screen_data["rows"][screen_data["candidate"]]["demo"]
+    return {
+        "bodies": {b: transfer_results.NAMES[b] for b in BODIES},
+        "groups": {**new, **groups},
+        "example": example_data,
+    }
