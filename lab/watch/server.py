@@ -1,5 +1,4 @@
-"""Web server for the live viewer: the session steps in its own thread, and every
-connected browser gets the latest state about 30 times a second."""
+"""The classic session streams at 30 Hz. Private 3D experiments advance on demand."""
 
 from __future__ import annotations
 
@@ -13,8 +12,8 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from ..suite import partial_scores
 from ..progress import current
+from ..suite import partial_scores
 from .session import BODIES, SPEEDS, Session, parse_body
 
 STATIC = Path(__file__).parent / "static"
@@ -35,10 +34,10 @@ def glossary() -> dict:
         text = (LAB / "README.md").read_text()
     except OSError:
         return {"scores": {}, "lives": {}}
-    scores = {m[1]: m[2].strip() for m in re.finditer(r"^- \*\*(\w+)\*\*: (.+)$", text, re.M)}
+    scores = {m[1]: m[2].strip() for m in re.finditer(r"^- \*\*(\w+)\*\*: (.+)$", text, re.MULTILINE)}
     lives = {}
-    section = re.search(r"^## The lives.*?(?=^## |\Z)", text, re.M | re.S)
-    for row in re.findall(r"^\|(.+)\|$", section[0] if section else "", re.M):
+    section = re.search(r"^## The lives.*?(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    for row in re.findall(r"^\|(.+)\|$", section[0] if section else "", re.MULTILINE):
         cells = [c.strip() for c in row.split("|")]
         names = re.findall(r"`(\w+)`", cells[0])
         if len(cells) >= 3 and names:
@@ -100,7 +99,7 @@ def results_routes(app: FastAPI, session: Session):
             from ..suite import PROPERTIES
 
             order = list(PROPERTIES)
-        except Exception:
+        except ImportError:
             order = []
         return {"tree": tree, "results": results, "problems": problems, "glossary": glossary(),
                 "properties": order, "bodies": BODIES}
@@ -195,7 +194,7 @@ def make_app(session: Session) -> FastAPI:
                 msg = await ws.receive_json()
                 try:
                     await asyncio.to_thread(session.command, msg)
-                except Exception as error:  # a bad request must not end the connection
+                except Exception as error:  # noqa: BLE001 - custom controller failures must leave the viewer usable
                     await ws.send_json({"type": "notice", "text": f"ignored {msg.get('type')}: {error}"})
         except (WebSocketDisconnect, RuntimeError):
             pass
@@ -203,6 +202,43 @@ def make_app(session: Session) -> FastAPI:
             sender.cancel()
             with suppress(asyncio.CancelledError, WebSocketDisconnect, RuntimeError):
                 await sender
+
+    @app.websocket("/ws/experiment")
+    async def experiment(ws: WebSocket):
+        """One private experiment per tab. Paused and hidden tabs request no decisions."""
+        from .experiment import Experiment, menu
+
+        await ws.accept()
+        run = None
+        try:
+            await ws.send_json(menu())
+            while True:
+                try:
+                    msg = await ws.receive_json()
+                    if not isinstance(msg, dict):
+                        raise TypeError("Expected a viewer command.")
+                    command = msg.get("type")
+                    if command == "start":
+                        options = {k: msg[k] for k in ("body", "model", "reference", "seed", "method") if k in msg}
+                        run = await asyncio.to_thread(Experiment, **options)
+                        response = run.start()
+                    elif command == "step" and run is not None:
+                        response = await asyncio.to_thread(run.step, msg.get("reverse", False))
+                    elif command == "inspect" and run is not None:
+                        try:
+                            response = await asyncio.to_thread(run.inspect, msg.get("number"))
+                        except ValueError as exc:
+                            response = {"type": "inspection", "error": str(exc)}
+                    else:
+                        raise ValueError("Start a trial before requesting a decision.")
+                    await ws.send_text(json.dumps(response, allow_nan=False, separators=(",", ":")))
+                except (ValueError, TypeError, ArithmeticError, OSError) as exc:
+                    # A numerical failure may have happened halfway through a pair.
+                    # Never silently continue two simulations at different times.
+                    run = None
+                    await ws.send_json({"type": "error", "text": str(exc)})
+        except WebSocketDisconnect:
+            pass
 
     results_routes(app, session)
     app.mount("/vendor", StaticFiles(directory=VENDOR))

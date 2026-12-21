@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f7f5" />
+    <title>Live 3D · Living Lab</title>
+    <link rel="icon" href="lab-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="live.css" />
+  </head>
+  <body>
+    <header class="mast">
+      <div class="wrap">
+        <a class="brand" href="dashboard.html"><img src="lab-mark.svg" width="32" height="32" alt="" />Living Lab</a>
+        <span class="slash" aria-hidden="true">/</span>
+        <h1>Live 3D</h1>
+        <div class="examples">
+          <label for="example">Quick trials</label
+          ><select id="example" aria-label="Start a quick trial" disabled>
+            <option value="">Quick trials</option>
+            <option value="arm">Reaching arm</option>
+            <option value="tracker">Tracking a moving target</option>
+            <option value="rover">Two models on the rover</option>
+            <option value="lab">One lifetime in three bodies</option>
+            <option value="ranking">Check the cart’s commands</option>
+            <option value="quad">Quadcopter in the obstacle room</option>
+            <option value="switch">Reverse motors after 10 seconds</option>
+            <option value="polar">Two training methods on a new arm</option>
+          </select>
+        </div>
+        <nav aria-label="Lab">
+          <a href="dashboard.html" aria-label="Research dashboard"
+            ><i data-icon="chart"></i>Research<span> dashboard</span></a
+          >
+          <a href="/" aria-label="Classic viewer"><i data-icon="classic"></i>Classic<span> viewer</span></a>
+          <button type="button" class="icon" id="help" title="How to read this view" aria-label="How to read this view">
+            <i data-icon="help"></i>
+          </button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <noscript>Enable JavaScript and connect to the running lab to see this simulation.</noscript>
+      <form id="setup">
+        <fieldset id="settings" disabled>
+          <label class="picker"
+            >Body or circuit<select id="body" name="body">
+              <option>Reaching arm</option>
+            </select></label
+          >
+          <label class="picker"
+            >Model<select id="model" name="model">
+              <option>Centered motion</option>
+            </select></label
+          >
+          <label class="picker"
+            >Compare with<select id="reference" name="reference">
+              <option>Zero commands</option>
+            </select></label
+          >
+          <label class="seed"
+            >Seed<span
+              ><input
+                type="number"
+                id="seed"
+                name="seed"
+                value="27100"
+                min="0"
+                max="2147483647"
+                required
+                step="1"
+                inputmode="numeric"
+              />
+              <button
+                type="submit"
+                class="icon"
+                id="nextSeed"
+                title="Start the next seed"
+                aria-label="Start the next seed"
+              >
+                <i data-icon="shuffle"></i>
+              </button> </span
+          ></label>
+          <label
+            class="toggle"
+            title="Use a private copy and update the network after each command. Changing this setting restarts the trial."
+            ><input type="checkbox" id="learn" /><span>Update weights</span></label
+          >
+        </fieldset>
+      </form>
+      <div id="notice" role="alert" hidden>
+        <span id="warning"></span><button type="button" id="retry">Start again</button>
+      </div>
+      <section id="workspace" aria-label="Live simulation and performance">
+        <article class="view">
+          <div class="screen" id="screen">
+            <canvas id="scene" aria-label="Physical simulation of the selected model and comparison"></canvas>
+            <div class="hud">
+              <div class="signal" id="status" role="status">Connecting</div>
+              <time id="elapsed">00:00.00</time>
+              <span id="bodyName"></span>
+              <div class="tools">
+                <label class="cam"
+                  ><i data-icon="cube"></i>
+                  <select id="camera" aria-label="Camera">
+                    <option value="auto">Auto fit</option>
+                    <option value="orbit">Wide</option>
+                    <option value="top">Top</option>
+                    <option value="side">Side</option>
+                    <option value="follow">Follow</option>
+                    <option value="manual" disabled>Orbit</option>
+                  </select>
+                </label>
+                <button type="button" class="icon" id="home" title="Reset camera (C)" aria-label="Reset camera">
+                  <i data-icon="focus"></i>
+                </button>
+                <button type="button" class="icon" id="expand" title="Expand viewer (F)" aria-label="Expand viewer">
+                  <i data-icon="expand"></i>
+                </button>
+              </div>
+            </div>
+            <div class="stage-info">
+              <span id="renderer" hidden>2D view</span>
+              <span id="plannedFlip" hidden>Motors reverse at 10 s</span>
+              <span id="reversal" hidden>Motors reversed</span>
+              <span id="fallen" hidden>Resetting</span>
+            </div>
+            <div id="roomOverview" hidden>
+              <canvas
+                id="roomMap"
+                width="300"
+                height="300"
+                aria-label="Overhead view of the drones, targets and obstacles"
+              ></canvas>
+              <span id="altitude"></span>
+            </div>
+            <div id="load">Connecting to the lab…</div>
+            <div class="legend">
+              <span class="key subject">Model</span>
+              <span class="key aim" id="targetKey">Target</span>
+              <span class="key control" id="controlKey">Zero commands</span>
+              <span class="gesture" id="dragHint"><i data-icon="move"></i>Drag to orbit · Scroll to zoom</span>
+            </div>
+          </div>
+          <div class="scrub" id="scrub" hidden>
+            <label for="cursor">Decision <b id="cursorNumber">1</b></label>
+            <input id="cursor" type="range" min="1" max="1" value="1" step="1" />
+            <button type="button" id="latest">Latest</button>
+          </div>
+          <div class="transport">
+            <button class="primary icon" id="play" type="button" aria-label="Pause" title="Pause (Space)" disabled>
+              <i data-icon="pause"></i>
+            </button>
+            <button
+              class="icon"
+              id="step"
+              type="button"
+              aria-label="Pause and step one decision"
+              title="One decision (→)"
+              disabled
+            >
+              <i data-icon="step"></i>
+            </button>
+            <button
+              class="icon"
+              id="restart"
+              type="button"
+              aria-label="Restart this seed"
+              title="Restart this seed (R)"
+              disabled
+            >
+              <i data-icon="restart"></i>
+            </button>
+            <label class="speed"
+              ><select id="speed" aria-label="Simulation speed">
+                <option value="0.25">¼×</option>
+                <option value="0.5">½×</option>
+                <option value="1" selected>1×</option>
+                <option value="2">2×</option>
+                <option value="4">4×</option>
+              </select></label
+            >
+            <div class="options">
+              <label><input id="ghost" type="checkbox" checked />Ghost</label>
+              <label><input id="trail" type="checkbox" checked />Trails</label>
+              <label title="Change the motor signs for both runs without telling the models"
+                ><input id="reverse" type="checkbox" />Reverse motors</label
+              >
+            </div>
+          </div>
+        </article>
+        <aside class="readout">
+          <section aria-labelledby="resultsHead">
+            <div class="section-head">
+              <h2 id="resultsHead">Performance</h2>
+              <span id="round">Round 1</span>
+            </div>
+            <div class="scores">
+              <div><span class="key subject">Model</span><b id="modelMean">—</b></div>
+              <div><span class="key control" id="referenceLabel">Zero commands</span><b id="controlMean">—</b></div>
+            </div>
+            <div class="delta"><span id="advantage">—</span><span id="compared">Mean reward difference</span></div>
+            <div class="chartHead"><span>Reward per decision</span><span id="progress">0 / 200</span></div>
+            <canvas
+              id="rewardChart"
+              role="img"
+              aria-label="Actual rewards for both runs, minus one to plus one"
+            ></canvas>
+            <dl class="facts">
+              <div>
+                <dt id="distanceLabel">Distance to target</dt>
+                <dd id="distance">—</dd>
+              </div>
+              <div id="arrivals" hidden>
+                <dt>Targets · model vs comparison</dt>
+                <dd id="reached">—</dd>
+              </div>
+              <div id="resets">
+                <dt id="crashLabel">Crashes</dt>
+                <dd id="crashes">—</dd>
+              </div>
+            </dl>
+          </section>
+          <section aria-labelledby="decisionHead">
+            <div class="section-head">
+              <h2 id="decisionHead">Last decision</h2>
+              <span id="decisionMode">Waiting</span>
+            </div>
+            <div class="motors" id="motors"></div>
+            <dl class="estimate">
+              <div id="forecast">
+                <dt>Predicted reward</dt>
+                <dd id="prediction">—</dd>
+              </div>
+              <div>
+                <dt>Actual reward</dt>
+                <dd id="reward">—</dd>
+              </div>
+            </dl>
+            <button type="button" id="audit" disabled>
+              <i data-icon="chart"></i><span id="auditLabel">Check other commands</span>
+            </button>
+          </section>
+        </aside>
+        <section id="auditPanel" aria-labelledby="auditTitle" hidden>
+          <div class="section-head">
+            <h2 id="auditTitle" tabindex="-1">Alternative commands</h2>
+            <button id="closeAudit" type="button" class="icon" aria-label="Close comparison">
+              <i data-icon="close"></i>
+            </button>
+          </div>
+          <p id="auditSummary" role="status"></p>
+          <div id="auditPlot"></div>
+          <p id="auditCaption"></p>
+          <details id="auditTable" hidden>
+            <summary>All commands and measured outcomes</summary>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Choice</th>
+                    <th>Motor commands</th>
+                    <th>Predicted mean</th>
+                    <th>First 100 ms</th>
+                    <th>Next 100 ms</th>
+                    <th>Actual mean</th>
+                  </tr>
+                </thead>
+                <tbody id="auditRows"></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+      </section>
+      <div class="summary">
+        <span id="task"></span><span id="setupInfo"></span>
+        <label><input id="pauseEnd" type="checkbox" /> Pause at round end</label>
+      </div>
+      <p id="trialStudy" hidden><span id="trialFinding"></span> <a id="trialLink">See the full study ↗</a></p>
+      <section class="inspect" aria-label="Trial details">
+        <div class="tabs">
+          <div role="group" aria-label="Inspect this run">
+            <button type="button" data-panel="inside" aria-pressed="true">Inside the model</button>
+            <button type="button" data-panel="history" aria-pressed="false">Round history</button>
+            <button type="button" data-panel="about" aria-pressed="false">Trial details</button>
+          </div>
+          <button type="button" id="save" title="Download up to 200 decisions from the current round" disabled>
+            <i data-icon="download"></i>Save round
+          </button>
+        </div>
+        <div id="inside" class="pane details-grid">
+          <section>
+            <div class="section-head">
+              <h3>Sensor readings</h3>
+              <span id="sensorsLabel"></span>
+            </div>
+            <p id="wiresNote">Values before the command, in the order the model saw them.</p>
+            <div id="sensors"></div>
+          </section>
+          <section>
+            <div class="section-head">
+              <h3 id="choicesLabel">Action selection</h3>
+              <span id="selection"></span>
+            </div>
+            <p id="planNote"></p>
+            <div id="plans" aria-label="Total predicted reward for each proposed command"></div>
+            <p id="memoryNote"></p>
+          </section>
+        </div>
+        <section id="history" class="pane" hidden>
+          <h3 id="historyTitle">Completed rounds</h3>
+          <p id="historyNote"></p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Round</th>
+                  <th>Body</th>
+                  <th>Model</th>
+                  <th>Comparison</th>
+                  <th>Difference</th>
+                  <th>Crashes or falls</th>
+                  <th>Motors</th>
+                </tr>
+              </thead>
+              <tbody id="historyRows"></tbody>
+            </table>
+          </div>
+        </section>
+        <div id="about" class="pane details-grid" hidden>
+          <section>
+            <h3 id="modelTitle">Model</h3>
+            <p id="modelDetails"></p>
+            <p id="weights"></p>
+            <p id="comparisonInfo"></p>
+          </section>
+          <section>
+            <h3 id="bodyTitle">Body</h3>
+            <p id="taskInfo"></p>
+            <p id="protocol"></p>
+            <a href="dashboard.html#notes?file=live.md">Read the viewer guide ↗</a>
+          </section>
+        </div>
+      </section>
+    </main>
+    <dialog id="guide" aria-labelledby="guideHeading">
+      <form method="dialog">
+        <button class="icon" aria-label="Close"><i data-icon="close"></i></button>
+      </form>
+      <h2 id="guideHeading">Reading the live view</h2>
+      <p>
+        The local simulator loads trained weights and starts a fresh run in this tab. The translucent ghost has its own
+        body with the same starting conditions. Each follows its own commands.
+      </p>
+      <p>
+        <strong>Higher reward is better.</strong> The scores average completed decisions in this round, including
+        exploration and crashes. A positive difference means the model is ahead. Compare scores on the same body.
+      </p>
+      <p>
+        <strong>Every 100 ms</strong> the controller holds one command for five physics ticks. The first eight commands
+        are random. After that it explores about 15% of the time. Predictions cover the next command. The chart shows
+        measured rewards.
+      </p>
+      <p>
+        <strong>Changing the setup restarts both runs.</strong> “Update weights” trains a temporary copy. Even with
+        fixed weights, memory changes. “Reverse motors” flips both bodies’ commands in place. The controller gets no
+        warning.
+      </p>
+      <p class="shortcuts">
+        <kbd>Space</kbd> Play or pause <kbd>→</kbd> Step <kbd>R</kbd> Restart <kbd>C</kbd> Camera <kbd>F</kbd> Expand
+      </p>
+      <a href="dashboard.html#notes?file=live.md">Open the full guide ↗</a>
+    </dialog>
+    <script type="module" src="live.js"></script>
+  </body>
+</html>

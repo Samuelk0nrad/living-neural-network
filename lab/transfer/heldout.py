@@ -45,7 +45,7 @@ class Trial:
     def crashes(self) -> int:
         return getattr(self._world, "crashes", 0)
 
-    def step(self, command: np.ndarray) -> float:
+    def step(self, command: np.ndarray, *, on_tick=None) -> float:
         """Hold a command for one decision and average all native tick rewards."""
         command = np.asarray(command, dtype=float)
         if command.shape != (2,) or not np.isfinite(command).all():
@@ -54,6 +54,13 @@ class Trial:
             command, self._pending = self._pending, command.copy()
         # Wiring clips each element to [-1, 1] and reverses the motor scrambling.
         action = self._wiring.to_body({self._command: command}, [self._motor])
-        reward = sum(self._world.step(action) for _ in range(TICKS))
+        if on_tick is None:
+            reward = sum(self._world.step(action) for _ in range(TICKS))
+        else:
+            rewards = []
+            for _ in range(TICKS):
+                rewards.append(self._world.step(action))
+                on_tick()
+            reward = sum(rewards)
         self._observation = self._read()
         return reward / TICKS

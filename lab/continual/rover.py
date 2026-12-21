@@ -52,8 +52,17 @@ class Rover:
         self._heading = remainder(self._heading + turn, tau)
         return closeness(np.linalg.norm(self._target - self._position), 0.4)
 
-    def step(self, action: np.ndarray) -> float:
-        """Hold for 100 ms and return the arm's mean five-tick distance reward."""
+    def view(self):
+        """Physical pose for observers. The learner still gets only two offsets."""
+        return {
+            "pos": self._position.tolist(),
+            "heading": float(self._heading),
+            "target": self._target.tolist(),
+            "track": TRACK,
+        }
+
+    def step(self, action: np.ndarray, *, on_tick=None) -> float:
+        """Hold for 100 ms and return the mean five-tick distance reward."""
         command = np.asarray(action, dtype=float)
         if command.shape != (self.motors,) or not np.isfinite(command).all():
             raise ValueError("Expected two finite motor commands")
@@ -61,4 +70,10 @@ class Rover:
         if self._pending is not None:
             command, self._pending = self._pending, command
         requested = self._gain * self._polarity * command[self._order]
-        return sum(self._tick(requested) for _ in range(TICKS)) / TICKS
+        if on_tick is None:
+            return sum(self._tick(requested) for _ in range(TICKS)) / TICKS
+        rewards = []
+        for _ in range(TICKS):
+            rewards.append(self._tick(requested))
+            on_tick()
+        return sum(rewards) / TICKS

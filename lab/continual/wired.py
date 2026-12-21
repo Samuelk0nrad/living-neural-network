@@ -49,7 +49,7 @@ class Wired:
     def crashes(self) -> int:
         return getattr(self._world, "crashes", 0) + getattr(self._world, "falls", 0)
 
-    def step(self, action: np.ndarray) -> float:
+    def step(self, action: np.ndarray, *, on_tick=None) -> float:
         """Hold one command, following the solo life's step/sense cadence exactly."""
         action = np.asarray(action, dtype=float)
         if action.shape != (self.motors,) or not np.isfinite(action).all():
@@ -60,5 +60,7 @@ class Wired:
             bounded = self._wiring.to_body(commands, self._actuators)
             reward += self._world.step(bounded)
             senses = self._world.sense()
+            if on_tick is not None:
+                on_tick()
         self._observation = self._flatten(senses)
         return float(reward / TICKS)
