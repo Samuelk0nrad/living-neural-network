@@ -73,7 +73,10 @@ The inference loader sets a reward penalty of 0.001 and read-only
 weights. For training, `stages.starting_model` copies the arrays into
 a fresh trainable network at 0.01 and creates no optimizer state.
 Every second phase starts a fresh optimizer. The uninterrupted Joint
-reference keeps the original optimizer.
+reference keeps the original optimizer. The stage report checks all
+four of Joint's initial blocks of 1,024 updates against the matched
+restart's eight blocks of 512 updates. Each pair of block averages
+must agree before the restart.
 
 ## Rerun training and evaluations
 
@@ -166,9 +169,9 @@ done
 The original archives are [development](data/development.json),
 [development choices](data/development-decisions.json),
 [fresh visits](data/fresh.json), [fresh choices](data/fresh-decisions.json),
-[additional stages](data/stages.json), [stage choices](data/stages-decisions.json)
+[additional stages](data/stages.json), [stage choices](data/stages-decisions.json),
 [new generated worlds](data/generated.json), [coverage visits](data/coverage.json)
 and [coverage choices](data/coverage-decisions.json). The stage and
 coverage visit archives store only the additional runs. Join them with
-the fresh archive using `stage_results.validate` or `coverage.validate`. The reproduction checks
-include all failures, including failed comparisons.
+the fresh archive using `stage_results.validate` or `coverage.validate`.
+The reproduction checks include failed comparisons, falls and crashes.

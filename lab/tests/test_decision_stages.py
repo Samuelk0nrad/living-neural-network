@@ -93,6 +93,7 @@ class TestStageControls(TestCase):
             ("cold", "schedule", "a" * 64),
             ("cold", "data", "d" * 64),
             ("jointfirst", "updates", 8192),
+            ("jointfirst", "losses", [1.0] * 7 + [1.01]),
         ):
             i = stages.ROLES.index(role) * 12
             records = self.raw["training"].copy()

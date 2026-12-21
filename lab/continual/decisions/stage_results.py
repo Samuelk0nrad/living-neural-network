@@ -32,7 +32,7 @@ def validate(raw, original, protocol, folder=None):
     if folder is not None and stages.training(protocol, folder) != raw["training"]:
         raise ValueError("Different staged training files")
     method, model = study.CASES[protocol.chosen]
-    examples = {r["init"]: r["data"] for r in original["training"] if r["role"] == "candidate"}
+    joint = {r["init"]: r for r in original["training"] if r["role"] == "candidate"}
     used = {r["sha256"] for r in original["training"]}
     hashes = {}
     scale_choice.costs(raw, [row["time"] for row in raw["training"]])
@@ -44,12 +44,18 @@ def validate(raw, original, protocol, folder=None):
         )
         if (
             row["role"] != role
-            or row["data"] != examples[i]
+            or row["data"] != joint[i]["data"]
             or row["sha256"] in used
             or not re.fullmatch("[0-9a-f]{64}", row["sha256"])
             or any(k not in row or row[k] != v for k, v in metadata.items())
         ):
             raise ValueError("Mismatched phase, objective, schedule, data or parent weights")
+        if role == "jointfirst":
+            # Each logged block in this half-run covers 512 updates, versus 1024
+            # in Joint. Check the shared training trajectory before resetting Adam.
+            averaged = np.asarray(row["losses"]).reshape(4, 2).mean(axis=1)
+            if not np.allclose(averaged, joint[i]["losses"][:4], rtol=1e-12, atol=1e-14):
+                raise ValueError("Restart does not reproduce the first half of Joint")
         used.add(row["sha256"])
         hashes[role, i] = row["sha256"]
     for (case, i), row in zip(product(stages.PARENTS, protocol.INITS), raw["runs"], strict=True):
