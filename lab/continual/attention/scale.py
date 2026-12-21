@@ -135,8 +135,6 @@ def fit(
     step_power=None,
     twins=None,
 ):
-    import torch
-
     from . import accelerated
 
     blocks, passes, batch = REGIMES[CASES[case][0]][:3] if schedule is None else schedule
@@ -149,12 +147,34 @@ def fit(
         raise ValueError("Unequal update budget")
     if not 0 < updates <= len(plan) or updates % 8:
         raise ValueError("Choose complete blocks of the original schedule")
+    metadata = {}
+    if step_power is not None:
+        metadata["step_power"] = step_power
+    if twins is not None:
+        metadata.update(twins=twins, original_data=hashes["original"])
+    return train_scheduled(
+        init,
+        case,
+        folder,
+        examples,
+        plan[:updates],
+        hashes[blocks],
+        lambda net: accelerated.Trainer(net, pooling=pooling, step_power=step_power, twins=twins),
+        metadata,
+        factory=factory,
+    )
+
+
+def train_scheduled(init, case, folder, examples, plan, digest, make_trainer, metadata, *, factory=model):
+    """Time one fit and verify that the existing CPU inference path reloads the exact file."""
+    import torch
+
     net = factory(init, case)
     torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
     start = perf_counter()
-    trainer = accelerated.Trainer(net, pooling=pooling, step_power=step_power, twins=twins)
-    trainer.prepare(examples, plan[:updates], rate=RATE)
+    trainer = make_trainer(net)
+    trainer.prepare(examples, plan, rate=RATE)
     torch.cuda.synchronize()
     ready = perf_counter()
     trace = trainer.train()
@@ -171,14 +191,10 @@ def fit(
         "updates": len(trace),
         "parameters": sum(w.size for w in net.weights),
         "sha256": file_trials.fingerprint(path),
-        "data": hashes[blocks],
+        "data": digest,
         "losses": trace.astype(float).reshape(8, -1).mean(1).tolist(),
+        **metadata,
     }
-    if step_power is not None:
-        row["step_power"] = step_power
-    if twins is not None:
-        row["twins"] = twins
-        row["original_data"] = hashes["original"]
     timing = {
         "init": init,
         "case": case,

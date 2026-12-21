@@ -1,5 +1,7 @@
 """Seeded, batched mechanics for learning action effects and reward."""
 
+from copy import copy
+
 import numpy as np
 
 from ..worlds.base import DT
@@ -119,6 +121,25 @@ class Batch:
     @property
     def observation(self) -> np.ndarray:
         return self._observation
+
+    def fork(self, rows):
+        """Copy the selected worlds. Repeated indices give independent alternative futures."""
+        rows = np.asarray(rows)
+        if rows.ndim != 1 or not len(rows) or rows.dtype.kind not in "iu" or np.any((rows < 0) | (rows >= self.count)):
+            raise ValueError("Expected one or more valid episode indices")
+        child = copy(self)
+        child.count = len(rows)
+        rows = rows.astype(np.intp, copy=False)
+        # Node arrays are node × episode × coordinate. All other arrays,
+        # including the previous drive still in flight, start with episode.
+        for key, value in vars(self).items():
+            if isinstance(value, np.ndarray):
+                axis = 1 if key in ("_x", "_v", "_inverse_mass") else 0
+                setattr(child, key, value.take(rows, axis=axis))
+        if self.family == "lattice":
+            child._edges = [(i, j, rest[rows], k[rows]) for i, j, rest, k in self._edges]
+        child._observation.setflags(write=False)
+        return child
 
     def _collide(self):
         # Two smooth disks with radius 0.15. Correct penetration and reflect

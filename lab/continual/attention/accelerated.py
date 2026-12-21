@@ -109,16 +109,15 @@ def score_streams(history, past, readings, weights, eye, penalty, rewards, *, ex
     return prior[:, LOCAL:, None] + features[:, LOCAL:] @ correction[:, :-1] + correction[:, -1:]
 
 
-def forecast_pair(weights, packed, actions, target, mode):
-    """Hold each of two commands twice. Both reward labels use the same predicted readings."""
-    n, m = actions.shape[0], actions.shape[-1]
-    sensors = target.shape[-1] - 1
+def forecast_commands(weights, packed, actions, sensors, mode):
+    """Predict two steps per proposal using only the preceding real measurements."""
+    n, count, m = actions.shape
     split = m + sensors
     past = packed[:, :-1, :split]
     history = packed[:, :-1, split:]
     now = packed[:, -1, m:split]
-    previous = past.repeat_interleave(2, dim=0)
-    valid = history[..., -1].repeat_interleave(2, dim=0)
+    previous = past.repeat_interleave(count, dim=0)
+    valid = history[..., -1].repeat_interleave(count, dim=0)
     command = actions.flatten(0, 1)
     first = predict(previous, command, valid, weights, mode)
     # Match the strict derivative mask in PairLoss, including exactly ±4.
@@ -127,11 +126,18 @@ def forecast_pair(weights, packed, actions, target, mode):
     updated = torch.cat((previous[:, 1:], frame[:, None]), dim=1)
     mask = torch.cat((valid[:, 1:], torch.ones_like(valid[:, :1])), dim=1)
     second = predict(updated, command, mask, weights, mode)
-    forecasts = torch.stack((first, first + second), dim=1).reshape(n, 4, sensors)
+    forecasts = torch.stack((first, first + second), dim=1).reshape(n, 2 * count, sensors)
+    return history, past, now[:, None] + SCALE * forecasts, forecasts
+
+
+def forecast_pair(weights, packed, actions, target, mode):
+    """Hold each of two commands twice. Both reward labels use the same predicted readings."""
+    n, sensors = len(target), target.shape[-1] - 1
+    history, past, readings, forecasts = forecast_commands(weights, packed, actions, sensors, mode)
     measured = target[..., :-1].cumsum(dim=2).reshape(n, 4, sensors)
     residual = forecasts - measured / SCALE
     motion_loss = ((1 + residual.square()).sqrt() - 1).mean()
-    return history, past, now[:, None] + SCALE * forecasts, forecasts, motion_loss
+    return history, past, readings, forecasts, motion_loss
 
 
 def objective(weights, batch, mode, eye, *, penalty=0.01, strength=60.0, details=False, exponent=None):
@@ -196,17 +202,19 @@ class Trainer:
     def weights(self):
         return [w.view(shape) for w, shape in zip(self.vector.split(self.sizes), self.shapes, strict=True)]
 
-    def step(self, layout):
+    def batch_loss(self, layout):
         index = self.indices.index_select(0, self.cursor).squeeze(0)
         batch = tuple(x.index_select(0, index) for x in self.data[layout])
         weights = self.weights()
         exponent = weights[-8] if self.pooling in ("scalar", "features") else self.fixed_exponent
         if self.twins is None:
-            loss = objective(weights, batch, self.mode, self.eye, penalty=self.penalty, exponent=exponent)
-        else:
-            from . import twin_loss
+            return objective(weights, batch, self.mode, self.eye, penalty=self.penalty, exponent=exponent)
+        from . import twin_loss
 
-            loss = twin_loss.objective(weights, batch, self.mode, self.eye, penalty=self.penalty, variant=self.twins)
+        return twin_loss.objective(weights, batch, self.mode, self.eye, penalty=self.penalty, variant=self.twins)
+
+    def step(self, layout):
+        loss = self.batch_loss(layout)
         (g,) = torch.autograd.grad(loss, self.vector)
         with torch.no_grad():
             self.trace.index_copy_(0, self.cursor, loss.reshape(1))

@@ -31,15 +31,22 @@ def labelled(init, layout, n, length=LENGTH, *, independent=False):
     return goals(init, raw, actions, independent=independent)
 
 
-def goals(init, raw, actions, *, independent):
+def label(init, raw, actions, *, independent):
+    """Apply one goal per recorded path to that path and any number of appended alternatives."""
     n, length, motors = actions.shape
     sensors = raw.shape[-1]
-    forks = length // STRIDE
     shifted = shifted_examples(lambda x, u, r, h: r, init)
     scores = shifted(raw, actions, np.empty((n, raw.shape[1] - 1)), None)
     if not independent:
         rng = np.random.default_rng([init, 940, sensors, motors])
         raw, scores = diverse_training._relabel(rng, "future", raw, scores, trajectory_length=length)
+    return raw, scores
+
+
+def goals(init, raw, actions, *, independent):
+    n, length = actions.shape[:2]
+    sensors, forks = raw.shape[-1], length // STRIDE
+    raw, scores = label(init, raw, actions, independent=independent)
     return raw[:, : length + 1], actions, raw[:, length + 1 :].reshape(n, forks, 4, sensors), scores
 
 
