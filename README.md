@@ -1,10 +1,15 @@
 # Living Neural Network
 
 Can one neural network learn how different bodies move, then make good
-decisions with wiring it has never seen? The [current experiments](research/round-6/README.md)
-test the same 4,058 weights on eleven simulated bodies. The model
+decisions with wiring it has never seen? The [live comparison](research/round-6/README.md)
+tests the same 4,058 weights on eleven simulated bodies. The model
 gets anonymous readings, motor commands and reward. It learns from
 generated physics and uses recent outcomes to adapt during a trial.
+
+The [latest studies](research/round-7/README.md) test how much history
+helps and when a better prediction leads to a worse decision. Compare
+[84 controller choices](http://127.0.0.1:8770/dashboard.html#research)
+or [8 and 128 past movements](http://127.0.0.1:8770/dashboard.html#research?group=length).
 
 ## Watch the trained model live
 

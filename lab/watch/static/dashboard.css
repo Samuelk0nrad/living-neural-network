@@ -1905,3 +1905,86 @@ button.bar-row[aria-pressed="true"] {
     min-height: 36px;
   }
 }
+
+/* Side-by-side controls keep the compared model visible when changing motor timing. */
+.research-controls {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 20px;
+  padding: 16px var(--pad) 21px;
+}
+.research-tools select,
+.research-controls select {
+  max-width: 100%;
+  min-width: 0;
+}
+.research-controls .picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.research-controls .button {
+  font-size: 1.15rem;
+  line-height: 1;
+  padding-inline: 13px;
+}
+.research-chart,
+.research-detail {
+  margin-top: 20px;
+}
+.result-summary .result-value .number {
+  font-size: clamp(2rem, 4vw, 2.85rem);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  font-weight: 550;
+}
+.result-value {
+  margin: 18px 0 6px;
+}
+.result-summary .pairs dt {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.result-summary .pairs dd {
+  flex-shrink: 0;
+}
+.result-summary .watch-now {
+  display: inline-flex;
+  margin-top: 18px;
+}
+.result-direction {
+  font-size: 0.92rem;
+  margin-bottom: 16px;
+}
+.research-detail .table-wrap + h2 {
+  margin-top: 22px;
+}
+@media (max-width: 700px) {
+  .research-controls {
+    grid-template-columns: minmax(0, 1fr) 42px;
+    align-items: center;
+    gap: 12px;
+  }
+  .research-controls .button {
+    grid-column: 2;
+    grid-row: 1/3;
+    transform: rotate(90deg);
+  }
+  .research-controls .picker {
+    grid-column: 1;
+    gap: 4px;
+  }
+  .research-tools .picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    width: 100%;
+  }
+  .research-tools .segments {
+    width: 100%;
+  }
+  .research-tools .segments button {
+    flex: 1;
+  }
+}

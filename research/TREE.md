@@ -7,6 +7,20 @@ What is not written here is forgotten.
 The project lead (the AI that runs the builds) keeps this file up to date: whenever a
 branch is started, parked, measured or closed, and whenever new ideas arrive.
 
+**21 December 2026 · [Round 7](round-7/README.md) · attention and transfer**
+
+Of [84 control options](round-7/checkpoint-choice.md), no other file
+beat Adaptive 341 on both timings. Fit 460 stays the default.
+[Learned reward weighting](round-7/memory.md) underperformed the recent
+feedback rule. A [joint predictor](round-7/motion.md) that allowed past
+movements to cancel helped under delay, especially on the telescoping
+arm, but caused more cart falls. Reading 32 movements instead of eight
+improved all six paired fits on the [generated worlds](round-7/reached-states.md)
+at each timing, and reduced the same models' average reward on the seven
+evaluation bodies in every pair. [128 past movements](round-7/horizon-results.md)
+did not close the gap. The next comparison tests [larger models and more
+generated visits](round-7/scale-protocol.md) using the same two-step learner.
+
 **21 December 2026 · [Round 6](round-6/README.md) · transfer across eleven bodies**
 
 The shared model learns from alternative commands tried on copies of

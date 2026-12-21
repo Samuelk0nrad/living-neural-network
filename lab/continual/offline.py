@@ -22,7 +22,8 @@ def build():
     """Use the same modules as the hosted version. No remote script or source is needed."""
     study = aggregate()
     notes = {f.name: f.read_text() for f in sorted(FOLDER.glob("*.md"))}
-    notes.update({f"round-6/{f.name}": f.read_text() for f in sorted(FOLDER.with_name("round-6").glob("*.md"))})
+    for folder in ("round-6", "round-7"):
+        notes.update({f"{folder}/{f.name}": f.read_text() for f in sorted(FOLDER.with_name(folder).glob("*.md"))})
     if (
         notes["results.md"] != report(study)
         or notes["comparisons.md"] != study_tables(study)

@@ -12,7 +12,7 @@ export function inline(text) {
   });
   s = escape(s)
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
-      const safe = /^(https?:|#|\.{0,2}\/|[\w-]+\.)/.test(href) ? href : "#";
+      const safe = /^(https?:|#|\.{0,2}\/|[\w-]+[./])/.test(href) ? href : "#";
       return `<a href="${safe}" target="_blank" rel="noopener">${label}</a>`;
     })
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")

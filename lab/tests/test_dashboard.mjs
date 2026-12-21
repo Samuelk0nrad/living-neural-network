@@ -179,17 +179,18 @@ test("every pretraining tab has the right units, inventory and export", () => {
 
 test("the notebook lists every document and resolves real study links", () => {
   const files = readdirSync(new URL(study, import.meta.url)).filter((s) => s.endsWith(".md"));
-  const latest = "../../research/round-6/";
-  files.push(
-    ...readdirSync(new URL(latest, import.meta.url))
-      .filter((s) => s.endsWith(".md"))
-      .map((file) => "round-6/" + file),
-  );
+  for (const folder of ["round-6", "round-7"]) {
+    files.push(
+      ...readdirSync(new URL("../../research/" + folder + "/", import.meta.url))
+        .filter((s) => s.endsWith(".md"))
+        .map((file) => folder + "/" + file),
+    );
+  }
   assert.deepEqual(files.sort(), Object.keys(notes).sort());
   for (const file of files) {
     const html = view(`#notes?file=${file}`);
     assert.ok(html.includes(`data-file="${file}"`));
-    const rendered = markdown(get((file.startsWith("round-6/") ? "../../research/" : study) + file));
+    const rendered = markdown(get((file.startsWith("round-") ? "../../research/" : study) + file));
     assert.match(rendered, /<h2>/);
     assert.doesNotMatch(rendered, /<h1>|<script>/);
     for (const [, raw] of rendered.matchAll(/href="([^"]+)"/g)) {
@@ -640,4 +641,41 @@ test("adaptive history across new weights stays separate from the live file comp
     assert.doesNotMatch(panel, /live\.html/);
   }
   assert.doesNotMatch(view("#overview?set=files"), /Did adaptive memory help other models/);
+});
+
+test("research compares paired visits, failure counts, movement history and model sizes", () => {
+  const groups = data.research.groups;
+  const exact = view("#research");
+  assert.match(exact, /Starts won<\/dt><dd>12 \/ 16/);
+  assert.match(
+    exact,
+    /href="live.html\?body=rover&amp;model=adaptive&amp;reference=candidate&amp;seed=88000&amp;stop=1"/,
+  );
+  assert.ok(exact.includes("+0.086"));
+  assert.equal(view("#research?group=unknown&timing=bad&first=__proto__&ref=constructor"), exact);
+  assert.equal(view("#research?group=files&first=adaptive-341&ref=adaptive-341"), exact);
+  assert.equal(Object.keys(groups.files.rows).length, 84);
+  const history = view("#research?group=length&timing=late");
+  assert.ok(history.includes("−0.267"));
+  assert.match(history, /Training runs won<\/dt><dd>0 \/ 6/);
+  for (const [group, study] of Object.entries(groups)) {
+    const exported = downloadData(data, "#research?group=" + group);
+    assert.deepEqual(exported.rows, study.rows);
+    for (const [k, row] of Object.entries(study.rows)) {
+      const f = encodeURIComponent(k);
+      for (const [idx, time] of ["now", "late"].entries()) {
+        assert.equal(row.bodies[idx].length, 7);
+        assert.equal(row.failures[idx].length, 3);
+        assert.equal(row.pairs[idx].length, group === "files" ? 16 : 6);
+        const mean = (xs) => xs.reduce((s, n) => s + n, 0) / xs.length;
+        assert.ok(Math.abs(mean(row.bodies[idx]) - mean(row.pairs[idx])) < 1e-8);
+        const page = view(`#research?group=${group}&first=${f}&timing=${time}`);
+        assert.ok(page.includes('value="' + k + '" selected'));
+        assert.ok(page.includes("Planar crashes"));
+        assert.ok(page.includes("After reversal") === (group !== "files"));
+      }
+    }
+  }
+  assert.equal(noteHref("../round-7/README.md", "round-6/README.md"), "#notes?file=round-7/README.md");
+  assert.equal(noteHref("../round-6/two-step.md", "round-7/README.md"), "#notes?file=round-6/two-step.md");
 });

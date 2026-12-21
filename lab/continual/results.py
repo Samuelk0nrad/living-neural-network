@@ -20,6 +20,7 @@ from . import (
     timing_results,
     transfer_results,
 )
+from .attention.dashboard import research
 from .comparisons import studies
 from .paired import average_panels, contrast, group, paired, returning, unique
 
@@ -437,6 +438,7 @@ def aggregate():
         "scale": scale(read("scale")),
         "decision": read("decision"),
         "planning_decision": decision_example.current(),
+        "research": research(),
         "centered_decision": read("centered-decision"),
         "wire_decision": read("wire-decision"),
         "timeline": read("wire-life"),

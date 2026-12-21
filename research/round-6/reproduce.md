@@ -217,7 +217,9 @@ The `--archives` folder stores 24 sets of generated examples, an
 `examples.json` manifest and the resulting weights. To repeat training
 without recollecting observations, keep those files and add
 `--reuse-examples` to the last command. It verifies all digests.
-Each of the 48 trials here is a separate fit. The six baseline fits
+Each of the 48 trials here is a separate fit. An independent rerun
+matched the bytes of all 24 sets of generated examples, all 48 weight
+archives and the complete saved trial records. The six baseline fits
 reproduced the earlier weights and scores. The six fits with four
 times as many short episodes also matched a separate implementation.
 The [experience comparison](experience-choice.md) checks all nine

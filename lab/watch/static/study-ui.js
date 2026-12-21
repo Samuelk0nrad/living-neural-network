@@ -86,6 +86,7 @@ const icons = {
   control: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/>',
   scale: '<path d="M4 20v-6m7 6V9m7 11V4" stroke-width="3"/><path d="M3 8l5-5m-4 0h4v4"/>',
   experiments: '<path d="M9 3h6m-5 0v6l-6 10a1.5 1.5 0 0 0 1.4 2h13.2A1.5 1.5 0 0 0 20 19L14 9V3M7 14h10"/>',
+  research: '<path d="M3 19h18M5 15l4-5 4 3 6-8"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="15" r="1.5"/>',
   notes: '<path d="M6 3h13v18H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Zm-3 15a3 3 0 0 1 3-3h13M8 7h7m-7 4h4"/>',
   arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',

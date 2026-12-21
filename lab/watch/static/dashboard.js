@@ -27,6 +27,7 @@ const researchLink = (path) => (snapshot ? `${repository}/blob/main/research/${p
 export const pages = {
   overview: "Overview",
   model: "How it works",
+  research: "Model research",
   memory: "Learning & memory",
   control: "Body control",
   scale: "Pretraining",
@@ -1486,10 +1487,176 @@ function testsPage(data, f) {
       <div class="more-notes">${launch}${link("notes?file=" + key + ".md", "Read the test design")}${key === "fresh" ? link("model?memory=rover", "Watch both paths") : key === "center-check" || key === "assignment" ? link("model?memory=centered", "Inspect the sensor weights") : ""}${openData("Save all measures")}</div></article>`;
 }
 
-const latestNote = "round-6/README.md";
-const notePath = (file) => (file.startsWith("round-6/") ? file : "round-5/" + file);
+const researchViews = {
+  files: {
+    title: "Which trained file should I try?",
+    first: "adaptive-341",
+    reference: "fixed8-460",
+    note: "checkpoint-choice",
+    text: "Adaptive 341 kept the best balance between ordinary and delayed motors across 84 choices. The default is still 460. Compare their crashes and falls below.",
+  },
+  memory: {
+    title: "Can the model learn which rewards to trust?",
+    first: "attention",
+    reference: "adaptive",
+    note: "memory",
+    text: "These models share their movement predictions. Only the way they learn from recent rewards changes. Attention 18 chooses how much to trust each of the last 18 outcomes.",
+  },
+  motion: {
+    title: "Which past movements help?",
+    first: "signed",
+    reference: "adaptive",
+    note: "motion",
+    text: "Signed matching lets movements reinforce or cancel each other. Most of its gain with delayed motors came from the telescoping arm. Look at the cart and pole as well.",
+  },
+  length: {
+    title: "Does a longer memory help?",
+    first: "attention-128",
+    reference: "attention-8",
+    note: "horizon-results",
+    text: "The 8, 32 and 128 step models learned from the same long visits. All still predict two steps ahead. Reading more history reduced falls on the cart but hurt the rover.",
+  },
+  gpu: {
+    title: "Does a larger model help?",
+    first: "small-signed/adaptive",
+    reference: "adaptive",
+    note: "scale",
+    text: "Each model had 8,192 updates. Replay repeats the first 4,096 visits. Fresh uses 32,768 once. Small through largest use the same 32,768 visits eight times. The final part of each name shows how rewards are used.",
+  },
+};
+
+function researchPage(data, f) {
+  const { groups, bodies: labels } = data.research;
+  const group = valid(f.group, Object.keys(groups), "files");
+  const { rows, starts } = groups[group];
+  const view = researchViews[group],
+    files = group === "files";
+  const choices = Object.fromEntries(entries(rows).map(([k, r]) => [k, r.label]));
+  const first = valid(f.first, Object.keys(rows), view.first);
+  const alternatives = Object.keys(rows).filter((k) => k !== first);
+  const ref = valid(f.ref, alternatives, first === view.reference ? view.first : view.reference);
+  const left = rows[first],
+    right = rows[ref];
+  const timing = f.timing === "late" ? "late" : "now",
+    i = timing === "late" ? 1 : 0;
+  const a = left.pairs[i],
+    b = right.pairs[i];
+  const average = (xs) => xs.reduce((s, n) => s + n, 0) / xs.length;
+  const difference = average(a) - average(b);
+  const wins = a.filter((n, j) => n > b[j]).length;
+  const changes = entries(labels).map(([name, label], j) => ({
+    key: name,
+    symbol: name,
+    title: label,
+    value: left.bodies[i][j] - right.bodies[i][j],
+  }));
+  const failures = ["Planar crashes", "Cart falls", "Quad crashes"];
+  const context = files ? "16 shared starts per body" : "Six training runs with four starts each";
+  const comparisons = (name, v, w) => [esc(name), num(v), num(w), delta(v - w)];
+  const watches = { "adaptive-341": "adaptive", "fixed8-460": "candidate", "fixed8-341": "selected" };
+  const play =
+    files && Object.hasOwn(watches, first) && Object.hasOwn(watches, ref)
+      ? liveLink({ body: "rover", model: watches[first], reference: watches[ref], seed: 88000, stop: 1 })
+      : "";
+  return `${section("Model research", "Choose a test, compare two models and see where a gain came from. Each pair faces the same simulator starts and motor choices.")}
+  <div class="toolbar research-tools">
+   ${select("group", "Test", Object.fromEntries(Object.keys(groups).map((k) => [k, researchViews[k].title])), group)}
+   ${tabs("Motor timing", "timing", { now: "Ordinary", late: "40 ms delay" }, timing)}
+  </div>
+  <div class="panel research-controls">
+   ${select("first", "Model", choices, first)}
+   <button type="button" class="button" id="swap" data-choice="swap" data-value="${esc(ref)}" data-previous="${esc(first)}" aria-label="Swap the two models">⇄</button>
+   ${select("ref", "Compare with", options(alternatives, choices), ref)}
+  </div>
+  <div class="feature research-chart">
+    <article class="panel">
+      ${figureHead("Reward change by body")}
+      <p class="caption">A bar to the right favors ${esc(left.label)}. Each body has the same influence on the average.</p>
+      ${bars(changes, { label: "Difference in mean reward on seven simulated bodies" })}
+      ${footnote(context + ". Each visit lasts 20 seconds, with a new decision every 80 ms.")}
+    </article>
+    <aside class="panel result-summary">
+      <h2>Seven-body average</h2>
+      <p class="result-value">${delta(difference)}</p>
+      <p class="result-direction">${esc(left.label)} ${difference > 0 ? "leads" : difference < 0 ? "trails" : "ties"} ${esc(right.label)} ${i ? "with a 40 ms delay" : "with ordinary motors"}.</p>
+      <dl class="pairs">
+        <div><dt>${esc(left.label)}</dt><dd>${num(average(a))}</dd></div>
+        <div><dt>${esc(right.label)}</dt><dd>${num(average(b))}</dd></div>
+        <div><dt>${files ? "Starts won" : "Training runs won"}</dt><dd>${wins} / ${a.length}</dd></div>
+        <div><dt>Bodies ahead</dt><dd>${changes.filter((r) => r.value > 0).length} / ${changes.length}</dd></div>
+      </dl>
+      ${footnote(files ? "Each result describes one saved file on these starts." : "Each point compares independently trained weights on the same starts. These six runs helped choose what to try next.")}
+      ${play}
+    </aside>
+  </div>
+  <aside class="explain"><h2>What did this test tell us?</h2><p>${esc(view.text)}</p>
+   <div class="more-notes">${link("notes?file=round-7/" + view.note + ".md", "Read the full test")}${link("model", "How two-step training works")}</div>
+  </aside>
+  <section class="panel research-detail">
+   ${figureHead("Where did the models fail?", openData("Save this test"))}
+   <p class="dek">Fewer crashes and falls are better. Counts include all restarts across ${starts} visits per body ${i ? "with a 40 ms motor delay" : "with ordinary motors"}.</p>
+   ${table(
+     ["Failure", left.label, right.label, "Difference"],
+     failures.map((title, j) => {
+       const x = left.failures[i][j],
+         y = right.failures[i][j];
+       return [title, count(x), count(y), num(x - y, 0)];
+     }),
+     "Crashes and falls by mechanism",
+   )}
+  </section>
+  <section class="panel research-detail">
+   ${figureHead("Scores for every body")}
+   ${table(
+     ["Body", left.label, right.label, "Difference"],
+     changes.map((r, j) => comparisons(r.title, left.bodies[i][j], right.bodies[i][j])),
+     "Reward by body",
+   )}
+   ${
+     files
+       ? ""
+       : `<h2>Separate goal tests</h2>${footnote("These tests always use ordinary motors. The feedback score measures the benefit of receiving the correct rewards.")}
+     ${table(
+       ["Measure", left.label, right.label, "Difference"],
+       ["Ring feedback", "After reversal", "Moving goal"].map((n, j) => comparisons(n, left.goals[j], right.goals[j])),
+       "Changing goals",
+     )}`
+   }
+    ${footnote(esc(left.label) + " has " + count(left.weights) + " weights. " + esc(right.label) + " has " + count(right.weights) + ". The weights stay fixed throughout each visit.")}
+  </section>
+  <div class="more-notes">${link("notes?file=round-7/README.md", "Research notebook")}${link("overview?set=adaptive", "Adaptive 341 on 96 fresh starts")}</div>`;
+}
+
+const latestNote = "round-7/README.md";
+const notePath = (file) => (file.startsWith("round-") ? file : "round-5/" + file);
 export const notes = {
-  [latestNote]: "Round 6 · Findings and next steps",
+  "round-7/README.md": "Round 7 · What helped and what failed",
+  "round-7/checkpoint-choice.md": "Comparing 84 live controller options",
+  "round-7/memory.md": "Which rewards should the model trust?",
+  "round-7/motion.md": "Learning how a command moves the body",
+  "round-7/horizon-results.md": "Comparing 8, 32 and 128 movements",
+  "round-7/recovery.md": "Recovering from unexpected changes",
+  "round-7/command-audit.md": "Which command did the model choose?",
+  "round-7/motion-command.md": "Better forecasts and worse decisions",
+  "round-7/latency.md": "Time per decision on one CPU",
+  "round-7/drives.md": "Forecasts on real belt drives",
+  "round-7/context-evidence.md": "Research on learning from history",
+  "round-7/channel-evidence.md": "Research on anonymous channels",
+  "round-7/limits.md": "What can the model infer?",
+  "round-7/streams.md": "Generating longer visits",
+  "round-7/scale-data.md": "Generating larger sets of matched visits",
+  "round-7/checkpoint-protocol.md": "How to select a trained file",
+  "round-7/memory-protocol.md": "How to test feedback rules",
+  "round-7/motion-protocol.md": "How to test attention for movement",
+  "round-7/horizon-protocol.md": "How to isolate history length",
+  "round-7/recovery-protocol.md": "How to test unexpected changes",
+  "round-7/command-audit-protocol.md": "How to measure the effect of a command",
+  "round-7/reached-states.md": "Testing decisions on live histories",
+  "round-7/reached-protocol.md": "How to test states the model reaches",
+  "round-7/transfer-audit-protocol.md": "Where does an advantage disappear?",
+  "round-7/scale-protocol.md": "How to test larger models on the GPU",
+  "round-7/reproduce.md": "Reproduce Round 7",
+  "round-6/README.md": "Round 6 · Findings and next steps",
   "round-6/control.md": "How the new controller performed",
   "round-6/checkpoints.md": "Comparing the two live files",
   "round-6/file-choice.md": "Picking one of six checkpoints",
@@ -1632,12 +1799,13 @@ function notebook(data, f) {
           : `<a class="arrow" href="/api/notes/${notePath(file)}" target="_blank" rel="noopener">Open source ↗</a>`
       }</div>
     <article class="panel prose" id="note" data-file="${file}" aria-live="polite"><p>Loading this note…</p></article>
-    <div class="more-notes"><button type="button" class="button" id="top">Back to top</button>${link("notes?file=" + (file.startsWith("round-6/") ? "round-6/" : "") + "protocol.md", "Experiment design")}<a href="${researchLink("TREE.md")}">Research tree ↗</a>
+    <div class="more-notes"><button type="button" class="button" id="top">Back to top</button>${link("notes?file=" + (file.startsWith("round-7/") ? "round-7/motion-protocol.md" : file.startsWith("round-6/") ? "round-6/protocol.md" : "protocol.md"), "Experiment design")}<a href="${researchLink("TREE.md")}">Research tree ↗</a>
       <a href="${researchLink("round-4/README.md")}">Earlier pilot ↗</a></div>`;
 }
 const renderers = {
   overview,
   model: modelPage,
+  research: researchPage,
   memory: memoryPage,
   control: controlPage,
   scale: scalePage,
@@ -1669,11 +1837,14 @@ export function render(data, hash) {
     : page === "notes" || (page === "experiments" && !study)
       ? "Saved research"
       : "Simulation only";
+  const research =
+    page === "research" ||
+    (page === "notes" && valid(filters.file, Object.keys(notes), latestNote).startsWith("round-7/"));
   const latest =
     (page === "overview" && Object.hasOwn(experiments, overviewSet(data, filters))) ||
     (page === "model" && modelExample(filters) === "planning") ||
     (page === "notes" && valid(filters.file, Object.keys(notes), latestNote).startsWith("round-6/"));
-  return `<div class="eyebrow"><span>Round ${latest ? 6 : 5}</span><span class="slash">/</span><span>${pages[page]}</span><span class="scope">${scope}</span></div>${renderers[page](data, filters)}`;
+  return `<div class="eyebrow"><span>Round ${research ? 7 : latest ? 6 : 5}</span><span class="slash">/</span><span>${pages[page]}</span><span class="scope">${scope}</span></div>${renderers[page](data, filters)}`;
 }
 
 export function noteHref(href, file = "README.md") {
@@ -1771,6 +1942,11 @@ async function loadNote(node, section) {
 
 export function downloadData(data, hash) {
   const { page, filters: f } = parseRoute(hash);
+  if (page === "research")
+    return {
+      bodies: data.research.bodies,
+      ...data.research.groups[valid(f.group, Object.keys(data.research.groups), "files")],
+    };
   if (page === "experiments") return Object.hasOwn(data.studies, f.study) ? data.studies[f.study] : data.studies;
   if (page === "model" && modelExample(f) === "planning") return data.planning_decision;
   if (page === "model" && f.memory === "centered") return data.centered_decision;
@@ -1867,15 +2043,26 @@ function start(data) {
       params.delete("topic");
     }
     if (key === "panel" || key === "study") params.delete("variant");
+    if (key === "group") {
+      params.delete("first");
+      params.delete("ref");
+    }
+    if (key === "swap") {
+      params.set("first", value);
+      params.set("ref", source.dataset.previous);
+    }
     if (key === "file") params.delete("section");
-    if (key !== "lag") params.set(key, value);
+    if (key !== "lag" && key !== "swap") params.set(key, value);
     const next = `#${page}?${params}`;
     if (next === location.hash) return;
-    focusSelector = source.matches("[data-jump]")
-      ? `[data-jump="${source.dataset.jump}"]`
-      : source.matches("[data-filter]")
-        ? `[data-filter="${key}"]`
-        : `[data-choice="${key}"][aria-pressed=true]`;
+    focusSelector =
+      key === "swap"
+        ? "#swap"
+        : source.matches("[data-jump]")
+          ? `[data-jump="${source.dataset.jump}"]`
+          : source.matches("[data-filter]")
+            ? `[data-filter="${key}"]`
+            : `[data-choice="${key}"][aria-pressed=true]`;
     location.hash = next;
   }
   function draw() {

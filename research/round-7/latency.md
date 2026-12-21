@@ -109,7 +109,7 @@ The measured files used PyTorch 2.13.0 on the CPU for training. Inference
 uses NumPy. Choose an available logical CPU for the timing command.
 
 ```sh
-.venv/bin/python -m lab.continual.attention.fit --base research/round-6 --init 341
+lab/.cache/r7/env/bin/python -m lab.continual.attention.fit --base research/round-6 --init 341
 taskset -c 6 .venv/bin/python -m lab.continual.attention.latency \
   --base research/round-6 --output lab/.cache/r7/latency-repeated.json
 ```

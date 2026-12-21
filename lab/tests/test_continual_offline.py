@@ -64,7 +64,8 @@ class OfflineTests(unittest.TestCase):
         payload = json.loads(self.page.payload)
         self.assertEqual(payload["study"], json.loads(STATIC.read_text()))
         expected = {p.name: p.read_text() for p in FOLDER.glob("*.md")}
-        expected.update({f"round-6/{p.name}": p.read_text() for p in FOLDER.with_name("round-6").glob("*.md")})
+        for folder in ("round-6", "round-7"):
+            expected.update({f"{folder}/{p.name}": p.read_text() for p in FOLDER.with_name(folder).glob("*.md")})
         self.assertEqual(payload["notes"], expected)
 
     def test_standalone_build_is_deterministic(self):
