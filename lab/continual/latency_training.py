@@ -55,6 +55,7 @@ def fit(
     episodes=4096,
     epochs=8,
     batch_factory=rank_training.Batch,
+    commands=None,
     objective=rank_training.RankLoss,
 ):
     """Fit the same two-step predictor, with only the simulated command timing changed."""
@@ -74,6 +75,7 @@ def fit(
             ticks=ticks,
             delay_ticks=delay_ticks,
             batch_factory=batch_factory,
+            commands=commands,
         )
         rows.append(rank_training.pack_branches(*labels, net.history, zero=True))
     updates = train(objective(net, 60.0), rows, init, epochs=epochs, batch=32)

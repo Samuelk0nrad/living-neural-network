@@ -32,6 +32,7 @@ class ContextPredictor(ValuePredictor):
         if not np.isfinite(penalty) or penalty <= 0:
             raise ValueError("A positive ridge penalty is required")
         self.penalty = penalty
+        self.reward_window = history
         self.weighted = weighted
         if weighted:
             rng = np.random.default_rng([seed, 706])
@@ -72,7 +73,7 @@ class ContextPredictor(ValuePredictor):
         flat = scaled.reshape(*x.shape[:2], -1)
         features = flat / np.sqrt(flat.shape[-1]) * valid[..., None]
         kernel = features @ features.swapaxes(1, 2) + valid[..., None] * valid[:, None]
-        kernel += self.penalty * np.eye(self.history)
+        kernel += self.penalty * np.eye(memory.shape[1])
         error = (rewards - base) * valid
         alpha = np.linalg.solve(kernel, error[..., None])[..., 0]
         return features, alpha, (x, valid, hidden, pooled, base, kernel)
@@ -164,13 +165,17 @@ class ContextPredictor(ValuePredictor):
 class ContextAgent(ValueAgent):
     def connect(self, sensors, motors):
         if self.shape != (sensors - 1, motors):
-            self.memory = np.zeros((self.model.history, sensors + 1))
+            # Keep full training rows even when the temporary fit uses fewer.
+            window = self.model.reward_window
+            if type(window) is not int or window < 1:
+                raise ValueError("A reward window must contain a positive number of outcomes")
+            self.memory = np.zeros((max(self.model.history, window), sensors + 1))
         super().connect(sensors, motors)
 
     def forecasts(self, observation, candidates, *, horizon):
         """Use the same real evidence for every imagined decision in the plan."""
         past, readings = self.past, observation[:-1]
-        adjustment = self.model.adjust(self.memory, self.past)
+        adjustment = self.model.adjust(self.memory[-self.model.reward_window :], self.past)
         scores = np.empty((len(candidates), horizon))
         for t in range(horizon):
             delta = self.model.dynamics.predict(past, candidates)
@@ -184,7 +189,8 @@ class ContextAgent(ValueAgent):
         after = change + before
         target = change.copy()
         target[-1] = after[-1]
-        self.learning.observe(with_memory(pack(self.past, before[:-1]), self.memory), action, target)
+        recent = self.memory[-self.model.history :]
+        self.learning.observe(with_memory(pack(self.past, before[:-1]), recent), action, target)
         self.past = advance(self.past, action, change[:-1])
         self.memory[:-1] = self.memory[1:]
         self.memory[-1, :-1] = after

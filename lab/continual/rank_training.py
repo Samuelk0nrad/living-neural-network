@@ -37,6 +37,7 @@ def collect(
     ticks=TICKS,
     delay_ticks=None,
     batch_factory=Batch,
+    commands=None,
 ):
     """Keep the original trajectory intact while measuring two held commands at each fork."""
     if horizon < 2 or continuation not in ("zero", "random", "hold"):
@@ -47,6 +48,10 @@ def collect(
         rng, count, family=FAMILIES[slot], sensors=sensors, motors=motors, ticks=ticks, delay_ticks=delay_ticks
     )
     actions = rng.uniform(-1, 1, (LENGTH, count, motors))
+    if commands is not None:
+        actions = commands(actions, seed, shape_id, slot)
+        if actions.shape != (LENGTH, count, motors) or not np.isfinite(actions).all() or np.max(np.abs(actions)) > 1:
+            raise ValueError("Expected a complete sequence of bounded training commands")
     readings = [body.observation]
     outcomes = []
     for t, action in enumerate(actions):
