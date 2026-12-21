@@ -121,13 +121,15 @@ def prepare(init):
     return data, hashes
 
 
-def fit(init, case, folder, data, hashes, *, updates=motion.UPDATES):
+def fit(init, case, folder, data, hashes, *, updates=motion.UPDATES, schedule=None):
     import torch
 
     from . import accelerated
 
-    blocks, passes, batch, _ = REGIMES[CASES[case][0]]
+    blocks, passes, batch = REGIMES[CASES[case][0]][:3] if schedule is None else schedule
     n = blocks * scale_data.PAIRS
+    if len(data) != len(SHAPES) or any(len(a) < n for group in data for a in group):
+        raise ValueError("Insufficient training examples for the chosen schedule")
     examples = [tuple(a[:n] for a in group) for group in data]
     plan = list(scale_data.schedule(init, blocks, passes, batch))
     if len(plan) != motion.UPDATES or any(len(i) != batch for _, i in plan):
