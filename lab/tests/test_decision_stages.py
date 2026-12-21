@@ -22,8 +22,10 @@ def mock_stages(p, base):
     for role, i in product(stages.ROLES, p.INITS):
         digest = hashlib.sha256(f"{role}-{i}".encode()).hexdigest()
         parent = stages.PARENTS.get(role)
+        seed = stages.new_seed(i) if role in stages.NEW else i
+        pool = hashlib.sha256(f"goal-pool-{seed}".encode()).hexdigest() if role in stages.NEW else example[i]["data"]
         metadata = stages.metadata(
-            role, kind, results.schedules(i)[int(role not in stages.FIRST)], hashes[parent, i] if parent else None
+            role, kind, results.schedules(seed)[int(role not in stages.FIRST)], hashes[parent, i] if parent else None
         )
         timing = {
             "case": model,
@@ -36,7 +38,9 @@ def mock_stages(p, base):
             "torch": "torch",
             "cuda": "cuda",
         }
-        records.append(dict(example[i], **metadata, time=timing, sha256=digest, role=role, updates=4096))
+        records.append(
+            dict(example[i], **metadata, time=timing, sha256=digest, role=role, updates=4096, data_seed=seed, data=pool)
+        )
         hashes[role, i] = digest
     raw["training"] = records
     return raw
@@ -94,6 +98,11 @@ class TestStageControls(TestCase):
             ("cold", "data", "d" * 64),
             ("jointfirst", "updates", 8192),
             ("jointfirst", "losses", [1.0] * 7 + [1.01]),
+            ("reuse", "data", self.raw["training"][0]["data"]),
+            ("reusejoint", "data_seed", 800),
+            ("reusejoint", "parent", self.raw["training"][0]["sha256"]),
+            ("reusestart", "schedule", results.schedules(800)[1]),
+            ("reusestart", "data", "c" * 64),
         ):
             i = stages.ROLES.index(role) * 12
             records = self.raw["training"].copy()
@@ -119,6 +128,10 @@ class TestStageControls(TestCase):
         report = results.decision_report(observations())
         self.assertIn("10,752", report)
         self.assertIn("Before goal training", report)
+        separate = results.summarize(self.raw, self.base, self.p, separate=True)
+        self.assertEqual(list(separate["checks"]), list(results.REUSE))
+        self.assertIn("Reuse physics did not pass", results.reuse_report(separate, observations(), self.p))
+        self.assertEqual([stages.new_seed(i) for i in self.p.INITS], list(range(130000, 130012)))
         raw["runs"][0]["rows"][0][2][0][1][audit.SCORES.index("motion_mse")] = 0.1
         with self.assertRaisesRegex(AssertionError, "shared observers"):
             observations()

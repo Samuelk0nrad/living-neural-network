@@ -118,7 +118,8 @@ stages. To try a new sample without changing the saved network, run
 ```
 
 This draws fresh trajectories and goals from the same world generator.
-It is an optional experiment outside the published comparison. Use
+It reproduces the first extra post-training run in the
+[separate-pool test](reuse.md). Use
 `--method pairs`, `soft`, `regret`, `effects` or `zero` to change the
 post-training objective. Set `--init` and `--model` consistently in
 both phases to train a different network. The output folder contains
@@ -158,7 +159,12 @@ The `--jobs` option controls CPU simulation workers. The study generates
 data once per training seed and trains the five methods over nine
 architectures. The stage study reuses the weights, visits and decisions
 of Joint from the primary test. Run it in the same fresh directory.
-None of these commands overwrites the published records.
+The three additional schedules for [reuse](reuse-protocol.md) run
+with the other stages and share the same archive. The first six
+checkpoints per initialization use one pool. Only the remaining
+three use new examples and the two designated parent files or the
+same fresh initialization. None of these commands overwrites the
+published records.
 
 ```sh
 "$gpu" -W error -m "$r.study" --jobs "$workers" --resume

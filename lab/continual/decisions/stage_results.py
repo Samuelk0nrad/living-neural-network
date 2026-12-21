@@ -18,6 +18,7 @@ from . import additional, audit, audit_results, confirm, data, stages, study
 
 AUDIT = stages.SOURCE.with_name("stages-decisions.json")
 DISPLAY = ("restart", "candidate", "cold", "physicszero", "zero", "control", "adaptive", "fixed8")
+REUSE = ("reusestart", "reusejoint", "physics")
 
 
 @cache
@@ -33,18 +34,33 @@ def validate(raw, original, protocol, folder=None):
         raise ValueError("Different staged training files")
     method, model = study.CASES[protocol.chosen]
     joint = {r["init"]: r for r in original["training"] if r["role"] == "candidate"}
+    seen = {r["data"] for r in original["training"] if "data" in r}
+    pools = {}
     used = {r["sha256"] for r in original["training"]}
     hashes = {}
     scale_choice.costs(raw, [row["time"] for row in raw["training"]])
     for (role, i), row in zip(product(stages.ROLES, protocol.INITS), raw["training"], strict=True):
         scale.verify_row(row, i, model, updates=stages.HALF)
         parent = stages.PARENTS.get(role)
+        seed, expected = i, joint[i]["data"]
+        if role in stages.NEW:
+            seed = stages.new_seed(i)
+            if seed not in pools:
+                digest = row["data"]
+                if digest in seen or not re.fullmatch("[0-9a-f]{64}", digest):
+                    raise ValueError("Reuse needs a new, distinct trajectory pool for each fit")
+                if folder is not None and data.prepare(seed)[1] != digest:
+                    raise ValueError("Different regenerated post-training examples")
+                pools[seed] = digest
+                seen.add(digest)
+            expected = pools[seed]
         metadata = stages.metadata(
-            role, method, schedules(i)[int(role not in stages.FIRST)], hashes[parent, i] if parent else None
+            role, method, schedules(seed)[int(role not in stages.FIRST)], hashes[parent, i] if parent else None
         )
+        metadata["data_seed"] = seed
         if (
             row["role"] != role
-            or row["data"] != joint[i]["data"]
+            or row["data"] != expected
             or row["sha256"] in used
             or not re.fullmatch("[0-9a-f]{64}", row["sha256"])
             or any(k not in row or row[k] != v for k, v in metadata.items())
@@ -71,36 +87,37 @@ def validate(raw, original, protocol, folder=None):
     return paired.indexed({**raw, "runs": [*original["runs"], *raw["runs"]]}, protocol=protocol)
 
 
-def summarize(raw, original, protocol, folder=None):
+def summarize(raw, original, protocol, folder=None, *, separate=False):
     fresh = confirm.summarize(original, protocol.original, folder)
     rows = validate(raw, original, protocol, folder)
+    candidate, refs = ("reuse", REUSE) if separate else ("physics", DISPLAY)
     scores, failures, comparisons = paired.compare(
-        rows, protocol, "physics", protocol.settings()["resampling"], extra_metrics=control_results.after_swap
+        rows, protocol, candidate, protocol.settings()["resampling"], extra_metrics=control_results.after_swap
     )
     checks = {
         ref: paired.adoption(
             {"original": comparisons[ref]},
-            {"original": failures[ref], "physics": failures["physics"]},
-            "physics",
+            {"original": failures[ref], candidate: failures[candidate]},
+            candidate,
             ("tanks", "tanks_after", "wheel"),
         )
-        for ref in DISPLAY
+        for ref in refs
     }
     labels = {**fresh["labels"], **stages.LABELS}
     return {
-        "labels": {k: labels[k] for k in ("physics", *DISPLAY, "neutral")},
+        "labels": {k: labels[k] for k in (candidate, *refs, "neutral")},
         "fits": len(protocol.INITS),
         "scores": scores,
         "failures": failures,
-        "comparisons": comparisons,
+        "comparisons": {k: comparisons[k] for k in (*refs, "neutral")},
         "checks": checks,
-        "decision": checks["restart"],
+        "decision": checks[refs[0]],
         "names": motion_results.NAMES,
     }
 
 
 def observations(raw, original, protocol, records, baseline, folder=None):
-    summarize(raw, original, protocol)
+    validate(raw, original, protocol)
     return additional.observations("stages", raw, original, protocol, records, baseline, folder)
 
 
@@ -184,7 +201,65 @@ def report(summary, protocol):
         "",
         *motion_results.tables(summary, protocol, "physics", "Pass against Restart"),
         "",
-        "[Movement and decision checks](stages-decisions.md) · [Additional runs](data/stages.json) · [Reproduction](reproduce.md)",
+        "[New training examples](reuse.md) · [Movement and decision checks](stages-decisions.md) · [Additional runs](data/stages.json) · [Reproduction](reproduce.md)",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def reuse_report(summary, obs, protocol):
+    passed = summary["decision"]["promote"]
+    lines = [
+        "# Does a physics checkpoint still help on new trajectories?",
+        "",
+        "**Reuse physics passed against Fresh start.**"
+        if passed
+        else "**Reuse physics did not pass against Fresh start.**",
+        "This [follow-up](reuse-protocol.md) keeps the twelve saved",
+        "[first phases](stages.md) and replaces the goal training pool",
+        "with 32,768 new trajectories per fit from the same generator.",
+        "Both Reuse models trained for 8,192 updates in total. Fresh start",
+        "trained for 4,096. All three saw the same new examples in the",
+        "same order during goal training. Physics first is the earlier",
+        "schedule that used one pool for both halves.",
+        "",
+        "## Gains from reusing physics",
+        "",
+        "Positive control gains favor Reuse physics. The first comparison",
+        "is primary. Negative changes in missed reward favor Reuse physics",
+        "on the [same 10,752 decisions](stages-decisions.md). Each count",
+        "is out of twelve training pairs. The pass rule concerns full visits",
+        "and includes protected measures and ordinary failures.",
+        "",
+        table(
+            "Reference", "Ordinary", "Fits ahead", "40 ms", "Fits ahead", "Missed reward change", "Lower fits", "Pass"
+        ),
+        table("---", *["---:"] * 6, "---"),
+    ]
+    for ref, check in summary["checks"].items():
+        a, b = (summary["comparisons"][ref][key] for key in ("main", "delayed"))
+        gap = audit_results.interval(obs, "reuse", ref)
+        lines.append(
+            table(
+                summary["labels"][ref],
+                f"{a['gain']:+.5f}",
+                a["positive"],
+                f"{b['gain']:+.5f}",
+                b["positive"],
+                f"{gap['gain']:+.6f}",
+                gap["wins"],
+                "Yes" if check["promote"] else "No",
+            )
+        )
+    lines += [
+        "",
+        "The decision below concerns Fresh start only. These are the same",
+        "body starts used for the other stage comparisons. Separate pools",
+        "double the simulation budget needed from scratch. They do not",
+        "establish transfer to a different generator or an actual robot.",
+        "",
+        *motion_results.tables(summary, protocol, "reuse", "Pass against Fresh start"),
+        "",
+        "[All stage visits](data/stages.json) · [Repeated choices](data/stages-decisions.json) · [Reproduction](reproduce.md)",
     ]
     return "\n".join(lines) + "\n"
 
@@ -208,6 +283,7 @@ def decision_report(summary):
         "by the chosen command against the best in the set over 160 ms.",
         "Lower values are better. The model before goal training only learned",
         "movement. Its initial reward weights have seen no goal labels.",
+        "Reuse physics, Reuse joint and Fresh start use the [new goal pool](reuse.md).",
         "",
         table("Observer", "Movement error", "Reward gap error", "Regret", "Best", "No failure regret"),
         table("---", *(["---:"] * 5)),
@@ -269,9 +345,14 @@ if __name__ == "__main__":
         json.loads(f.read_text()) for f in (stages.SOURCE, confirm.SOURCE, AUDIT, audit.SOURCES["fresh"])
     )
     summary = summarize(raw, original, p, args.verify)
+    separate = summarize(raw, original, p, separate=True)
     obs = observations(raw, original, p, records, baseline, args.verify)
     examples(raw, p, args.verify, copy=args.install)
-    for name, content in (("stages", report(summary, p)), ("stages-decisions", decision_report(obs))):
+    for name, content in (
+        ("stages", report(summary, p)),
+        ("stages-decisions", decision_report(obs)),
+        ("reuse", reuse_report(separate, obs, p)),
+    ):
         path = study.FOLDER / (name + ".md")
         if args.check:
             if path.read_text() != content:

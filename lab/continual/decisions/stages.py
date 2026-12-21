@@ -16,7 +16,9 @@ HALF = motion.UPDATES // 2
 SOURCE = study.FOLDER / "data/stages.json"
 FOLDER = study.CACHE / "fresh"
 FIRST = ("world", "jointfirst")
-PARENTS = {"physics": "world", "restart": "jointfirst", "cold": None, "physicszero": "world"}
+SAME = {"physics": "world", "restart": "jointfirst", "cold": None, "physicszero": "world"}
+NEW = {"reuse": "world", "reusejoint": "jointfirst", "reusestart": None}
+PARENTS = {**SAME, **NEW}
 ROLES = (*FIRST, *PARENTS)
 LABELS = {
     "world": "Before goal training",
@@ -24,6 +26,9 @@ LABELS = {
     "restart": "Restart",
     "cold": "Cold",
     "physicszero": "Physics then zero",
+    "reuse": "Reuse physics",
+    "reusejoint": "Reuse joint",
+    "reusestart": "Fresh start",
     "candidate": "Joint",
 }
 
@@ -55,7 +60,13 @@ class Protocol(confirm.Protocol):
             "half": HALF,
             "parents": PARENTS,
             "new_visits": tuple(PARENTS),
+            "new_pool_seeds": [new_seed(i) for i in self.INITS],
+            "new_pool_cases": tuple(NEW),
         }
+
+
+def new_seed(init):
+    return 130000 + init - Protocol.allocation[0]
 
 
 def nominated(path=study.SOURCE):
@@ -151,16 +162,18 @@ def train(protocol, folder, resume):
     study.gpu()
     method, model = study.CASES[protocol.chosen]
     for init in protocol.INITS:
-        examples, digest = data.prepare(init)
-        plans = split(data.schedule(init))
-        for role in ROLES:
-            plan = plans[int(role not in FIRST)]
-            prev = PARENTS.get(role)
-            prior = motion.checkpoint(folder / prev, model, init) if prev else None
-            meta = metadata(role, method, fingerprint(plan), file_trials.fingerprint(prior) if prior else None)
-            print(f"{role} {init} ({meta['method']})", flush=True)
-            fit_phase(init, model, folder / role, examples, plan, digest, meta, prior=prior, resume=resume)
-        del examples
+        for seed, roles in ((init, (*FIRST, *SAME)), (new_seed(init), NEW)):
+            examples, digest = data.prepare(seed)
+            plans = split(data.schedule(seed))
+            for role in roles:
+                plan = plans[int(role not in FIRST)]
+                prev = PARENTS.get(role)
+                prior = motion.checkpoint(folder / prev, model, init) if prev else None
+                meta = metadata(role, method, fingerprint(plan), file_trials.fingerprint(prior) if prior else None)
+                meta["data_seed"] = seed
+                print(f"{role} {init} ({meta['method']}, pool {seed})", flush=True)
+                fit_phase(init, model, folder / role, examples, plan, digest, meta, prior=prior, resume=resume)
+            del examples
 
 
 def training(protocol, folder):
