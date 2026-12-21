@@ -182,7 +182,6 @@ class DensityChoiceTests(unittest.TestCase):
             study.summarize(self.raw)
 
 
-@unittest.skipUnless(density.SOURCE.is_file(), "The sensor-count archive is still being collected")
 class ArchivedDensityTests(unittest.TestCase):
     def test_report_and_independent_means_and_failures(self):
         raw = json.loads(density.SOURCE.read_text())

@@ -147,7 +147,6 @@ class VolumeChoiceTests(unittest.TestCase):
                 study.validate(self.raw, self.times, Path("new"), Path("old"))
 
 
-@unittest.skipUnless(volume.SOURCE.is_file(), "The volume archive is still being collected")
 class ArchivedVolumeTests(unittest.TestCase):
     def test_archived_volume_and_diversity(self):
         raw = json.loads(volume.SOURCE.read_text())

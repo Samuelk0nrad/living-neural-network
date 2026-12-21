@@ -179,7 +179,8 @@ const experiments = {
     note: "gpu-file-results",
     limit: 0.15,
     references: { adaptive: "adaptive", candidate: "candidate" },
-    question: "Can a 277,818-weight model improve on Adaptive 341? All three files face the same 96 new starts per body.",
+    question:
+      "Can a 277,818-weight model improve on Adaptive 341? All three files face the same 96 new starts per body.",
     description:
       "Large 341 and Adaptive 341 share a training seed, an 80 ms decision interval and the same way of using feedback. The larger model trained on eight times as many generated lives with a bigger batch on the GPU. This comparison tests the whole file. For the effect of size alone, compare large and small models in Model research.",
   },
@@ -239,7 +240,11 @@ function studyNote(panel, condition, body, ref, failures, study) {
   if (panel === "gpu") {
     const { promote, recommend, mean } = study.decision;
     return card(
-      promote ? "Passed the default checks" : recommend ? "Higher reward, with trade-offs" : "Why this is a research option",
+      promote
+        ? "Passed the default checks"
+        : recommend
+          ? "Higher reward, with trade-offs"
+          : "Why this is a research option",
       promote
         ? "The seven-body reward gains, transfer, failure and timing checks all passed."
         : recommend
@@ -1670,10 +1675,22 @@ function researchPage(data, f) {
       ? "Twelve new training runs with eight new starts each"
       : "Six training runs with four starts each";
   const comparisons = (name, v, w) => [esc(name), num(v), num(w), delta(v - w)];
-  const watches = { "adaptive-341": "adaptive", "fixed8-460": "candidate", "fixed8-341": "selected", "large-original/adaptive-341": "gpu" };
+  const watches = {
+    "adaptive-341": "adaptive",
+    "fixed8-460": "candidate",
+    "fixed8-341": "selected",
+    "large-original/adaptive-341": "gpu",
+  };
   const play =
     files && Object.hasOwn(watches, first) && Object.hasOwn(watches, ref)
-      ? liveLink({ body: "rover", model: watches[first], reference: watches[ref], seed: group === "gpuFiles" ? 94000 : 88000, stop: 1, ...(i ? { delay: 40 } : {}) })
+      ? liveLink({
+          body: "rover",
+          model: watches[first],
+          reference: watches[ref],
+          seed: group === "gpuFiles" ? 94000 : 88000,
+          stop: 1,
+          ...(i ? { delay: 40 } : {}),
+        })
       : "";
   return `${section("Model research", "Choose a test, compare two models and see where a gain came from. Each pair faces the same simulator starts and motor choices.")}
   <div class="toolbar research-tools">

@@ -660,7 +660,10 @@ test("research compares paired visits, failure counts, movement history and mode
   assert.equal(Object.keys(groups.physics.rows).length, 20);
   assert.equal(Object.keys(groups.gpuFiles.rows).length, 8);
   assert.equal(groups.gpuFiles.candidate, "large-original/adaptive-341");
-  assert.match(view("#research?group=gpuFiles&timing=late"), /model=gpu&amp;reference=adaptive&amp;seed=94000&amp;stop=1&amp;delay=40/);
+  assert.match(
+    view("#research?group=gpuFiles&timing=late"),
+    /model=gpu&amp;reference=adaptive&amp;seed=94000&amp;stop=1&amp;delay=40/,
+  );
   const recent = view("#overview?set=gpu");
   assert.match(recent, /Round 7/);
   assert.match(recent, /notes\?file=round-7\/gpu-file-results\.md/);
@@ -682,7 +685,10 @@ test("research compares paired visits, failure counts, movement history and mode
       for (const [idx, time] of ["now", "late"].entries()) {
         assert.equal(row.bodies[idx].length, 7);
         assert.equal(row.failures[idx].length, 3);
-        assert.equal(row.pairs[idx].length, ["files", "gpuFiles"].includes(group) ? 16 : group.endsWith("Confirm") ? 12 : 6);
+        assert.equal(
+          row.pairs[idx].length,
+          ["files", "gpuFiles"].includes(group) ? 16 : group.endsWith("Confirm") ? 12 : 6,
+        );
         const mean = (xs) => xs.reduce((s, n) => s + n, 0) / xs.length;
         assert.ok(Math.abs(mean(row.bodies[idx]) - mean(row.pairs[idx])) < 1e-8);
         const page = view(`#research?group=${group}&first=${f}&timing=${time}`);

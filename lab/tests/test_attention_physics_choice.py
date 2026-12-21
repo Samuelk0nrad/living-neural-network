@@ -215,7 +215,6 @@ class PhysicsChoiceTests(unittest.TestCase):
                 study.validate(raw, Path("new"), Path("old"))
 
 
-@unittest.skipUnless(physics_study.SOURCE.is_file(), "The physics archive is still being collected")
 class ArchivedPhysicsTests(unittest.TestCase):
     def test_archived_scores_and_report(self):
         raw = json.loads(physics_study.SOURCE.read_text())

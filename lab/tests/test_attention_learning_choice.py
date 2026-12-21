@@ -1,4 +1,4 @@
-"""Audit changes in training alone on paired, synthetic development records."""
+"""Audit changes in training on paired synthetic and published development records."""
 
 import json
 import unittest
@@ -26,6 +26,31 @@ def archive(name, full, times):
             rows.append(row)
         raw[field] = rows
     return raw
+
+
+class PublishedLearningTests(unittest.TestCase):
+    def test_exact_pairing_and_selection(self):
+        for name in learning.GRID:
+            with self.subTest(study=name):
+                raw = json.loads(learning.SOURCES[name].read_text())
+                _, contrasts, nominee = learning_choice.summarize(raw, name)
+                self.assertEqual(len(raw["runs"]), len(learning.keys(name)))
+                eligible = [
+                    case
+                    for case, refs in contrasts.items()
+                    if all(
+                        row["ordinary"] > 0
+                        and row["delayed"] > 0
+                        and min(row["first"], row["second"]) >= 4
+                        and row["minimum"] > 0
+                        for row in refs.values()
+                    )
+                ]
+                self.assertEqual(eligible, [] if nominee is None else [nominee])
+                self.assertEqual(
+                    learning_choice.report(raw, name),
+                    learning.SOURCES[name].parents[1].joinpath(name + ".md").read_text(),
+                )
 
 
 class LearningChoiceTests(unittest.TestCase):
