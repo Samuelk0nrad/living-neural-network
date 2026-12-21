@@ -88,10 +88,14 @@ class Linear:
 
 
 def forecast(predictor, updater, commands, readings, stride):
-    """Issue a forecast without seeing any intermediate or final measured output."""
-    starts = set(STARTS // stride)
-    past = np.zeros((HISTORY, 2))
     horizons = np.asarray(HORIZONS) // (stride * SAMPLE_MS)
+    return rolling(predictor, updater, commands, readings, STARTS // stride, horizons)
+
+
+def rolling(predictor, updater, commands, readings, starts, horizons, *, append=advance):
+    """Issue a forecast without seeing any intermediate or final measured output."""
+    starts = set(starts)
+    past = np.zeros((HISTORY, 2))
     predicted = []
     for t, action in enumerate(commands):
         if t in starts:
@@ -105,7 +109,7 @@ def forecast(predictor, updater, commands, readings, stride):
         change = np.array([readings[t + 1] - readings[t]])
         if updater is not None:
             updater.observe(past, action, change)
-        past = advance(past, action, change)
+        past = append(past, action, change)
     return np.stack(predicted)
 
 

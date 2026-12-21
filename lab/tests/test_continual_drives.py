@@ -1,8 +1,8 @@
 """Causality and sample timing checks that do not require the external motor archive."""
 
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 import numpy as np
 
@@ -39,21 +39,21 @@ class DriveTests(unittest.TestCase):
                 self.assertAlmostEqual(row["late"][str(horizon)], np.sqrt(np.mean(residual[30:] ** 2)))
 
     def test_future_measurements_cannot_change_predictions_at_or_before_cut(self):
+        def run(method, actions, obs, stride):
+            if method == "linear":
+                net = learner = drives.Linear()
+            else:
+                net = PortPredictor(3, width=4)
+                learner = Plasticity(net, method, 0)
+            return drives.forecast(net, learner, actions, obs, stride)
+
         for stride in drives.STRIDES:
             actions, readings = drives.grid(self.u, self.z, stride)
             changed = readings.copy()
             changed[200 // stride + 1 :] += 1
             for method in ("linear", "online"):
-
-                def run(obs):
-                    if method == "linear":
-                        net = learner = drives.Linear()
-                    else:
-                        net = PortPredictor(3, width=4)
-                        learner = Plasticity(net, method, 0)
-                    return drives.forecast(net, learner, actions, obs, stride)
-
-                before, after = run(readings), run(changed)
+                before = run(method, actions, readings, stride)
+                after = run(method, actions, changed, stride)
                 self.assertEqual(before.shape, (76, 3))
                 np.testing.assert_array_equal(before[:21], after[:21])
                 self.assertFalse(np.array_equal(before[21:], after[21:]))
