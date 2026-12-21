@@ -17,19 +17,21 @@ branch crashes or falls in 5.49% of sets. All sets count.
 
 ## Choice and forecast quality
 
-Best includes true ties. Rank gives half credit to ties and compares
+Best includes true ties. Best when different excludes decisions
+where every command tied. If some commands tie for the highest
+reward, any of those counts. Rank gives half credit to ties and compares
 every pair. Errors are root mean squared errors in movement and reward
 relative to zero drive. The perfect-endpoint check scores the measured
 positions after prediction. This diagnostic is unavailable during control.
 
-| Observer | Regret | Best | Rank | Movement error | Reward gap error | Perfect endpoints | No failures |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Original training | 0.025071 | 38.72% | 62.26% | 0.08369 | 0.07415 | 0.018185 | 0.022368 |
-| Same menus vs zero | 0.025777 | 38.41% | 61.72% | 0.08504 | 0.07110 | 0.018912 | 0.023283 |
-| All pairs | 0.026231 | 38.22% | 61.62% | 0.08518 | 0.07017 | 0.019451 | 0.023789 |
-| Soft ranking | 0.025632 | 38.60% | 61.85% | 0.08507 | 0.07119 | 0.018830 | 0.023200 |
-| Regret | 0.026903 | 38.10% | 61.23% | 0.08559 | 0.07035 | 0.020773 | 0.024510 |
-| Effects | 0.026024 | 38.46% | 61.79% | 0.08370 | 0.07213 | 0.019301 | 0.023558 |
+| Observer | Regret | Best | Best when different | Rank | Movement error | Reward gap error | Perfect endpoints | No failures |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original training | 0.025071 | 38.72% | 23.74% | 62.26% | 0.08369 | 0.07415 | 0.018185 | 0.022368 |
+| Same menus vs zero | 0.025777 | 38.41% | 23.36% | 61.72% | 0.08504 | 0.07110 | 0.018912 | 0.023283 |
+| All pairs | 0.026231 | 38.22% | 23.11% | 61.62% | 0.08518 | 0.07017 | 0.019451 | 0.023789 |
+| Soft ranking | 0.025632 | 38.60% | 23.59% | 61.85% | 0.08507 | 0.07119 | 0.018830 | 0.023200 |
+| Regret | 0.026903 | 38.10% | 22.96% | 61.23% | 0.08559 | 0.07035 | 0.020773 | 0.024510 |
+| Effects | 0.026024 | 38.46% | 23.41% | 61.79% | 0.08370 | 0.07213 | 0.019301 | 0.023558 |
 
 ## How much did the choice cost change?
 

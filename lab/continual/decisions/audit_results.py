@@ -42,6 +42,8 @@ def _check(values, n):
             raise ValueError("Invalid choice or failure frequencies")
     if np.any((values["rank"] < 0) | (values["rank"] > 1)):
         raise ValueError("Invalid rank")
+    if np.any(values["best_rate"] < values["flat"][..., None]):
+        raise ValueError("An all-tied set must give every observer a best choice")
     for field in ("menu_regret", "random_regret", "zero_regret", "no_failure_regret", "endpoint_regret"):
         if np.any((values[field] < 0) | (values[field] > 2)):
             raise ValueError("Invalid cost")
@@ -125,6 +127,11 @@ def interval(summary, method, ref, **filters):
     return {"gain": float(diff.mean()), "low": float(low), "high": float(high), "wins": int(sum(diff < 0))}
 
 
+def best_when_different(best, flat):
+    """Pool equal-sized sets of decisions before removing those where all actions tie."""
+    return (best - flat) / (1 - flat) if flat < 1 else None
+
+
 def endpoint_test(summary):
     """Keep the original goal estimate but give it both measured sensor vectors per action."""
     cfg, values = summary
@@ -196,7 +203,9 @@ def report(summary):
         "",
         "## Choice and forecast quality",
         "",
-        "Best includes true ties. Rank gives half credit to ties and compares",
+        "Best includes true ties. Best when different excludes decisions",
+        "where every command tied. If some commands tie for the highest",
+        "reward, any of those counts. Rank gives half credit to ties and compares",
         "every pair. Errors are root mean squared errors in movement and reward",
         "relative to zero drive. The perfect-endpoint check scores the measured",
         "positions after prediction. This diagnostic is unavailable during control.",
@@ -205,21 +214,24 @@ def report(summary):
             "Observer",
             "Regret",
             "Best",
+            "Best when different",
             "Rank",
             "Movement error",
             "Reward gap error",
             "Perfect endpoints",
             "No failures",
         ),
-        table("---", *(["---:"] * 7)),
+        table("---", *(["---:"] * 8)),
     ]
     for m in methods:
         means = {k: by_fit(summary, k, m).mean() for k in audit.SCORES}
+        conditional = best_when_different(means["best_rate"], v["flat"].mean())
         lines.append(
             table(
                 LABELS[m],
                 f"{means['menu_regret']:.6f}",
                 f"{means['best_rate']:.2%}",
+                "—" if conditional is None else f"{conditional:.2%}",
                 f"{means['rank']:.2%}",
                 f"{np.sqrt(means['motion_mse']):.5f}",
                 f"{np.sqrt(means['reward_mse']):.5f}",

@@ -160,6 +160,11 @@ class FreshTests(TestCase):
 
 
 class DecisionAuditTests(TestCase):
+    def test_best_rate_excludes_all_tied_sets_only_when_requested(self):
+        self.assertAlmostEqual(audit_results.best_when_different(0.5, 0.25), 1 / 3)
+        self.assertAlmostEqual(audit_results.best_when_different(0.25, 0.25), 0)
+        self.assertIsNone(audit_results.best_when_different(1, 1))
+
     def test_same_driver_history_and_actual_best_for_every_observer(self):
         p = confirm.Protocol("menus", "effects-small-attention", True)
         archive = fresh(p)
@@ -206,7 +211,7 @@ class DecisionAuditTests(TestCase):
             observed = audit_results.by_fit(summary, "menu_regret", observer, width=width)
             np.testing.assert_allclose(observed, np.full(12, cfg["observers"].index(observer) * 0.01))
         self.assertEqual(audit_results.interval(summary, "zero", "effects")["wins"], 12)
-        for change in ("trajectory", "observations", "identity", "ranking"):
+        for change in ("trajectory", "observations", "identity", "ranking", "ties"):
             wrong = deepcopy(raw)
             row = wrong["runs"][0]
             if change == "trajectory":
@@ -215,6 +220,8 @@ class DecisionAuditTests(TestCase):
                 row["rows"][1][2][0][2][0] = 0.45
             elif change == "identity":
                 row["sha256"]["zero"] = row["sha256"]["effects"]
+            elif change == "ties":
+                row["rows"][0][1][0][audit.COMMON.index("flat")] = 0.25
             else:
                 row["rows"][0][2][1][0][2] = np.nan
             with self.assertRaises(ValueError):
