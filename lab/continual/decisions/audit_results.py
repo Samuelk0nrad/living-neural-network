@@ -59,6 +59,11 @@ def summarize(raw, archive, protocol=None):
     if any(raw.get(k) != v for k, v in json.loads(json.dumps(cfg)).items()):
         raise ValueError("Unexpected headings, observers or decision schedule")
     files, drivers = references(archive, protocol)
+    return measurements(raw, cfg, files, drivers)
+
+
+def measurements(raw, cfg, files, drivers):
+    """Apply identical checks to each observer, including the physics-only checkpoint."""
     shared, observations = [], []
     for (model, i, body), run in zip(audit.keys(cfg), raw["runs"], strict=True):
         expected = {k: files[k + "-" + model, i] for k in cfg["observers"]}

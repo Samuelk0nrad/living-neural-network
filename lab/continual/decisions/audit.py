@@ -76,10 +76,15 @@ def settings(phase, protocol=None):
         inits = selection.INITS
         observers = (DRIVER, *data.METHODS)
         seeds = latency_selection.seeds
-    elif phase == "fresh" and protocol is not None:
+    elif phase in ("fresh", "stages") and protocol is not None:
         models = (protocol.gpu["candidate"][1],)
         inits = protocol.INITS
-        observers = (DRIVER, "zero", protocol.gpu["candidate"][0], "fixed8", "adaptive")
+        if phase == "stages":
+            from .stages import PARENTS
+
+            observers = (DRIVER, "candidate", "world", *PARENTS)
+        else:
+            observers = (DRIVER, "zero", protocol.gpu["candidate"][0], "fixed8", "adaptive")
         seeds = protocol.seeds
     else:
         raise ValueError("Choose development or the selected fresh test")
@@ -105,19 +110,21 @@ def identity(model, init, cfg, folder, controls, protocol):
             path = motion.checkpoint(controls if name == DRIVER else folder / name, model, init)
             observers[name] = scale.load(path, model, "adaptive")
             digests[name] = file_trials.fingerprint(path)
+        elif name == "world":
+            path = motion.checkpoint(folder / name, model, init)
+            observers[name] = scale.load(path, model, "adaptive")
+            digests[name] = file_trials.fingerprint(path)
         else:
             from ..attention import transfer_confirm
 
-            key = {"original": "control", "zero": "zero", "fixed8": "fixed8", "adaptive": "adaptive"}.get(
-                name, "candidate"
-            )
+            key = {DRIVER: "control", protocol.gpu["candidate"][0]: "candidate"}.get(name, name)
             observers[name], digests[name] = transfer_confirm.controller(protocol, folder, init, key)
     return observers, digests
 
 
 def measure(cfg, model, init, body, folder, controls, protocol, resume):
     phase = cfg["phase"]
-    path = folder / "audit" / f"{model}-{init}-{body}.json"
+    path = folder / ("audit-stages" if phase == "stages" else "audit") / f"{model}-{init}-{body}.json"
     models, hashes = identity(model, init, cfg, folder, controls, protocol)
     seeds = cfg["seeds"][cfg["inits"].index(init)]
     ident = {"phase": phase, "model": model, "init": init, "body": body, "sha256": hashes, "seeds": seeds}

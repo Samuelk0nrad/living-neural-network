@@ -100,17 +100,13 @@ class Trainer(accelerated.Trainer):
             [group[:3] for group in examples], list(zip(order, pairs, strict=True)), rate=rate, capture=capture
         )
 
-    def batch_loss(self, layout):
+    def batches(self, layout):
         def sample(groups, indices):
             index = indices.index_select(0, self.cursor).squeeze(0)
             return tuple(x.index_select(0, index) for x in groups[layout])
 
-        return objective(
-            self.weights(),
-            sample(self.data, self.indices),
-            sample(self.menus, self.menu_indices),
-            self.mode,
-            self.eye,
-            self.penalty,
-            self.method,
-        )
+        return sample(self.data, self.indices), sample(self.menus, self.menu_indices)
+
+    def batch_loss(self, layout):
+        pairs, menus = self.batches(layout)
+        return objective(self.weights(), pairs, menus, self.mode, self.eye, self.penalty, self.method)
