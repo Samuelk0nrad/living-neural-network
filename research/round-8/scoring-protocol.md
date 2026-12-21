@@ -17,7 +17,7 @@ training question. The scorer always learned from forecast readings.
 An unreliable forecast may make the relationship between a reading
 and its reward harder to learn.
 
-[Dreamer, section 5 and equations 9–10](https://arxiv.org/pdf/1912.01603#page=6)
+[Dreamer, section 4 and equations 9–10](https://arxiv.org/pdf/1912.01603#page=6)
 learns to predict reward from a latent state inferred using observations.
 [Plan2Explore, algorithm 1 and section 5.1](https://proceedings.mlr.press/v119/sekar20a/sekar20a.pdf#page=3)
 can fit a reward predictor by labeling past experience after exploration.
