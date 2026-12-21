@@ -7,10 +7,11 @@ from pathlib import Path
 import numpy as np
 
 from ..transfer.model import SCALE
-from . import checkpoint_trials, demo, drives, transfer_results
+from . import demo, drives, file_trials, transfer_results
 from .plasticity import Plasticity
 from .run import arguments, run
 
+FILES = {"candidate": 460, "immediate": 380, "selected": 341}
 SOURCE = transfer_results.FOLDER / "data" / "recordings.json"
 ENDPOINT = 400 // drives.SAMPLE_MS
 STARTS = drives.STARTS
@@ -65,7 +66,9 @@ def forecasts(dynamics, inputs, outputs, stride):
         predictions["trend"][rows] = current + steps * (current - speed[starts - 1, None])
         linear = drives.Linear()
         for key, model, updater in (
-            ("frozen", dynamics, None), ("hold", Hold(dynamics), None), ("linear", linear, linear)
+            ("frozen", dynamics, None),
+            ("hold", Hold(dynamics), None),
+            ("linear", linear, linear),
         ):
             predictions[key][rows] = drives.rolling(model, updater, commands, speed, starts, steps)
     return predictions, varying, clipped
@@ -89,7 +92,7 @@ def evaluate(dynamics, inputs, outputs, stride):
 
 def measure(case, source):
     records = drives.read_records(source)
-    filename, (_, stride, _, _) = checkpoint_trials.CASES[case]
+    filename, (_, stride, _, _) = file_trials.FILES[FILES[case]]
     path = transfer_results.FOLDER / filename
     net = demo.load(path, centered=True)
     for weight in net.weights:
@@ -100,9 +103,7 @@ def measure(case, source):
         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "horizons_ms": [stride * drives.SAMPLE_MS, 2 * stride * drives.SAMPLE_MS, ENDPOINT * drives.SAMPLE_MS],
         "motion_weights": sum(w.size for w in net.dynamics.weights),
-        "trials": [
-            {"record": name, **evaluate(net.dynamics, u, z, stride)} for name, (u, z) in records.items()
-        ],
+        "trials": [{"record": name, **evaluate(net.dynamics, u, z, stride)} for name, (u, z) in records.items()],
     }
 
 
@@ -110,10 +111,13 @@ def report(raw):
     """Compare record-level errors, weighting each recording equally."""
     records = [key for group in drives.RECORDS.values() for key in group]
     if (
-        raw["drive_sha256"] != drives.SHA256 or raw["sample_ms"] != drives.SAMPLE_MS
-        or raw["origins"] != STARTS.tolist() or raw["aligned_origins"] != STARTS[ALIGNED].tolist()
-        or raw["history"] != drives.HISTORY or raw["linear_window"] != Plasticity.WINDOW
-        or [r["case"] for r in raw["runs"]] != list(checkpoint_trials.CASES)
+        raw["drive_sha256"] != drives.SHA256
+        or raw["sample_ms"] != drives.SAMPLE_MS
+        or raw["origins"] != STARTS.tolist()
+        or raw["aligned_origins"] != STARTS[ALIGNED].tolist()
+        or raw["history"] != drives.HISTORY
+        or raw["linear_window"] != Plasticity.WINDOW
+        or [r["case"] for r in raw["runs"]] != list(FILES)
     ):
         raise ValueError("Unexpected drive comparison")
     lines = [
@@ -121,44 +125,51 @@ def report(raw):
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in raw["runs"]:
-        filename, (_, stride, _, _) = checkpoint_trials.CASES[row["case"]]
+        filename, (_, stride, _, _) = file_trials.FILES[FILES[row["case"]]]
         interval = stride * drives.SAMPLE_MS
         if (
-            row["checkpoint"] != filename or row["horizons_ms"] != [interval, 2 * interval, 400]
+            row["checkpoint"] != filename
+            or row["horizons_ms"] != [interval, 2 * interval, 400]
             or [t["record"] for t in row["trials"]] != records
             or row["sha256"] != hashlib.sha256((transfer_results.FOLDER / filename).read_bytes()).hexdigest()
         ):
             raise ValueError("Unexpected checkpoint, interval or drive record")
         for j, horizon in enumerate((*row["horizons_ms"], "400 aligned")):
-            fields = [f"{interval} ms", str(horizon)]
+            fields = [f"Fit {FILES[row['case']]} · {interval} ms", str(horizon)]
             for name in METHODS:
                 errors = [t["rmse"][name][j] if j < 3 else t["aligned_400"][name] for t in row["trials"]]
                 if not all(np.isfinite(v) and v >= 0 for v in errors):
                     raise ValueError("Invalid prediction error")
                 fields.append(f"{np.mean(errors):.4f}")
             lines.append("| " + " | ".join(fields) + " |")
-    lines.extend([
-        "",
-        "### Matched 400 ms endpoints by record", "",
-        "| Input | Last speed | Frozen 80 | Hold 80 | Linear fit 80 | Frozen 100 | Hold 100 | Linear fit 100 |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
-    ])
+    lines.extend(
+        [
+            "",
+            "### Matched 400 ms endpoints by record",
+            "",
+            "| Input | Last speed | Fit 460 | Hold 460 | Fit 380 | Hold 380 | Fit 341 | Hold 341 |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
     for i, record in enumerate(records):
         pair = [r["trials"][i]["rmse"] for r in raw["runs"]]
-        if pair[0]["persistence"][-1] != pair[1]["persistence"][-1]:
+        if any(p["persistence"][-1] != pair[0]["persistence"][-1] for p in pair[1:]):
             raise ValueError("Unmatched physical forecast endpoints")
-        fields = [record, f'{pair[0]["persistence"][-1]:.4f}']
-        fields.extend(f"{data[name][-1]:.4f}" for data in pair for name in ("frozen", "hold", "linear"))
+        fields = [record, f"{pair[0]['persistence'][-1]:.4f}"]
+        fields.extend(f"{data[name][-1]:.4f}" for data in pair for name in ("frozen", "hold"))
         lines.append("| " + " | ".join(fields) + " |")
-    lines.extend([
-        "",
-        "### Magnitude of speed changes over 400 ms", "",
-        "| Checkpoint | Measured change | Predicted change | Effect of providing the voltage plan |",
-        "| --- | ---: | ---: | ---: |",
-    ])
+    lines.extend(
+        [
+            "",
+            "### Magnitude of speed changes over 400 ms",
+            "",
+            "| Checkpoint | Measured change | Predicted change | Effect of providing the voltage plan |",
+            "| --- | ---: | ---: | ---: |",
+        ]
+    )
     for row in raw["runs"]:
         actual = np.mean([t["rmse"]["persistence"][-1] for t in row["trials"]])
-        fields = [f'{row["horizons_ms"][0]} ms', f"{actual:.4f}"]
+        fields = [f"Fit {FILES[row['case']]} · {row['horizons_ms'][0]} ms", f"{actual:.4f}"]
         for name in ("persistence", "hold"):
             rms = np.mean([t["rms_difference_400"][name] for t in row["trials"]])
             fields.append(f"{rms:.4f}")
@@ -171,11 +182,13 @@ if __name__ == "__main__":
     parser.add_argument("--source", type=Path, default=drives.ARCHIVE)
     parser.add_argument("--report-only", action="store_true", help="Print tables from recorded errors")
     args = parser.parse_args()
-    if not 1 <= args.jobs <= 2:
-        parser.error("Choose one or two workers")
+    if not 1 <= args.jobs <= len(FILES):
+        parser.error(f"Choose between one and {len(FILES)} workers")
     if not args.report_only:
         run(
-            args, [(case, args.source) for case in checkpoint_trials.CASES], measure,
+            args,
+            [(case, args.source) for case in FILES],
+            measure,
             drive_sha256=drives.SHA256,
             sample_ms=drives.SAMPLE_MS,
             origins=STARTS.tolist(),

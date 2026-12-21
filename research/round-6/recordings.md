@@ -1,21 +1,27 @@
 # Do the viewer models predict a real belt drive?
 
-**The new model predicts speed slightly better than repeating the last
-reading, but knowing the upcoming commands did not help at 400 ms.**
-At this horizon the [80 ms checkpoint](control-ends-460.npz) reduced
-mean error by 2.9% compared with repeating the last speed, improving
-on all five recordings. The [100 ms checkpoint](reach-zero-380.npz)
-reduced mean error by 1.9%, improving on three recordings. The newer
-file beat the older one on three of five. These comparisons use a
-single pair of checkpoints and one physical machine.
+**Fit 341 gave the lowest average 400 ms error.** On five recordings
+of a single machine, [fit 341](ends-4-341.npz) reduced mean error
+from 0.9205 to 0.8835 compared with repeating the latest speed.
+That is a 4.0% reduction, with smaller errors on all five recordings.
+[Fit 460](control-ends-460.npz) improved by 2.9% across the same
+recordings and [fit 380](reach-zero-380.npz) by 1.9%. Fit 341 and
+[Adaptive 341](adaptive-results.md) have exactly the same motion
+predictor. The change to reward history cannot affect this test.
 
-When we withheld the voltage plan and repeated the last completed input
-instead, the 80 ms network's mean 400 ms error **fell** from 0.8935 to
-0.8889. The real voltage plan helped it on just one recording at that
-horizon. The previous network's mean error rose from 0.9027 to 0.9067.
-Predicting some motion from history is encouraging. The results give
-little evidence that the new predictor can tell what those commands
-will do on this machine.
+## Did the motor commands matter?
+
+We also repeated the last completed voltage through each forecast.
+At 400 ms the error on fit 341 rose from 0.8835 to 0.8888. Supplying
+the actual plan helped on the two variable-amplitude recordings and
+hurt on the three two-level inputs. At 80 ms, holding the previous
+voltage gave a lower average error. The small gain on the full
+400 ms comparison gives us little evidence that the controller can
+reliably predict the effect of a command on this machine.
+
+Withholding the voltage plan reduced fit 460's error from 0.8935
+to 0.8889. The real voltage plan helped it on just one recording.
+Fit 380's error rose from 0.9027 to 0.9067 when the plan was hidden.
 
 ## What was measured
 
@@ -31,7 +37,7 @@ Uppsala University, 2017, sections 1–2 in the
 
 The [first motor study](../round-5/drives.md) and [sensor scale study](../round-5/signal-scale.md)
 already used these recordings. They are development evidence. No
-recorded measurement updated the viewer networks, and neither network
+recorded measurement updated the viewer networks, and no network
 selected or sent a physical command. The experiment measures offline
 forecast error. It cannot establish hardware control, performance on
 another device or a benchmark leaderboard result.
@@ -40,54 +46,59 @@ another device or a benchmark leaderboard result.
 
 Lower is better. Each cell averages five root mean squared errors, one
 per recording, in the original speed signal's units. Horizons are in ms.
-One and two native steps end at different times for the two files. Only
+One and two native steps end at different times for the two control intervals. Only
 the 400 ms rows have identical endpoints. The aligned rows use the
 subset of 19 origins on both native clocks. Those starts are already in
 the full comparison.
 
 | Checkpoint | Horizon (ms) | Frozen | Last speed | Last slope | Linear fit | Hold voltage |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 80 ms | 80 | 0.6835 | 0.6930 | 1.2679 | 1.0694 | 0.6779 |
-| 80 ms | 160 | 0.9092 | 0.9309 | 2.2538 | 1.3670 | 0.9149 |
-| 80 ms | 400 | 0.8935 | 0.9205 | 4.6977 | 1.6004 | 0.8889 |
-| 80 ms | 400 aligned | 0.9012 | 0.9100 | 4.9187 | 1.6616 | 0.8979 |
-| 100 ms | 100 | 0.8379 | 0.8340 | 1.4381 | 1.1465 | 0.8347 |
-| 100 ms | 200 | 0.8176 | 0.8240 | 2.1429 | 1.2489 | 0.8205 |
-| 100 ms | 400 | 0.9027 | 0.9205 | 3.7831 | 1.6298 | 0.9067 |
-| 100 ms | 400 aligned | 0.9062 | 0.9100 | 4.2190 | 1.6507 | 0.9297 |
+| Fit 460 · 80 ms | 80 | 0.6835 | 0.6930 | 1.2679 | 1.0694 | 0.6779 |
+| Fit 460 · 80 ms | 160 | 0.9092 | 0.9309 | 2.2538 | 1.3670 | 0.9149 |
+| Fit 460 · 80 ms | 400 | 0.8935 | 0.9205 | 4.6977 | 1.6004 | 0.8889 |
+| Fit 460 · 80 ms | 400 aligned | 0.9012 | 0.9100 | 4.9187 | 1.6616 | 0.8979 |
+| Fit 380 · 100 ms | 100 | 0.8379 | 0.8340 | 1.4381 | 1.1465 | 0.8347 |
+| Fit 380 · 100 ms | 200 | 0.8176 | 0.8240 | 2.1429 | 1.2489 | 0.8205 |
+| Fit 380 · 100 ms | 400 | 0.9027 | 0.9205 | 3.7831 | 1.6298 | 0.9067 |
+| Fit 380 · 100 ms | 400 aligned | 0.9062 | 0.9100 | 4.2190 | 1.6507 | 0.9297 |
+| Fit 341 · 80 ms | 80 | 0.6864 | 0.6930 | 1.2679 | 1.0694 | 0.6838 |
+| Fit 341 · 80 ms | 160 | 0.9033 | 0.9309 | 2.2538 | 1.3670 | 0.9085 |
+| Fit 341 · 80 ms | 400 | 0.8835 | 0.9205 | 4.6977 | 1.6004 | 0.8888 |
+| Fit 341 · 80 ms | 400 aligned | 0.8716 | 0.9100 | 4.9187 | 1.6616 | 0.8817 |
 
 ### Matched 400 ms endpoints by record
 
-| Input | Last speed | Frozen 80 | Hold 80 | Linear fit 80 | Frozen 100 | Hold 100 | Linear fit 100 |
+| Input | Last speed | Fit 460 | Hold 460 | Fit 380 | Hold 380 | Fit 341 | Hold 341 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 0.9115 | 0.8810 | 0.8674 | 1.7221 | 0.8763 | 0.8816 | 1.8046 |
-| 2 | 1.6835 | 1.6682 | 1.6381 | 3.6952 | 1.6928 | 1.6846 | 4.0796 |
-| 3 | 0.3442 | 0.3050 | 0.3012 | 0.4783 | 0.2819 | 0.2791 | 0.5054 |
-| 11 | 0.6034 | 0.5972 | 0.5926 | 0.9392 | 0.6213 | 0.6210 | 0.6990 |
-| 12 | 1.0600 | 1.0160 | 1.0452 | 1.1670 | 1.0413 | 1.0670 | 1.0604 |
+| 1 | 0.9115 | 0.8810 | 0.8674 | 0.8763 | 0.8816 | 0.8809 | 0.8670 |
+| 2 | 1.6835 | 1.6682 | 1.6381 | 1.6928 | 1.6846 | 1.6623 | 1.6514 |
+| 3 | 0.3442 | 0.3050 | 0.3012 | 0.2819 | 0.2791 | 0.3200 | 0.3180 |
+| 11 | 0.6034 | 0.5972 | 0.5926 | 0.6213 | 0.6210 | 0.5689 | 0.5772 |
+| 12 | 1.0600 | 1.0160 | 1.0452 | 1.0413 | 1.0670 | 0.9853 | 1.0304 |
 
 ### Magnitude of speed changes over 400 ms
 
 | Checkpoint | Measured change | Predicted change | Effect of providing the voltage plan |
 | --- | ---: | ---: | ---: |
-| 80 ms | 0.9205 | 0.1672 | 0.1012 |
-| 100 ms | 0.9205 | 0.2260 | 0.1376 |
+| Fit 460 · 80 ms | 0.9205 | 0.1672 | 0.1012 |
+| Fit 380 · 100 ms | 0.9205 | 0.2260 | 0.1376 |
+| Fit 341 · 80 ms | 0.9205 | 0.1996 | 0.1294 |
 
 For each recording we compute the root mean square change from the
-last measured speed, then average the five magnitudes. Both models
-understate the motion. The newer model's predicted change is only
-18% of the measured change by this measure. The last column gives the
+last measured speed, then average the five magnitudes. All three models
+understate the motion. Predicted changes from fits 341 and 460 are
+only 22% and 18% of the measured change respectively. The last column gives the
 root mean square difference between the two forecasts with and without
 the upcoming voltage plan. Changing the plan affects the forecast even
 when it does not help accuracy.
 
 ### Other horizons
 
-The 80 ms model improved slightly over the last speed at one and two
+Both 80 ms models improved slightly over the last speed at one and two
 steps. At 100 ms the old model lost to the last speed by 0.0039, then
 improved on it at 200 ms. Both simple linear predictors did worse on
-average. On the 19 aligned origins the newer file's gain over the last
-speed shrank to 1.0%. The 76 origins overlap and share histories, so
+average. On the 19 aligned origins the gain over the last speed was
+4.2% for fit 341 and 1.0% for fit 460. The 76 origins overlap and share histories, so
 their errors cannot be treated as independent measurements.
 
 ## How to read the comparison
@@ -113,10 +124,10 @@ their errors cannot be treated as independent measurements.
 
 ## Timing and signal limits
 
-Use the [same two files as the viewer comparison](checkpoints.md).
+Use the three files in the [viewer comparison](file-results.md).
 Start forecasts at samples 100, 105, …, 475, or 2.0–9.5 s. Each prediction
 ends after one native block, two blocks or 20 raw ticks. At 400 ms
-the 80 ms file makes five predictions and the 100 ms file makes four.
+each 80 ms file makes five predictions and the 100 ms file makes four.
 All later steps use the model's own predicted changes. Future readings
 are used only for scoring and become history at later origins.
 
@@ -149,7 +160,7 @@ limit transfer. The comparison does not isolate a cause.
 
 The [runner](../../lab/continual/recorded_motion.py) checks the source
 archive against the [original SHA-256](../round-5/drives.md#reproduce-from-the-original-files)
-and records both checkpoint digests in the [saved errors](./data/recordings.json).
+and records all three checkpoint digests in the [saved errors](./data/recordings.json).
 Run from the repository root. Download the source only if it is missing.
 
 ```sh

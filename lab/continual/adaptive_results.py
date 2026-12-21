@@ -7,7 +7,7 @@ from itertools import product
 import numpy as np
 
 from . import adaptive_check as study
-from . import file_results, file_trials, ring
+from . import file_results, file_trials, ring, transfer_check
 
 OUTPUT = file_trials.FOLDER / "adaptive-results.md"
 LABELS = {"adaptive": "Adaptive 341", "selected": "Fit 341", "candidate": "Fit 460"}
@@ -28,6 +28,21 @@ def decision(changes, failures):
         "losses": losses,
         "promote": previous["promote"] and feedback and retained and not losses,
     }
+
+
+def failure_intervals(runs, draws):
+    """Post hoc uncertainty in ordinary failure totals. This never changes the decision."""
+    intervals = {}
+    for body in transfer_check.FAILURES:
+        j = study.BODIES.index(body)
+        counts = {
+            k: np.array([row["trials"][j]["crashes"] for row in runs if row["case"] == k])
+            for k in ("adaptive", "candidate")
+        }
+        difference = counts["adaptive"] - counts["candidate"]
+        lo, hi = np.quantile(difference[draws].sum(axis=1), [0.025, 0.975])
+        intervals[body] = {"change": int(difference.sum()), "low": float(lo), "high": float(hi)}
+    return intervals
 
 
 def summarize(raw):
@@ -57,6 +72,7 @@ def summarize(raw):
         "chosen": "adaptive",
         "comparisons": changes,
         "failures": failures,
+        "failure_intervals": failure_intervals(runs, draws),
         "decision": decision(changes, failures),
     }
 
@@ -82,8 +98,8 @@ def report(summary):
         "",
         "**Use adaptive fit 341 as the default.**" if outcome["promote"] else "**Keep fit 460 as the default.**",
         "This test compares the [chosen estimator](adaptive-choice.md) on fit 341",
-        "with the two unmodified files. All three use the same commands as",
-        "proposals and the same measured motion history. Only adaptive 341",
+        "with the two unmodified files. All three receive the same command",
+        "proposals. Each uses its own last eight movements. Only adaptive 341",
         "uses the most recent two measured outcomes to estimate how much",
         "of a longer reward fit to include. The other two always use eight.",
         "",
@@ -126,6 +142,20 @@ def report(summary):
         "for these specific files only. No weights changed.",
         "",
     ]
+    lines += [
+        "## How uncertain are the extra crashes?",
+        "",
+        "The original rule uses observed totals. In a separate check, we",
+        "resampled the same paired starts to estimate how much those totals",
+        "vary. Both drone intervals include zero. The counts disqualify the",
+        "model under the rule, but do not establish a higher crash rate.",
+        "",
+        "| Body | Ordinary events over fit 460 | 95% interval |",
+        "| --- | ---: | ---: |",
+    ]
+    for body, row in summary["failure_intervals"].items():
+        lines.append(f"| {file_results.NAMES[body]} | {row['change']:+d} | [{row['low']:+.1f}, {row['high']:+.1f}] |")
+    lines.append("")
     lines.extend(file_results.tables(summary, LABELS, "{} against {}", "Controller"))
     lines += [
         "",

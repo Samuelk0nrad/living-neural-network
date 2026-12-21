@@ -10,7 +10,7 @@ subtracts the comparison from the model with the extra motion loss.
 
 - Ordinary improvement in at least ten training pairs — false
 - Delayed improvement in at least ten training pairs — true
-- Consistent losses — Reaching arm, Motor reversal, last 10 s
+- Consistent losses among decision checks — Reaching arm, Motor reversal, last 10 s
 - Increased ordinary failures — Planar drone, Cart and pole, Quadcopter
 - Adopt the new objective — false
 

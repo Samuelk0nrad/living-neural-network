@@ -38,7 +38,6 @@ def load(path=study.SOURCE):
 
 
 def report(summary):
-    d = summary["decision"]
     lines = [
         "# Measuring movement caused by a command",
         "",
@@ -48,13 +47,23 @@ def report(summary):
         "subtracts the comparison from the model with the extra motion loss.",
         "[Protocol](motion-protocol.md) · [Raw trials](./data/motion-check.json)",
         "",
+    ]
+    lines.extend(tables(summary, study, "effect", "Adopt the new objective"))
+    return "\n".join(lines) + "\n"
+
+
+def tables(summary, protocol, current, action):
+    """Report a paired policy comparison with the same eleven bodies and four timing conditions."""
+    d = summary["decision"]
+    labels = summary["labels"]
+    lines = [
         "## Decision",
         "",
         f"- Ordinary improvement in at least ten training pairs — {str(d['main']).lower()}",
         f"- Delayed improvement in at least ten training pairs — {str(d['delayed']).lower()}",
-        f"- Consistent losses — {', '.join(NAMES[k] for k in d['losses']) or 'none'}",
+        f"- Consistent losses among decision checks — {', '.join(NAMES[k] for k in d['losses']) or 'none'}",
         f"- Increased ordinary failures — {', '.join(NAMES[k] for k in d['increased']) or 'none'}",
-        f"- Adopt the new objective — {str(d['promote']).lower()}",
+        f"- {action} — {str(d['promote']).lower()}",
         "",
         "## Reward and failures",
         "",
@@ -69,8 +78,8 @@ def report(summary):
     for condition, title in paired.SCENARIOS.items():
         prefix = "" if condition == "trials" else condition + "_"
         fields = [condition if prefix else "main", *(prefix + k for k in ("tray", "crane", "tanks", "wheel"))]
-        for key, label in LABELS.items():
-            if condition not in study.conditions(key):
+        for key, label in labels.items():
+            if condition not in protocol.conditions(key):
                 continue
             cells = [f"{summary['scores'][key][k]:+.4f}" for k in fields]
             cells.extend(str(summary["failures"][key][prefix + k]) for k in transfer_check.FAILURES)
@@ -86,17 +95,17 @@ def report(summary):
     for key, metrics in summary["comparisons"].items():
         lines += [
             "",
-            f"## Motion difference against {LABELS[key].lower()}",
+            f"## {labels[current]} against {labels[key].lower()}",
             "",
             "| Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |",
             "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
         for k, r in metrics.items():
             lines.append(
-                f"| {NAMES[k]} | {summary['scores']['effect'][k]:+.4f} | {summary['scores'][key][k]:+.4f} | "
+                f"| {NAMES[k]} | {summary['scores'][current][k]:+.4f} | {summary['scores'][key][k]:+.4f} | "
                 f"{r['gain']:+.4f} | [{r['low']:+.4f}, {r['high']:+.4f}] | {r['wins']}/{r['n']} | {r['positive']}/12 |"
             )
-    return "\n".join(lines) + "\n"
+    return lines
 
 
 if __name__ == "__main__":

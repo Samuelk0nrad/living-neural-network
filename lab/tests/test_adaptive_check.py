@@ -58,6 +58,21 @@ class AdaptiveCheck(unittest.TestCase):
             self.assertAlmostEqual(measured["low"], np.quantile(changes.mean(axis=1)[draws].mean(axis=1), 0.025))
             self.assertEqual(measured["wins"], int((changes > 0).sum()))
 
+    def test_failure_interval_resamples_the_paired_count_not_individual_events(self):
+        raw = json.loads(study.SOURCE.read_text())
+        draws = np.array([np.arange(96), np.zeros(96, dtype=int), np.full(96, 95)])
+        intervals = results.failure_intervals(raw["runs"], draws)
+        for body, observed in intervals.items():
+            counts = {
+                k: [t["crashes"] for r in raw["runs"] if r["case"] == k for t in r["trials"] if t["body"] == body]
+                for k in ("adaptive", "candidate")
+            }
+            changes = [a - b for a, b in zip(counts["adaptive"], counts["candidate"], strict=True)]
+            self.assertEqual(observed["change"], sum(changes))
+            fixed = [sum(changes), changes[0] * 96, changes[-1] * 96]
+            self.assertAlmostEqual(observed["low"], np.quantile(fixed, 0.025))
+            self.assertAlmostEqual(observed["high"], np.quantile(fixed, 0.975))
+
     def test_decisions_expose_the_actual_blend_and_match_both_controls(self):
         raw = json.loads(study.SOURCE.read_text())
         model = menu()["models"]["adaptive"]

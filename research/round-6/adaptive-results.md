@@ -2,8 +2,8 @@
 
 **Keep fit 460 as the default.**
 This test compares the [chosen estimator](adaptive-choice.md) on fit 341
-with the two unmodified files. All three use the same commands as
-proposals and the same measured motion history. Only adaptive 341
+with the two unmodified files. All three receive the same command
+proposals. Each uses its own last eight movements. Only adaptive 341
 uses the most recent two measured outcomes to estimate how much
 of a longer reward fit to include. The other two always use eight.
 
@@ -45,6 +45,19 @@ The goal scores use ordinary timing and the last ten seconds.
 Benefit is the gain from correct feedback compared with feedback
 for moving to the center. The intervals cover starting conditions
 for these specific files only. No weights changed.
+
+## How uncertain are the extra crashes?
+
+The original rule uses observed totals. In a separate check, we
+resampled the same paired starts to estimate how much those totals
+vary. Both drone intervals include zero. The counts disqualify the
+model under the rule, but do not establish a higher crash rate.
+
+| Body | Ordinary events over fit 460 | 95% interval |
+| --- | ---: | ---: |
+| Planar drone | +2 | [-17.0, +22.0] |
+| Cart and pole | -24 | [-80.0, +31.0] |
+| Quadcopter | +7 | [-7.0, +22.0] |
 
 ## Crashes and falls
 
