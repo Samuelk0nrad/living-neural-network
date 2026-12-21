@@ -75,13 +75,11 @@ def indexed(raw):
     return rows
 
 
-def trial_metrics(runs, *, interventions):
+def trial_metrics(runs, *, interventions, mechanisms=study.BODIES):
     if not interventions:
-        values = {
-            k: np.asarray([[x["mean"] for x in r["trials"] if x["body"] == k] for r in runs]) for k in study.BODIES
-        }
+        values = {k: np.asarray([[x["mean"] for x in r["trials"] if x["body"] == k] for r in runs]) for k in mechanisms}
         return {"main": np.concatenate([values[k] for k in screen.BODIES], axis=1), **values}
-    values = stats.metrics(runs, mechanisms=study.BODIES)
+    values = stats.metrics(runs, mechanisms=mechanisms)
 
     def array(by, key):
         return np.asarray([[x[key] for x in r[by]] for r in runs])

@@ -42,34 +42,34 @@ NAMES = {
 }
 
 
-def indexed(raw):
+def indexed(raw, *, protocol=study):
     if (
-        tuple(raw["inits"]) != study.INITS
-        or tuple(raw["bodies"]) != study.BODIES
+        tuple(raw["inits"]) != protocol.INITS
+        or tuple(raw["bodies"]) != protocol.BODIES
         or tuple(raw["families"]) != ring.FAMILIES
         or tuple(raw["switch_bodies"]) != motor_switch.BODIES
-        or {k: tuple(v) for k, v in raw["cases"].items()} != study.CASES
-        or raw["lives"] != study.LIVES
+        or {k: tuple(v) for k, v in raw["cases"].items()} != protocol.CASES
+        or raw["lives"] != protocol.LIVES
         or raw["duration"] != command_interval.DURATION
-        or raw["delays"] != study.DELAYS
+        or raw["delays"] != protocol.DELAYS
         or raw["dt"] != DT
-        or raw["calibration"] != transfer_check.CALIBRATION
+        or (protocol is study and raw["calibration"] != transfer_check.CALIBRATION)
     ):
         raise ValueError("Unrecognized latency protocol")
     rows = {}
     for r in raw["runs"]:
         case, init = r["case"], r["init"]
-        if case not in study.CASES or (case, init) in rows:
+        if case not in protocol.CASES or (case, init) in rows:
             raise ValueError("Unexpected or duplicate training run")
-        seeds = study.seeds(init)
-        if case in study.PRIMARY:
+        seeds = protocol.seeds(init)
+        if case in protocol.PRIMARY:
             practice_results.validate_interventions(r, seeds, tolerance=1e-14)
-        _, ticks = study.CASES[case]
+        ticks = protocol.CASES[case][1]
         count = 0 if case == "neutral" else 5000
-        if set(r).intersection(SCENARIOS) != set(study.conditions(case)):
+        if set(r).intersection(SCENARIOS) != set(protocol.conditions(case)):
             raise ValueError("Unexpected set of delay conditions")
-        for field in study.conditions(case):
-            stats.validate_visits(r[field], seeds, bodies=study.BODIES)
+        for field in protocol.conditions(case):
+            stats.validate_visits(r[field], seeds, bodies=protocol.BODIES)
             if any(x["decisions"] * ticks != raw["duration"] or x["proposals"] != count for x in r[field]):
                 raise ValueError("Unexpected proposal count or duration")
         if "change" in r:
@@ -77,32 +77,30 @@ def indexed(raw):
                 if a["early"] != b["early"] or abs((b["mean"] - a["mean"]) * 2 - (b["late"] - a["late"])) > 1e-12:
                     raise ValueError("Unequal histories before onset of delayed commands")
         rows[case, init] = r
-    if set(rows) != set(product(study.CASES, study.INITS)):
+    if set(rows) != set(product(protocol.CASES, protocol.INITS)):
         raise ValueError("Incomplete latency test")
     return rows
 
 
-def by_body(runs, condition, key):
-    return {
-        name: np.asarray([[x[key] for x in r[condition] if x["body"] == name] for r in runs]) for name in study.BODIES
-    }
+def by_body(runs, condition, key, *, bodies=study.BODIES):
+    return {name: np.asarray([[x[key] for x in r[condition] if x["body"] == name] for r in runs]) for name in bodies}
 
 
 def seven(values):
     return np.concatenate([values[k] for k in screen.BODIES], axis=1)
 
 
-def measurements(rows, case):
-    runs = [rows[case, i] for i in study.INITS]
-    values = practice_results.trial_metrics(runs, interventions=case in study.PRIMARY)
+def measurements(rows, case, *, protocol=study):
+    runs = [rows[case, i] for i in protocol.INITS]
+    values = practice_results.trial_metrics(runs, interventions=case in protocol.PRIMARY, mechanisms=protocol.BODIES)
     failures = {}
-    for condition in study.conditions(case):
+    for condition in protocol.conditions(case):
         prefix = "" if condition == "trials" else condition + "_"
         for k in transfer_check.FAILURES:
             failures[prefix + k] = sum(t["crashes"] for r in runs for t in r[condition] if t["body"] == k)
         if condition == "trials":
             continue
-        scores = by_body(runs, condition, "late" if condition == "change" else "mean")
+        scores = by_body(runs, condition, "late" if condition == "change" else "mean", bodies=protocol.BODIES)
         values.update({prefix + k: v for k, v in scores.items()})
         values[condition] = seven(scores)
     if "delayed" in values:
@@ -113,35 +111,47 @@ def measurements(rows, case):
     return values, failures
 
 
-def decision(comparisons, failures):
+def adoption(comparisons, failures, candidate, extra=()):
     main = comparisons["original"]
-    guards = (*practice_results.GUARDS, "long", "change")
+    guards = (*practice_results.GUARDS, "long", "change", *extra)
     losses = [k for k in guards if main[k]["gain"] < 0 and main[k]["negative"] >= 10]
-    increased = [k for k in transfer_check.FAILURES if failures["variable"][k] > failures["original"][k]]
+    increased = [k for k in transfer_check.FAILURES if failures[candidate][k] > failures["original"][k]]
     consistent = practice_results.consistent
     regular, delayed = consistent(main["main"]), consistent(main["delayed"])
     return {
         "main": regular,
         "delayed": delayed,
-        "varying": consistent(comparisons["constant"]["both"]),
         "losses": losses,
         "increased": increased,
         "promote": regular and delayed and not losses and not increased,
     }
 
 
-def summarize(raw):
-    rows = indexed(raw)
-    draws = np.random.default_rng(610).integers(len(study.INITS), size=(20_000, len(study.INITS)))
+def decision(comparisons, failures):
+    return {
+        **adoption(comparisons, failures, "variable"),
+        "varying": practice_results.consistent(comparisons["constant"]["both"]),
+    }
+
+
+def compare(rows, protocol, candidate, resample_seed, *, extra_metrics=None):
+    draws = np.random.default_rng(resample_seed).integers(len(protocol.INITS), size=(20_000, len(protocol.INITS)))
     values, failures = {}, {}
-    for case in study.CASES:
-        values[case], failures[case] = measurements(rows, case)
+    for case in protocol.CASES:
+        values[case], failures[case] = measurements(rows, case, protocol=protocol)
+        if extra_metrics:
+            values[case].update(extra_metrics([rows[case, i] for i in protocol.INITS]))
     scores = {case: {k: float(a.mean()) for k, a in block.items()} for case, block in values.items()}
     comparisons = {
-        case: {k: stats.paired(values["variable"][k], v, draws, inits=study.INITS) for k, v in block.items()}
+        case: {k: stats.paired(values[candidate][k], v, draws, inits=protocol.INITS) for k, v in block.items()}
         for case, block in values.items()
-        if case != "variable"
+        if case != candidate
     }
+    return scores, failures, comparisons
+
+
+def summarize(raw):
+    scores, failures, comparisons = compare(indexed(raw), study, "variable", 610)
     return {
         "fits": len(study.INITS),
         "labels": LABELS,

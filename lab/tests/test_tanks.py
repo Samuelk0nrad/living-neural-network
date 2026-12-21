@@ -27,7 +27,7 @@ class TanksTests(unittest.TestCase):
             a, b = Tanks(seed), Tanks(seed)
             self.assertEqual((a.motors, a.crashes), (2, 0))
             self.assertNotEqual(*a.levels)
-            self.assertTrue(0.20 <= min(a.target) <= 0.32 < 0.68 <= max(a.target) <= 0.80)
+            self.assertTrue(0.20 <= min(a.target) <= 0.32 and 0.68 <= max(a.target) <= 0.80)
             self.assertTrue(all(0.08 <= area <= 0.12 for area in a.areas))
             self.assertFalse(a.observation.flags.writeable)
             expected = (a.target - a.levels)[a._sensor_order] * a._sensor_sign
@@ -87,8 +87,14 @@ class TanksTests(unittest.TestCase):
     def test_overflow_and_dry_limit_account_for_incoming_port_flow(self):
         body = Tanks(43003)
         cases = [
-            (1.02, 1.01), (1.01, 0.2), (1.0001, 0.2), (1.01, -0.01),
-            (0.6, -0.01), (0.6, -0.0001), (-0.01, -0.02), (0.4, 0.4),
+            (1.02, 1.01),
+            (1.01, 0.2),
+            (1.0001, 0.2),
+            (1.01, -0.01),
+            (0.6, -0.01),
+            (0.6, -0.0001),
+            (-0.01, -0.02),
+            (0.4, 0.4),
         ]
         for x, y in cases:
             for proposed in (np.array([x, y]), np.array([y, x])):
@@ -114,7 +120,9 @@ class TanksTests(unittest.TestCase):
             snapshots = []
             while len(snapshots) < 1000:
                 before = len(snapshots)
-                reward = body.step([0.1, -0.2], ticks=ticks, on_tick=lambda: snapshots.append(body.view()))
+                reward = body.step(
+                    [0.1, -0.2], ticks=ticks, on_tick=lambda seen=snapshots, tank=body: seen.append(tank.view())
+                )
                 scores = [
                     closeness(dist(pose["levels"], original if i < 500 else original[::-1]), SCALE)
                     for i, pose in enumerate(snapshots[before:], start=before)
