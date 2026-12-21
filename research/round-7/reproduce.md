@@ -252,6 +252,15 @@ study=scale
 ```
 
 The last command checks the published report against the local
-training records. Compare a newly generated raw evaluation with the
-published archive separately. Visit chunks are reusable only with
-matching weights, controller settings and simulator starts.
+training records and weight files. It rebuilds each run from the
+individual starts and compares every recorded measurement with the
+archive. It also regenerates the GPU training examples on the CPU and
+checks the data hashes, including the unchanged examples in matched
+pairs. It needs the local runs and can take several minutes. Use
+`--check` alone to check the published numbers from the archive.
+
+For a separate raw comparison after running the three phases above,
+use `cmp "$out/$study-confirm.json" "research/round-7/data/$study-confirm.json"`.
+Visit chunks are reusable only with matching weights, controller settings
+and simulator starts. A changed software stack may give different
+weights even from the same examples.

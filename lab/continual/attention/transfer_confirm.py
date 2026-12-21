@@ -238,6 +238,37 @@ def training(protocol, folder):
     return rows
 
 
+def verify_examples(protocol, training):
+    """Rebuild the pre-cast GPU examples, including any unmodified matched control."""
+    records = {(r["role"], r["init"]): r for r in training}
+    variant, model, _ = protocol.gpu["candidate"]
+    for init in protocol.INITS:
+        original = scale.prepare(init)[1]
+        expected = original[8]
+        if protocol.study == "scale":
+            expected = original[scale.REGIMES[scale.CASES[model][0]][0]]
+        elif protocol.study == "physics":
+            expected = physics_study.prepare(init, variant)[1][8]
+        elif protocol.study == "density":
+            expected = density_data.prepare(init, variant)[1][8]
+        elif protocol.study == "twins":
+            hashes = learning.prepare(init, learning.source(variant))[1]
+            if hashes["original"] != original[8]:
+                raise ValueError(f"Different underlying examples for paired goals at {init}")
+            expected = hashes[8]
+        elif protocol.study == "volume" and variant == "expand":
+            from . import volume
+
+            hashes = volume.prepare(init)[1]
+            if hashes[8] != original[8]:
+                raise ValueError(f"Volume prefix differs from the original examples at {init}")
+            expected = hashes[64]
+        if records["candidate", init]["data"] != expected:
+            raise ValueError(f"Different candidate examples at {init}")
+        if "control" in protocol.gpu and records["control", init]["data"] != original[8]:
+            raise ValueError(f"Different control examples at {init}")
+
+
 def controller(protocol, folder, init, case):
     if case == "neutral":
         return None, None

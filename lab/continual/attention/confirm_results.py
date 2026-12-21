@@ -11,6 +11,19 @@ from .. import latency_results as paired
 from . import density, learning, motion, scale, transfer_confirm, trust, volume
 
 
+def _verify_visits(protocol, folder, case, init, archived):
+    """Rebuild this run from its original per-start measurements without invoking a controller."""
+    chunks = []
+    for seed in protocol.seeds(init):
+        path = folder / f"{case}-{init}-{seed}.json"
+        chunk = json.loads(path.read_text())
+        if not isinstance(chunk, dict) or set(chunk) != {*archived, "seed"}:
+            raise ValueError(f"Unexpected confirmation fields in {path}")
+        chunks.append(chunk)
+    if transfer_confirm.join(protocol, case, init, chunks) != archived:
+        raise ValueError(f"Cached visits differ from the archive for {case}, fit {init}")
+
+
 def validate(raw, protocol, folder=None):
     if any(raw.get(k) != v for k, v in json.loads(json.dumps(protocol.settings())).items()):
         raise ValueError("Unexpected confirmation protocol")
@@ -62,6 +75,8 @@ def validate(raw, protocol, folder=None):
             raise ValueError("Unexpected recipe or weights in control visits")
         if k == "neutral" and set(row).intersection(("goals", "moving", "switches")):
             raise ValueError("Unexpected interventions for zero commands")
+        if folder is not None:
+            _verify_visits(protocol, folder, k, i, row)
     return rows
 
 
@@ -187,10 +202,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("study", choices=transfer_confirm.RESERVED)
     parser.add_argument("--check", action="store_true")
-    parser.add_argument("--verify", type=Path)
+    parser.add_argument(
+        "--verify",
+        type=Path,
+        metavar="CACHE",
+        help="Check cached weights, training records and every visit, then regenerate training example hashes.",
+    )
     args = parser.parse_args()
     protocol = transfer_confirm.nominated(args.study)
-    summary = summarize(json.loads(protocol.source.read_text()), protocol, args.verify)
+    raw = json.loads(protocol.source.read_text())
+    summary = summarize(raw, protocol, args.verify)
+    if args.verify is not None:
+        transfer_confirm.verify_examples(protocol, raw["training"])
     content = report(summary, protocol)
     path = trust.FOLDER / (protocol.name + ".md")
     if args.check:

@@ -3,7 +3,10 @@
 import hashlib
 import json
 from itertools import product
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 from lab.continual import motor_switch, ring
 from lab.continual.attention import (
@@ -18,7 +21,7 @@ from lab.continual.attention import (
 from lab.continual.attention import transfer_confirm as confirm
 
 
-def fake(protocol):
+def fake(protocol, folder=None):
     training = []
     runs = []
     keys = {}
@@ -82,11 +85,46 @@ def fake(protocol):
                 ]
                 row["moving"] = [{"seed": j, "score": 0, "cross": 0}]
             chunks.append(row)
+            if folder is not None:
+                (folder / f"{k}-{i}-{j}.json").write_text(json.dumps(row))
         runs.append(confirm.join(protocol, k, i, chunks))
     return json.loads(json.dumps({**protocol.settings(), "training": training, "runs": runs}))
 
 
 class TestConfirm(TestCase):
+    def test_explicit_verification_rejoins_every_start_and_role(self):
+        p = confirm.Protocol("scale", "small-signed/adaptive")
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            raw = fake(p, folder)
+            with patch.object(confirm, "training", return_value=raw["training"]):
+                confirm_results.validate(raw, p, folder)
+                init = p.INITS[-1]
+                seed = p.seeds(init)[-1]
+                for case, key in (
+                    ("candidate", "moving"),
+                    ("fixed8", "seed"),
+                    ("adaptive", "case"),
+                    ("neutral", "trials"),
+                ):
+                    path = folder / f"{case}-{init}-{seed}.json"
+                    original = path.read_text()
+                    chunk = json.loads(original)
+                    if key == "moving":
+                        chunk[key][0]["score"] = -0.75
+                    elif key == "trials":
+                        del chunk[key]
+                    else:
+                        chunk[key] = seed - 1 if key == "seed" else "fixed8"
+                    path.write_text(json.dumps(chunk))
+                    with self.subTest(case=case, changed=key), self.assertRaises(ValueError):
+                        confirm_results.validate(raw, p, folder)
+                    path.write_text(original)
+                (folder / f"neutral-{init}-{seed}.json").unlink()
+                with self.assertRaises(FileNotFoundError):
+                    confirm_results.validate(raw, p, folder)
+                confirm_results.validate(raw, p)
+
     def test_reserved_starts_and_preexisting_baseline(self):
         for study, case in (
             ("scale", "replay-original/adaptive"),
