@@ -7,6 +7,15 @@ What is not written here is forgotten.
 The project lead (the AI that runs the builds) keeps this file up to date: whenever a
 branch is started, parked, measured or closed, and whenever new ideas arrive.
 
+**21 December 2026 · [Round 8](round-8/protocol.md) · learning from alternative actions**
+
+[Prior work](round-8/evidence.md) suggests comparing the best action
+with realistic alternatives and measuring the cost of the command
+actually chosen. Test full sets of 21 commands in the same simulated
+state. Keep the network, simulator budget and number of predictions
+fixed. Separate the effect of seeing more actions per state from the
+effect of changing the loss.
+
 **21 December 2026 · [Round 7](round-7/README.md) · attention and transfer**
 
 Of [84 control options](round-7/checkpoint-choice.md), no other file
