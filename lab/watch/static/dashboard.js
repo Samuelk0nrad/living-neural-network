@@ -50,6 +50,7 @@ function liveLink(config) {
 
 const sets = {
   sampling: "Actions",
+  gpu: "Large 341",
   adaptive: "Adaptive",
   files: "Live files",
   movement: "Motion",
@@ -69,6 +70,7 @@ const groupTabs = (set) =>
     {
       ...sets,
       sampling: "Command sizes",
+      gpu: "Large 341 · GPU training",
       adaptive: "Adaptive reward history",
       files: "Live checkpoints",
       movement: "Learning motion",
@@ -169,6 +171,18 @@ const experiments = {
     description:
       "Half the generated worlds applied each command 40 ms late. The others applied it immediately. This controller acts every 80 ms. It never sees the delay as an input. Compare it with the original 100 ms model or an 80 ms model trained with a constant 20 ms delay. No model trained on the 60 ms test delay.",
   },
+  gpu: {
+    title: "Large 341",
+    model: "gpu",
+    seed: 95000,
+    body: "rover",
+    note: "gpu-file-results",
+    limit: 0.15,
+    references: { adaptive: "adaptive", candidate: "candidate" },
+    question: "Can a 277,818-weight model improve on Adaptive 341? All three files face the same 96 new starts per body.",
+    description:
+      "Large 341 and Adaptive 341 share a training seed, an 80 ms decision interval and the same way of using feedback. The larger model trained on eight times as many generated lives with a bigger batch on the GPU. This comparison tests the whole file. For the effect of size alone, compare large and small models in Model research.",
+  },
   adaptive: {
     title: "Adaptive 341",
     model: "adaptive",
@@ -218,9 +232,24 @@ const experiments = {
       "The two 80 ms policies use identical weights, timing and random directions. Scaled proposals multiply each command by its largest absolute motor value, giving the model more small adjustments to consider. Uniform proposals leave the commands unchanged. The original 100 ms planner also differs in training and timing. None trained on the tanks.",
   },
 };
-function studyNote(panel, condition, body, ref, failures) {
+function studyNote(panel, condition, body, ref, failures, study) {
   function card(title, message, href, action) {
     return `<aside class="rover-link"><div>${icon("control")}<p><strong>${esc(title)}</strong> · ${esc(message)}</p></div>${link(href, action)}</aside>`;
+  }
+  if (panel === "gpu") {
+    const { promote, recommend, mean } = study.decision;
+    return card(
+      promote ? "Passed the default checks" : recommend ? "Higher reward, with trade-offs" : "Why this is a research option",
+      promote
+        ? "The seven-body reward gains, transfer, failure and timing checks all passed."
+        : recommend
+          ? "Large 341 beat Adaptive 341 at both timings. Some of the checks for changing the live default failed."
+          : mean
+            ? "Large 341 improved reward at both timings but exceeded its decision deadline."
+            : "Large 341 gained 0.0614 over Adaptive 341 under delay. Its ordinary lead was uncertain. It lost ground on the reaction wheel and had 25 more ordinary quadcopter crashes than 460.",
+      "notes?file=round-7/gpu-file-results.md",
+      "Read the decision",
+    );
   }
   if (panel === "adaptive")
     return card(
@@ -292,7 +321,7 @@ function transferView(d, filter, panel) {
   if (d.names.crane) names.push("crane");
   if (d.names.tanks) names.push("tanks");
   if (d.names.wheel) names.push("wheel");
-  const fixed = panel === "files" || panel === "adaptive";
+  const fixed = ["files", "adaptive", "gpu"].includes(panel);
   const variableDelay = ["latency", "sampling", "movement"].includes(panel);
   const body = valid(filter.body, names, initialBody);
   const condition =
@@ -410,7 +439,7 @@ function transferView(d, filter, panel) {
       </div>
     </aside>
   </section>
-  ${studyNote(panel, condition, body, ref, failures)}
+  ${studyNote(panel, condition, body, ref, failures, d)}
   <article class="panel transfer-info">
     ${figureHead("What changed?", openData("Save measurements"))}
     <p class="dek">${description}</p>
@@ -442,7 +471,7 @@ function transferView(d, filter, panel) {
       ${footnote(fixed ? `The 95% interval for the seven-body difference against ${esc(d.labels[ref])} was ${num(main.low)} to ${num(main.high)}. Each of 20,000 resampled groups kept all bodies from a start together.` : `The seven-body difference against ${esc(d.labels[ref])} ranged from ${num(main.low)} to ${num(main.high)} in the middle 95% of 20,000 resampled sets of training runs. Every resampled run kept all its trials together.`)}
     </details>
     <div class="more-notes">
-      ${link("notes?file=round-6/" + note + ".md", "Read the findings")}
+      ${link("notes?file=" + (panel === "gpu" ? "round-7/" : "round-6/") + note + ".md", "Read the findings")}
       ${panel === "adaptive" ? link("notes?file=round-6/history-results.md", "Test on 12 fresh fits") : ""}
       ${panel === "files" ? link("notes?file=round-6/file-choice.md", "How we chose") : ""}
       ${panel === "sampling" ? link("overview?set=adaptive&body=" + body, "Compare Adaptive 341") : ""}
@@ -1548,7 +1577,7 @@ const researchViews = {
     title: "Which GPU-trained file held up?",
     reference: "adaptive-341",
     note: "gpu-files",
-    text: "One controller per training seed advanced from the GPU test. The six finalists and two controls faced the same 16 starts on seven bodies. The 277,818-weight model had a small lead with ordinary motors and a larger lead under delay. It also crashed the quadcopter more often.",
+    text: "One controller per training seed advanced from the GPU test. Large 341 won this screen. In the separate test on 96 new starts, its gain over Adaptive 341 held under delay. There was no clear gain with ordinary motors.",
   },
   physics: {
     title: "Does changing the training physics help?",
@@ -1566,10 +1595,10 @@ const researchViews = {
   },
   compute: {
     title: "What fits into four GPU seconds?",
-    first: "small-signed/adaptive",
-    reference: "large-signed/adaptive",
+    first: "medium-original/adaptive",
+    reference: "small-original/adaptive",
     note: "compute",
-    text: "All models learn from the same pool of 32,768 simulated lives. The larger ones can finish fewer updates in four seconds. This test measures speed and control together.",
+    text: "All 12 settings fit the four-second budget within 5%. The 49,818-weight model improved on its 4,058-weight counterpart at both timings. Increasing size again did not sustain those gains.",
   },
   density: {
     title: "What happens with more sensors?",
@@ -1641,10 +1670,10 @@ function researchPage(data, f) {
       ? "Twelve new training runs with eight new starts each"
       : "Six training runs with four starts each";
   const comparisons = (name, v, w) => [esc(name), num(v), num(w), delta(v - w)];
-  const watches = { "adaptive-341": "adaptive", "fixed8-460": "candidate", "fixed8-341": "selected" };
+  const watches = { "adaptive-341": "adaptive", "fixed8-460": "candidate", "fixed8-341": "selected", "large-original/adaptive-341": "gpu" };
   const play =
     files && Object.hasOwn(watches, first) && Object.hasOwn(watches, ref)
-      ? liveLink({ body: "rover", model: watches[first], reference: watches[ref], seed: 88000, stop: 1 })
+      ? liveLink({ body: "rover", model: watches[first], reference: watches[ref], seed: group === "gpuFiles" ? 94000 : 88000, stop: 1, ...(i ? { delay: 40 } : {}) })
       : "";
   return `${section("Model research", "Choose a test, compare two models and see where a gain came from. Each pair faces the same simulator starts and motor choices.")}
   <div class="toolbar research-tools">
@@ -1713,7 +1742,7 @@ function researchPage(data, f) {
    }
     ${footnote(esc(left.label) + " has " + count(left.weights) + " weights. " + esc(right.label) + " has " + count(right.weights) + ". The weights stay fixed throughout each visit.")}
   </section>
-  <div class="more-notes">${link("notes?file=round-7/README.md", "Research notebook")}${link("overview?set=adaptive", "Adaptive 341 on 96 fresh starts")}</div>`;
+  <div class="more-notes">${link("notes?file=round-7/README.md", "Research notebook")}${link("overview?set=gpu", "Large 341 on 96 fresh starts")}${link("overview?set=adaptive", "Adaptive 341 on 96 fresh starts")}</div>`;
 }
 
 const latestNote = "round-7/README.md";
@@ -1731,6 +1760,8 @@ export const notes = {
   "round-7/decision-evidence.md": "Research on learning how to choose actions",
   "round-7/width-evidence.md": "How much does one update change a wide network?",
   "round-7/twin-audit-protocol.md": "Does past feedback identify the current goal?",
+  "round-7/gpu-file-results.md": "Large 341 on 96 fresh starts",
+  "round-7/compute.md": "What changed at equal GPU training time?",
   "round-7/checkpoint-choice.md": "Comparing 84 live controller options",
   "round-7/memory.md": "Which rewards should the model trust?",
   "round-7/motion.md": "Learning how a command moves the body",
@@ -1949,6 +1980,7 @@ export function render(data, hash) {
       : "Simulation only";
   const research =
     page === "research" ||
+    (page === "overview" && overviewSet(data, filters) === "gpu") ||
     (page === "notes" && valid(filters.file, Object.keys(notes), latestNote).startsWith("round-7/"));
   const latest =
     (page === "overview" && Object.hasOwn(experiments, overviewSet(data, filters))) ||
@@ -2125,7 +2157,7 @@ function start(data) {
       params.delete("delay");
     }
     if (key === "set" || key === "delay" || key === "lag") params.delete("onset");
-    if (key === "delay" && !["files", "adaptive"].includes(filters.set)) params.delete("against");
+    if (key === "delay" && !["files", "adaptive", "gpu"].includes(filters.set)) params.delete("against");
     if (key === "lag") {
       params.delete("delay");
       if (value !== "ordinary") params.set("delay", value === "delayed" ? "40" : "60");

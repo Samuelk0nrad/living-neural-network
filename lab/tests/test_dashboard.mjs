@@ -573,6 +573,7 @@ test("the command-size study links the tank target change to both matched contro
 test("live file comparisons stay paired by start and link to the exact trained files", () => {
   for (const [set, model, seed, second] of [
     ["files", "selected", 62000, "immediate"],
+    ["gpu", "gpu", 95000, "adaptive"],
     ["adaptive", "adaptive", 66000, "selected"],
   ]) {
     const d = data[set];
@@ -659,6 +660,11 @@ test("research compares paired visits, failure counts, movement history and mode
   assert.equal(Object.keys(groups.physics.rows).length, 20);
   assert.equal(Object.keys(groups.gpuFiles.rows).length, 8);
   assert.equal(groups.gpuFiles.candidate, "large-original/adaptive-341");
+  assert.match(view("#research?group=gpuFiles&timing=late"), /model=gpu&amp;reference=adaptive&amp;seed=94000&amp;stop=1&amp;delay=40/);
+  const recent = view("#overview?set=gpu");
+  assert.match(recent, /Round 7/);
+  assert.match(recent, /notes\?file=round-7\/gpu-file-results\.md/);
+  assert.match(recent, /277,818/);
   assert.match(view("#research?group=gpuFiles&timing=late"), /\+0\.088/);
   const larger = view("#research?group=gpu&first=largest-signed%2Fadaptive&ref=small-signed%2Fadaptive");
   for (const s of ["69.38 ms", "1,075,130", "32,768", "14.76 s", "8,192", "CPU decision time · p99"]) {

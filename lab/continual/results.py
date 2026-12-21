@@ -20,6 +20,7 @@ from . import (
     timing_results,
     transfer_results,
 )
+from .attention import gpu_file_results
 from .attention.dashboard import research
 from .comparisons import studies
 from .paired import average_panels, contrast, group, paired, returning, unique
@@ -452,6 +453,7 @@ def aggregate():
         "sampling": control_results.load(),
         "movement": motion_results.load(),
         "files": file_results.dashboard(),
+        "gpu": gpu_file_results.dashboard(),
         "adaptive": {**adaptive_results.dashboard(), "retraining": history_results.load()},
         "joint": joint(read("joint")),
         "channels": channels,
