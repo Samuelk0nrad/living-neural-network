@@ -71,17 +71,19 @@ class PolarArm:
             self.angle = remainder(self.angle + h * self.angular_speed, tau)
         return closeness(np.linalg.norm(self.target - self.hand), 0.4)
 
-    def step(self, action, *, on_tick=None):
+    def step(self, action, *, on_tick=None, ticks=TICKS):
+        if type(ticks) is not int or ticks < 1:
+            raise ValueError("A command must last a positive whole number of ticks")
         command = np.asarray(action, dtype=float)
         if command.shape != (self.motors,) or not np.isfinite(command).all():
             raise ValueError("Expected two finite motor commands")
         requested = self._gain * self._motor_sign * np.clip(command[self._motor_order], -1, 1)
         rewards = []
-        for _ in range(TICKS):
+        for _ in range(ticks):
             rewards.append(self._tick(requested))
             if on_tick is not None:
                 on_tick()
-        return sum(rewards) / TICKS
+        return sum(rewards) / ticks
 
     def view(self):
         return {"hand": self.hand.tolist(), "target": self.target.tolist(), "reach": MAX_RADIUS}

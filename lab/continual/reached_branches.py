@@ -6,10 +6,22 @@ from . import balanced, diverse_training, rank_training
 from .core import train
 from .data import LENGTH, SHAPES
 from .goals import shifted_examples
-from .worlds import FAMILIES
+from .worlds import FAMILIES, TICKS
 
 
-def dataset(init, shape_id, episodes, history, *, variant, zero=True, hidden_fraction=0.0):
+def labelled(
+    init,
+    shape_id,
+    episodes,
+    history,
+    *,
+    variant,
+    zero=True,
+    hidden_fraction=0.0,
+    horizon=2,
+    continuation="zero",
+    ticks=TICKS,
+):
     """Apply the same synthetic reward rule to real observations and all forks."""
     if variant not in ("future", "future-wide", "future-view", "future-view-wide"):
         raise ValueError(f"Unknown training relabeling {variant}")
@@ -17,7 +29,17 @@ def dataset(init, shape_id, episodes, history, *, variant, zero=True, hidden_fra
     if episodes < len(FAMILIES) or episodes % len(FAMILIES):
         raise ValueError("Use the same positive number of episodes per family")
     streams = [
-        rank_training.collect(init, shape_id, slot, episodes // len(FAMILIES), zero=zero, shapes=shapes)
+        rank_training.collect(
+            init,
+            shape_id,
+            slot,
+            episodes // len(FAMILIES),
+            zero=zero,
+            shapes=shapes,
+            horizon=horizon,
+            continuation=continuation,
+            ticks=ticks,
+        )
         for slot in range(len(FAMILIES))
     ]
     observations, actions, endpoints = (np.concatenate(col) for col in zip(*streams, strict=True))
@@ -31,14 +53,12 @@ def dataset(init, shape_id, episodes, history, *, variant, zero=True, hidden_fra
     readings, rewards = diverse_training._relabel(
         rng, variant, raw, old, trajectory_length=LENGTH, hidden_fraction=hidden_fraction
     )
-    return rank_training.pack_branches(
-        readings[:, : LENGTH + 1],
-        actions,
-        readings[:, LENGTH + 1 :].reshape(endpoints.shape),
-        rewards,
-        history,
-        zero=zero,
-    )
+    return readings[:, : LENGTH + 1], actions, readings[:, LENGTH + 1 :].reshape(endpoints.shape), rewards
+
+
+def dataset(init, shape_id, episodes, history, *, variant, zero=True, hidden_fraction=0.0):
+    arrays = labelled(init, shape_id, episodes, history, variant=variant, zero=zero, hidden_fraction=hidden_fraction)
+    return rank_training.pack_branches(*arrays, history, zero=zero)
 
 
 def fit(init, variant="future", *, strength=60.0, zero=True, episodes=4096, epochs=8, width=48, hidden_fraction=0.0):

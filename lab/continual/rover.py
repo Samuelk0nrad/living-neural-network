@@ -61,8 +61,10 @@ class Rover:
             "track": TRACK,
         }
 
-    def step(self, action: np.ndarray, *, on_tick=None) -> float:
-        """Hold for 100 ms and return the mean five-tick distance reward."""
+    def step(self, action: np.ndarray, *, on_tick=None, ticks=TICKS) -> float:
+        """Average the distance reward over a command, normally 100 ms."""
+        if type(ticks) is not int or ticks < 1:
+            raise ValueError("A command must last a positive whole number of ticks")
         command = np.asarray(action, dtype=float)
         if command.shape != (self.motors,) or not np.isfinite(command).all():
             raise ValueError("Expected two finite motor commands")
@@ -71,9 +73,9 @@ class Rover:
             command, self._pending = self._pending, command
         requested = self._gain * self._polarity * command[self._order]
         if on_tick is None:
-            return sum(self._tick(requested) for _ in range(TICKS)) / TICKS
+            return sum(self._tick(requested) for _ in range(ticks)) / ticks
         rewards = []
-        for _ in range(TICKS):
+        for _ in range(ticks):
             rewards.append(self._tick(requested))
             on_tick()
-        return sum(rewards) / TICKS
+        return sum(rewards) / ticks

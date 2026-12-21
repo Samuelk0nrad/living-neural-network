@@ -14,7 +14,7 @@ from .data import LENGTH, SHAPES
 from .goals import shifted_examples
 from .lifetime import STEPS, schedule
 from .run import arguments, run
-from .worlds import FAMILIES, Batch
+from .worlds import FAMILIES, TICKS, Batch
 
 STRENGTH = {"fork": 0.0, "gap": 12.0, "strong": 60.0, "zero_fork": 0.0, "zero": 12.0, "zero_strong": 60.0}
 MIXED = ("mix_strong", "mix_zero_strong")
@@ -24,11 +24,13 @@ PREFIXES = np.arange(STRIDE - 1, LENGTH, STRIDE)
 BRANCH_SIGNS = np.array([1.0, 1.0, -1.0, -1.0])
 
 
-def collect(seed, shape_id, slot, count, *, zero=False, shapes=SHAPES):
+def collect(seed, shape_id, slot, count, *, zero=False, shapes=SHAPES, horizon=2, continuation="zero", ticks=TICKS):
     """Keep the original trajectory intact while measuring two held commands at each fork."""
+    if horizon < 2 or continuation not in ("zero", "random", "hold"):
+        raise ValueError("Expected at least two held steps and a known continuation")
     sensors, motors = shapes[shape_id]
     rng = np.random.default_rng([seed, 30, shape_id, slot])
-    body = Batch(rng, count, family=FAMILIES[slot], sensors=sensors, motors=motors)
+    body = Batch(rng, count, family=FAMILIES[slot], sensors=sensors, motors=motors, ticks=ticks)
     actions = rng.uniform(-1, 1, (LENGTH, count, motors))
     readings = [body.observation]
     outcomes = []
@@ -45,7 +47,15 @@ def collect(seed, shape_id, slot, count, *, zero=False, shapes=SHAPES):
             other.step(alternative)
             first = other.observation
             other.step(alternative)
-            outcomes.append([body.observation, held.observation, first, other.observation])
+            ends = [body.observation, held.observation, first, other.observation]
+            # Optional delayed labels. Both copies get the same independent
+            # tail unless we explicitly test holding the original proposals.
+            for _ in range(horizon - 2):
+                tail = rng.uniform(-1, 1, action.shape) if continuation == "random" else np.zeros_like(action)
+                held.step(action if continuation == "hold" else tail)
+                other.step(alternative if continuation == "hold" else tail)
+                ends.extend((held.observation, other.observation))
+            outcomes.append(ends)
     # Branch order is observed command then alternative, each held twice.
     endpoints = np.asarray(outcomes).transpose(2, 0, 1, 3)
     return np.stack(readings, axis=1), actions.swapaxes(0, 1), endpoints

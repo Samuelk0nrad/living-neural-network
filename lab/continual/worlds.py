@@ -25,11 +25,15 @@ class Batch:
         sensors: int = 2,
         motors: int = 2,
         randomized: bool = True,
+        ticks: int = TICKS,
     ):
         if family not in (*FAMILIES, HOLDOUT):
             raise ValueError(f"Unknown physical family {family!r}")
         if min(count, sensors, motors) < 1:
             raise ValueError("count, sensors and motors must be positive")
+        if type(ticks) is not int or ticks < 1:
+            raise ValueError("A command must last a positive whole number of ticks")
+        self.ticks = ticks
         self.family, self.count = family, count
         self.sensors, self.motors = sensors, motors
         # A change in wiring size or body topology must not shift the exploration
@@ -153,12 +157,12 @@ class Batch:
         np.clip(self._x, -1.5, 1.5, out=self._x)
 
     def step(self, commands: np.ndarray) -> np.ndarray:
-        """Drive for 100 ms and return the resulting reward for each episode."""
+        """Hold for the requested interval (default 100 ms) and return each reward."""
         commands = np.asarray(commands, dtype=float)
         if commands.shape != (self.count, self.motors) or not np.isfinite(commands).all():
             raise ValueError("Expected one finite command per episode and motor")
         requested = np.matvec(self._axes, self._gain * np.clip(commands, -1, 1))
-        for _ in range(TICKS):
+        for _ in range(self.ticks):
             self._tick(requested)
         self._observation = self._read()
         distance2 = np.sum(self._observation[:, :2] ** 2, axis=1)
