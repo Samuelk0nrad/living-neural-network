@@ -45,7 +45,7 @@ The deployed planner holds each candidate constant over its two steps.
 
 ## Transfer and decision rule
 
-Use the new [polar arm](../../lab/continual/polar.py) as the primary
+Use the new [polar arm](polar.md) as the primary
 transfer test. Keep it out of training and model selection. Use four
 consecutive evaluation seeds per initialization, beginning at
 `42000 + 4 × (init − 320)`. For each trial, also run the original
@@ -72,18 +72,83 @@ last-ten-second reward, and the number of crashes or falls. Report
 every body separately. Withhold a recommendation to replace the reference
 model if any familiar body loses mean reward in at least five fits and
 on average, or either drone or the cart has more crashes or falls on
-average. The new checkpoint is always the two-step model from training
-seed 320, regardless of its scores.
+average. Save both models from training seed 320 for comparison in
+the viewer, regardless of their scores.
+
+## Results
+
+**Two-step training improved control of the unseen polar arm. Keep
+the current default.** The new loss met the transfer criterion but
+missed the crash criterion. On the quadcopter the two-step model
+crashed four more times across 24 visits. The difference is small
+and split across fits, but the plan required the mean to stay level
+or fall.
+
+On the polar arm the improvement was **+0.09170** over 20 seconds.
+The six differences by training seed were +0.16857, +0.11393, +0.04198,
++0.08310, +0.06029 and +0.08235. The model beat zero commands in
+22 of 24 visits and random commands in all 24. Mean reward remained
+negative. The model still spent substantial time away from the goal.
+
+[Watch the paired trial](http://127.0.0.1:8770/live.html?body=polar&model=path&reference=teacher&method=frozen&seed=42000&stop=1)
+on a running lab. The first 20 seconds reproduce the first trial,
+where reward changed from −0.871 to −0.370. That gain is larger
+than the average. Use the full comparison below to judge the result.
+
+| Polar arm | One step | Two steps | Change | Visits won | Fits improved |
+|---|---:|---:|---:|---:|---:|
+| First 5 s | −0.50717 | −0.41275 | +0.09443 | 19 / 24 | 6 / 6 |
+| Full 20 s | −0.31682 | −0.22512 | +0.09170 | 16 / 24 | 6 / 6 |
+| Last 10 s | −0.26100 | −0.14000 | +0.12101 | 19 / 24 | 6 / 6 |
+
+The other six bodies had no consistent direction under the paired
+reward rule. All numbers below are 20-second mean rewards. Win counts
+compare two steps with one. Compare the four policies within a row
+because reward has a different meaning on each body.
+
+| Body | One step | Two steps | Zero | Random | Visits won | Fits improved |
+|---|---:|---:|---:|---:|---:|---:|
+| Polar arm | −0.317 | −0.225 | −0.707 | −0.794 | 16 / 24 | 6 / 6 |
+| Two-joint arm | −0.158 | −0.163 | −0.792 | −0.786 | 12 / 24 | 3 / 6 |
+| Tracker | +0.156 | +0.140 | −0.392 | −0.862 | 9 / 24 | 3 / 6 |
+| Rover | +0.145 | +0.112 | −0.867 | −0.833 | 10 / 24 | 2 / 6 |
+| Planar drone | −0.883 | −0.879 | −0.810 | −0.856 | 13 / 24 | 4 / 6 |
+| Cart with pole | −0.390 | −0.387 | −0.107 | −0.299 | 14 / 24 | 3 / 6 |
+| Quadcopter | −0.554 | −0.566 | −0.294 | −0.517 | 9 / 24 | 2 / 6 |
+
+| Crashes or falls per visit | One step | Two steps | Zero | Random |
+|---|---:|---:|---:|---:|
+| Planar drone | 13.125 | 13.042 | 9.000 | 12.417 |
+| Cart with pole | 13.625 | 13.625 | 10.667 | 12.708 |
+| Quadcopter | 10.917 | 11.083 | 7.000 | 10.000 |
+
+Both training methods still lose to both simple controls in mean
+reward on flight and balance. A better result on one unfamiliar
+mechanism is evidence about that mechanism alone. The comparison
+changes both how the second state is obtained and which motion error
+the loss penalizes, so it cannot identify either change as the cause.
 
 ## Reproduction
 
-From the repository root, run the following command and compare both
-files with the [saved measurements](data/center-path.json) and
-[checkpoint](center-path-320.npz).
+From the repository root, run the following command and compare the
+files with the [saved measurements](./data/center-path.json),
+[two-step checkpoint](center-path-320.npz) and
+[one-step checkpoint](center-teacher-320.npz).
 
 ```sh
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 uv run --locked -m lab.continual.center_path --jobs 6 \
   --output lab/.cache/continual/center-path.json \
-  --archive lab/.cache/continual/center-path-320.npz
+  --archive lab/.cache/continual/center-path-320.npz \
+  --teacher-archive lab/.cache/continual/center-teacher-320.npz
+cmp research/round-5/data/center-path.json lab/.cache/continual/center-path.json
+cmp research/round-5/center-path-320.npz lab/.cache/continual/center-path-320.npz
+cmp research/round-5/center-teacher-320.npz lab/.cache/continual/center-teacher-320.npz
 ```
+
+Independent retraining matched all three files byte for byte. The live
+simulator reproduced both models' early reward, full reward and crash
+count on all 28 saved body and seed pairs for training seed 320. The
+[loss tests](../../lab/tests/test_continual_center_path.py) also compare
+the analytic gradients with finite differences across all parameter
+groups, including when a predicted reading saturates the history clip.

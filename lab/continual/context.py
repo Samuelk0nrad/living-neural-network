@@ -99,6 +99,12 @@ class ContextPredictor(ValuePredictor):
         if past.shape[1] != self.history or memory.shape[-1] != sensors + 2:
             raise ValueError("Expected one reading and one reward record per past outcome")
         prediction, cache = self.dynamics._forward(past, actions)
+        loss, grad, gradients = self._endpoint_loss(past, now, memory, prediction, delta, reward)
+        return loss, self.dynamics._backward(cache, grad) + gradients
+
+    def _endpoint_loss(self, past, now, memory, prediction, delta, reward):
+        """Score a normalized displacement and return its gradient plus the readout gradients."""
+        sensors = delta.shape[1]
         readings = now + SCALE * prediction
         gain, trace = self._gain(past, sensors)
         old_gain = gain[:, None] if self.weighted else 1.0
@@ -152,7 +158,7 @@ class ContextPredictor(ValuePredictor):
                 ]
             )
         grad = residual / (norm * residual.size) + SCALE * (current @ slope)
-        return float(loss), self.dynamics._backward(cache, grad) + gradients
+        return float(loss), grad, gradients
 
 
 class ContextAgent(ValueAgent):
