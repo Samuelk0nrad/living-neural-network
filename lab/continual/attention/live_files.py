@@ -240,10 +240,16 @@ def load(key, folder=trust.FOLDER):
         net = density.load(path, demo.case)
     else:
         net = scale.load(path, _location(demo)[1], "adaptive")
+    history = horizon.CASES[demo.case][1] if demo.study == "horizon" else 8
+    return frozen(net, key, spec, history=history, reward_window=8 if demo.study == "horizon" else 18)
+
+
+def frozen(net, key, spec, *, history=8, reward_window=18):
+    """Validate the actual viewer configuration as well as the bytes on disk."""
     if (
         sum(w.size for w in net.weights) != spec["parameters"]
-        or net.history != (horizon.CASES[demo.case][1] if demo.study == "horizon" else 8)
-        or net.reward_window != (8 if demo.study == "horizon" else 18)
+        or net.history != history
+        or net.reward_window != reward_window
         or net.penalty != 0.001
         or any(not np.isfinite(w).all() for w in net.weights)
     ):

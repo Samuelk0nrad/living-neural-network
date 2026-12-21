@@ -13,9 +13,9 @@ import websockets
 from . import live_files, trust
 
 
-def trials():
+def trials(folder=trust.FOLDER, specs=live_files.SPECS, prefix="r7-"):
     """Read the actual links. Require one distinct default pairing per installed demo."""
-    page = (trust.FOLDER / "live.md").read_text()
+    page = (folder / "live.md").read_text()
     plans = {}
     for url in re.findall(r"http://127[.]0[.]0[.]1:8770/live.html[?][^ )]+", page):
         params = parse_qs(urlsplit(url).query, strict_parsing=True)
@@ -23,16 +23,16 @@ def trials():
             raise ValueError(f"Ambiguous viewer URL {url}")
         request = {key: values[0] for key, values in params.items()}
         key = request["model"]
-        if not key.startswith("r7-"):
+        if not key.startswith(prefix):
             continue
-        if request.pop("stop", None) != "1" or request["reference"] != live_files.SPECS[key]["reference"]:
+        if request.pop("stop", None) != "1" or request["reference"] != specs[key]["reference"]:
             raise ValueError(f"Unexpected comparison in {url}")
         request["seed"] = int(request["seed"])
         request["delay"] = int(request.get("delay", 0))
         if request["delay"] not in (0, 40) or request != plans.setdefault(key, request):
             raise ValueError(f"Expected a single archived configuration for {key}")
-    if plans.keys() != live_files.SPECS.keys():
-        raise ValueError("The live guide must include all Round 7 models")
+    if plans.keys() != specs.keys():
+        raise ValueError(f"The live guide must include all {folder.name} models")
     return plans.values()
 
 
@@ -55,7 +55,7 @@ def expected(key, plan):
     return visit
 
 
-async def replay(socket, plan):
+async def replay(socket, plan, *, lookup=expected):
     async def send(**params):
         await socket.send(json.dumps(params))
         msg = json.loads(await asyncio.wait_for(socket.recv(), timeout=20))
@@ -63,7 +63,7 @@ async def replay(socket, plan):
             raise ValueError(msg["text"])
         return msg
 
-    records = {side: expected(plan[side], plan) for side in ("model", "reference")}
+    records = {side: lookup(plan[side], plan) for side in ("model", "reference")}
     initial = await send(type="start", method="frozen", **plan)
     if initial["type"] != "ready" or initial["ticks"] != 4:
         raise ValueError("Expected an 80 ms trial")
@@ -88,15 +88,15 @@ async def replay(socket, plan):
         raise ValueError("Inspecting the chosen command did not reproduce its first reward")
 
 
-async def check(port):
+async def check(port, *, files=live_files, folder=trust.FOLDER, prefix="r7-", lookup=expected):
     """Use one new connection, leaving trials open in other tabs untouched."""
-    live_files.check()
+    files.check()
     async with websockets.connect(f"ws://127.0.0.1:{port}/ws/experiment", proxy=None) as socket:
         menu = json.loads(await asyncio.wait_for(socket.recv(), timeout=10))
-        if menu["defaultModel"] != "candidate" or not live_files.SPECS.keys() <= menu["models"].keys():
-            raise ValueError("Use the updated viewer with the Round 7 models installed")
-        for plan in trials():
-            await replay(socket, plan)
+        if menu["defaultModel"] != "candidate" or not files.SPECS.keys() <= menu["models"].keys():
+            raise ValueError(f"Use the updated viewer with the {folder.name} models installed")
+        for plan in trials(folder, files.SPECS, prefix):
+            await replay(socket, plan, lookup=lookup)
             print("Matched", plan["model"], "and", plan["reference"], "on", plan["body"], flush=True)
 
 

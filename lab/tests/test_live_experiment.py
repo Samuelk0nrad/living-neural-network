@@ -9,7 +9,15 @@ import numpy as np
 from lab.continual.lifetime import STEPS
 from lab.continual.results import FOLDER, STATIC, read
 from lab.transfer import TICKS
-from lab.watch.experiment import ATTENTION, MODELS, TRANSFER, Experiment, bodies, menu
+from lab.watch.experiment import (
+    ATTENTION,
+    DECISIONS,
+    MODELS,
+    TRANSFER,
+    Experiment,
+    bodies,
+    menu,
+)
 
 
 class LiveExperimentTests(unittest.TestCase):
@@ -295,10 +303,12 @@ class LiveExperimentTests(unittest.TestCase):
         self.assertEqual(set(MODELS), set(routes["models"]))
         self.assertEqual(
             {m.path for m in MODELS.values()},
-            {p for folder in (FOLDER, TRANSFER) for p in folder.glob("*.npz")} | set(ATTENTION.rglob("*.npz")),
+            {p for folder in (FOLDER, TRANSFER) for p in folder.glob("*.npz")}
+            | set(ATTENTION.rglob("*.npz"))
+            | set((DECISIONS / "live").glob("*.npz")),
         )
         for key in MODELS:
-            if key == "gpu" or key.startswith("r7-"):
+            if key == "gpu" or key.startswith(("r7-", "r8-")):
                 # Frozen files have dedicated checks in test_live_gpu and test_live_research.
                 self.assertEqual(routes["models"][key]["slow"], [])
                 continue

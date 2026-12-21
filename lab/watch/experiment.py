@@ -31,6 +31,7 @@ from ..continual import (
 from ..continual.attention import live_files
 from ..continual.context import ContextAgent
 from ..continual.crane import Crane
+from ..continual.decisions import live_files as decision_files
 from ..continual.gated import RecurrentAgent
 from ..continual.lifetime import EARLY, ROUTE, STEPS, schedule
 from ..continual.mixed import ROUTES
@@ -83,7 +84,8 @@ class Checkpoint:
             if method != "frozen":
                 raise ValueError("This research checkpoint uses fixed weights.")
             if self.research_id is not None:
-                net = live_files.load(self.research_id, self.folder)
+                registry = decision_files if self.research_id in decision_files.SPECS else live_files
+                net = registry.load(self.research_id, self.folder)
             else:
                 from ..continual.attention import gpu_files
 
@@ -110,6 +112,8 @@ class Checkpoint:
 
 TRANSFER = demo.FOLDER.with_name("round-6")
 ATTENTION = demo.FOLDER.with_name("round-7")
+DECISIONS = demo.FOLDER.with_name("round-8")
+RESEARCH = {**live_files.SPECS, **decision_files.SPECS}
 # Pin the complete nomination here. Loading the viewer needs only the checkpoint,
 # independent of the development archive used by gpu_file_confirm.selected().
 GPU_SPEC = {
@@ -202,7 +206,7 @@ def latency_checkpoint(case, label, description):
     )
 
 
-# All Round 7 comparisons keep the same clock, candidate menu and controller.
+# All research comparisons keep the same clock, candidate menu and controller.
 LARGE = Checkpoint(
     "Large 341",
     "large-original-341.npz",
@@ -253,12 +257,13 @@ MODELS = {
             LARGE,
             label=spec["label"],
             file=spec["file"],
+            folder=DECISIONS if key in decision_files.SPECS else ATTENTION,
             description=spec["description"],
             reward_history=adaptive_check.CHOSEN if spec["adaptive"] else None,
             gpu_spec=None,
             research_id=key,
         )
-        for key, spec in live_files.SPECS.items()
+        for key, spec in RESEARCH.items()
     },
     "selected": control_checkpoint(
         "candidate",
@@ -504,11 +509,11 @@ def bodies(model):
 def references(model, learn):
     if model == "gpu":
         return [] if learn else list(GPU_REFERENCES)
-    if model in live_files.SPECS:
+    if model in RESEARCH:
         if learn:
             return []
-        preferred = live_files.SPECS[model]["reference"]
-        keys = dict.fromkeys((preferred, *RESEARCH_REFERENCES, "gpu", *live_files.SPECS))
+        preferred = RESEARCH[model]["reference"]
+        keys = dict.fromkeys((preferred, *RESEARCH_REFERENCES, "gpu", *RESEARCH))
         return [key for key in keys if key != model]
     controls = ["neutral", "random"]
     if learn:
@@ -521,7 +526,7 @@ def references(model, learn):
             for key in MODELS
             if key not in (model, "switch")
             and (key != "gpu" or (model in GPU_REFERENCES and not learn))
-            and (key not in live_files.SPECS or (model in RESEARCH_REFERENCES and not learn))
+            and (key not in RESEARCH or (model in RESEARCH_REFERENCES and not learn))
             and MODELS[key].timing == MODELS[model].timing
             and MODELS[key].latency == MODELS[model].latency
             and MODELS[key].control == MODELS[model].control
@@ -535,7 +540,7 @@ def menu():
     if not any(key in available for key in GPU_REFERENCES):
         available.pop("gpu", None)
     # Never advertise a frozen trial without an installed comparison.
-    for key in live_files.SPECS:
+    for key in RESEARCH:
         if key in available and not any(k in available for k in references(key, False)):
             del available[key]
 
@@ -543,9 +548,9 @@ def menu():
         return [key for key in references(model, learn) if key in CONTROLS or key in available]
 
     def research_info(key):
-        if key not in live_files.SPECS:
+        if key not in RESEARCH:
             return {}
-        spec = live_files.SPECS[key]
+        spec = RESEARCH[key]
         return {"research": True, **{field: spec[field] for field in ("group", "report", "parameters")}}
 
     return {

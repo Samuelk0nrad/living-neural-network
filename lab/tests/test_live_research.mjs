@@ -8,6 +8,7 @@ const groups = {
   "Round 7 · Training changes": ["r7-wide", "r7-practice", "r7-direction", "r7-signed"],
   "Round 7 · Model size": ["r7-small", "r7-medium", "r7-attention", "r7-large-attention", "r7-wide-base"],
   "Round 7 · Sensors and goals": ["r7-sensors", "r7-goals", "r7-mirror"],
+  "Round 8 · Training on alternatives": ["r8-pairs", "r8-soft", "r8-regret", "r8-effects", "r8-zero", "r8-original"],
   "Round 7 · Memory": ["r7-history8", "r7-history32", "r7-history128", "r7-transformer"],
 };
 const demos = Object.values(groups).flat();
@@ -20,11 +21,12 @@ for (const [group, keys] of Object.entries(groups)) {
       group,
       label: id,
       parameters: 4073,
-      report: "scale.md",
+      study: id.startsWith("r8-") ? "round-8" : "round-7",
+      report: id.startsWith("r8-") ? "live.md" : "scale.md",
       control: true,
       timing: true,
       latency: true,
-      bodies: ["arm", "polar", "rover", "tracker", "cartpole", "quad"],
+      bodies: ["arm", "polar", "rover", "tracker", "cartpole", "quad", "raw_drone"],
       frozen: [...main, ...demos].filter((r) => r !== id),
       slow: [],
     };
@@ -48,7 +50,7 @@ for (const id of main.toReversed()) {
 const menu = { models, defaultModel: "candidate", defaultSeed: 56000 };
 const trial = (options) => specification(menu, new URLSearchParams(options));
 
-test("the model list puts the main files and all four research groups before older studies", () => {
+test("the model list puts the main files and all research groups before older studies", () => {
   const keys = Object.keys(models);
   const original = keys.slice();
   const ordered = modelGroups(menu, keys);
@@ -107,15 +109,24 @@ test("the two widest quadcopter controllers distinguish elapsed time from simula
   assert.doesNotMatch(researchDemo(menu, trial({ ...pair, reference: "r7-small" })).text, /slower/);
 });
 
-test("the seven Round 7 presets are selectable and match the live guide", () => {
-  const guide = readFileSync(new URL("../../research/round-7/live.md", import.meta.url), "utf8");
+test("all seven Round 7 and six Round 8 presets are selectable and match the live guides", () => {
+  const guide = [7, 8]
+    .map((round) => readFileSync(new URL(`../../research/round-${round}/live.md`, import.meta.url), "utf8"))
+    .join("\n");
   const links = new Map(
     [...guide.matchAll(/live\.html\?([^)]*)\)/g)].map(([, query]) => {
       const params = new URLSearchParams(query);
       return [params.get("model"), params];
     }),
   );
-  assert.equal(Object.keys(researchTrials).length, 7);
+  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r7-")).length, 7);
+  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r8-")).length, 6);
+  for (const [model, reference] of [
+    ["r8-pairs", "r8-zero"],
+    ["candidate", "r8-original"],
+  ]) {
+    assert.equal(researchDemo(menu, trial({ model, reference })).href, "dashboard.html#notes?file=round-8/live.md");
+  }
   for (const [model, options] of Object.entries(researchTrials)) {
     const params = links.get(model);
     assert.ok(params, model);

@@ -89,7 +89,7 @@ async function viewer(t, reverseAt = 101) {
   const html = readFileSync(new URL("../watch/static/live.html", import.meta.url), "utf8");
   const ui = Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [id, new Element()]));
   ui.speed.value = "1";
-  ui.example.options = [...html.matchAll(/<option value="(timing\w*|latency|gpu|r7-[\w-]+)"/g)].map(([, value]) => ({
+  ui.example.options = [...html.matchAll(/<option value="(timing\w*|latency|gpu|r[78]-[\w-]+)"/g)].map(([, value]) => ({
     value,
   }));
   const chart = new Proxy(
@@ -283,11 +283,11 @@ test("quick trials restart the pair and clear delay when disabled or leaving Tim
   const ui = await viewer(t);
   ui.begin();
   assert.deepEqual(
-    ui.example.options.map((o) => o.value).filter((value) => !value.startsWith("r7-")),
+    ui.example.options.map((o) => o.value).filter((value) => !/^r[78]-/.test(value)),
     ["gpu", "latency", "timing", "timingDelay"],
   );
   assert.equal(ui.example.options.find((item) => item.value === "gpu").disabled, true);
-  assert.ok(ui.example.options.filter((item) => item.value.startsWith("r7-")).every((item) => item.disabled));
+  assert.ok(ui.example.options.filter((item) => /^r[78]-/.test(item.value)).every((item) => item.disabled));
   ui.example.value = "timing";
   ui.example.onchange();
   assert.deepEqual(ui.begin(), {
@@ -569,8 +569,14 @@ test("Large 341 has a fixed-weight research trial and links only to matched comp
   assert.equal(reentered.reference, "adaptive");
 });
 
-test("Round 7 presets use real demo requests, paired research notes, and frozen controls", async (t) => {
+test("Round 7 and 8 presets use real demo requests, paired research notes, and frozen controls", async (t) => {
   const cases = [
+    ["r8-pairs", "r8-zero", "rover", "live.md"],
+    ["r8-soft", "r8-zero", "tracker", "live.md"],
+    ["r8-regret", "r8-zero", "cartpole", "live.md"],
+    ["r8-effects", "r8-zero", "polar", "live.md"],
+    ["r8-zero", "r8-original", "quad", "live.md"],
+    ["r8-original", "r8-zero", "raw_drone", "live.md"],
     ["r7-wide", "r7-wide-base", "polar", "width.md"],
     ["r7-practice", "r7-large-attention", "rover", "volume.md"],
     ["r7-direction", "r7-attention", "tracker", "physics.md"],
@@ -581,7 +587,7 @@ test("Round 7 presets use real demo requests, paired research notes, and frozen 
   ];
   const ids = [...new Set([...cases.flatMap(([k, r]) => [k, r]), "candidate", "gpu"])];
   for (const id of ids) {
-    const research = id.startsWith("r7-");
+    const research = /^r[78]-/.test(id);
     const [, preferred, , report] = cases.find(([key]) => key === id) ?? [id, "adaptive", "", "scale.md"];
     menu.models[id] = {
       ...menu.models.variable,
@@ -589,10 +595,11 @@ test("Round 7 presets use real demo requests, paired research notes, and frozen 
       control: true,
       label: id + " label",
       info: id + " description",
-      group: "Round 7 · Training changes",
+      group: id.startsWith("r8-") ? "Round 8 · Training on alternatives" : "Round 7 · Training changes",
+      study: id.startsWith("r8-") ? "round-8" : "round-7",
       report,
       parameters: id === "r7-wide" ? 1075130 : 4073,
-      bodies: ["arm", "cartpole", "tracker", "rover", "polar"],
+      bodies: ["arm", "cartpole", "tracker", "rover", "polar", "quad", "raw_drone"],
       slow: research || id === "gpu" ? [] : ["neutral"],
       frozen: research
         ? [preferred, ...ids.filter((k) => k !== id && k !== preferred)]
@@ -604,7 +611,7 @@ test("Round 7 presets use real demo requests, paired research notes, and frozen 
   });
   const ui = await viewer(t);
   ui.begin();
-  const options = ui.example.options.filter((o) => o.value.startsWith("r7-"));
+  const options = ui.example.options.filter((o) => /^r[78]-/.test(o.value));
   assert.deepEqual(
     options.map((o) => o.value),
     cases.map(([id]) => id),
@@ -621,7 +628,7 @@ test("Round 7 presets use real demo requests, paired research notes, and frozen 
       body,
       seed: 44004,
       method: "frozen",
-      ...(["r7-wide", "r7-direction"].includes(model) ? { delay: 40 } : {}),
+      ...(["r7-wide", "r7-direction", "r8-soft", "r8-effects", "r8-original"].includes(model) ? { delay: 40 } : {}),
     });
     assert.equal(ui.learn.checked, false);
     assert.equal(ui.learn.disabled, true);
@@ -634,7 +641,7 @@ test("Round 7 presets use real demo requests, paired research notes, and frozen 
     assert.equal(ui.reference.children[0].children[0].value, reference);
     assert.equal(ui.trialStudy.hidden, false);
     assert.match(ui.trialFinding.textContent, /live run only/);
-    assert.equal(ui.trialLink.href, "dashboard.html#notes?file=round-7/" + report);
+    assert.equal(ui.trialLink.href, "dashboard.html#notes?file=" + menu.models[model].study + "/" + report);
     assert.ok(ui.setupInfo.textContent.includes(menu.models[model].parameters.toLocaleString("en-US")));
   }
   // Manually selecting a different research model uses its preferred baseline.

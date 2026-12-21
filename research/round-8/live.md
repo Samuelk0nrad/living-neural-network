@@ -9,9 +9,11 @@ measurements to help it choose.
 
 ## What stays the same
 
-The [development rule](protocol.md) selects one architecture. We show
-all five ways of training on full sets of commands and the original
-two-command recipe for that architecture. Every file uses training
+The [development rule](protocol.md) selected the small attention
+network with 4,073 parameters. All pairs came closest to passing the
+screen. No method passed all four comparisons. The live default
+remains fit 460. These six files show all five ways of training this
+network on sets of commands and its original recipe. Every file uses training
 seed 341. Every link opens its first development start, 44004. The
 scenarios here were set while the study was running, independently of
 the scores for these files. You can choose a different body, start,

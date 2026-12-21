@@ -25,6 +25,12 @@ export function setMotorDelay(trial, model, delay, onset) {
 // These compare saved weights on one development start. No recorded scores
 // or confirmation starts are needed to open a demo.
 export const researchTrials = {
+  "r8-pairs": { body: "rover", reference: "r8-zero" },
+  "r8-soft": { body: "tracker", reference: "r8-zero", delay: 40 },
+  "r8-regret": { body: "cartpole", reference: "r8-zero" },
+  "r8-effects": { body: "polar", reference: "r8-zero", delay: 40 },
+  "r8-zero": { body: "quad", reference: "r8-original" },
+  "r8-original": { body: "raw_drone", reference: "r8-zero", delay: 40 },
   "r7-wide": { body: "polar", reference: "r7-wide-base", delay: 40 },
   "r7-practice": { body: "rover", reference: "r7-large-attention" },
   "r7-direction": { body: "tracker", reference: "r7-attention", delay: 40 },
@@ -44,7 +50,7 @@ export function researchDemo(menu, trial) {
   const heavy =
     trial.body === "quad" && [trial.model, trial.reference].every((id) => menu.models[id]?.parameters >= 1_000_000);
   return {
-    href: "dashboard.html#notes?file=round-7/" + report,
+    href: "dashboard.html#notes?file=" + (model.study === "round-8" ? "round-8/" : "round-7/") + report,
     text:
       `${model.label}${weights ? " · " + weights + " fixed weights" : ""}. Scores show this live run only. The study compares multiple training runs.` +
       (heavy ? " This pair can play slower than real time. Each step still advances 80 ms in the simulator." : ""),
@@ -56,7 +62,7 @@ const mainModels = ["candidate", "adaptive", "gpu", "selected"];
 function modelGroup(key, model) {
   if (!model) return "Controls";
   if (mainModels.includes(key)) return "Main models";
-  if (model.research) return model.group || "Round 7 · Research";
+  if (model.research) return model.group || "Research demos";
   if (model.effects) return "Motion differences";
   if (model.control) return "Command sizes";
   if (model.latency) return "Motor delay";

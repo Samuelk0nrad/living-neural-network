@@ -11,6 +11,7 @@ import numpy as np
 from lab.continual import command_interval, control_selection, motion_check
 from lab.continual.attention import live_files, trust
 from lab.continual.context import ContextAgent
+from lab.continual.decisions import live_files as decision_files
 from lab.continual.timing_check import Delay
 from lab.watch.experiment import ATTENTION, MODELS, Experiment, menu
 
@@ -48,6 +49,8 @@ class ResearchViewerTests(unittest.TestCase):
         previous = {"adaptive", "candidate", "selected"}
         for key, row in models.items():
             self.assertTrue(set(PAIRS).isdisjoint(row["slow"]))
+            if key in decision_files.SPECS:
+                continue
             if key not in PAIRS:
                 self.assertTrue({"group", "report", "parameters", "research"}.isdisjoint(row))
                 self.assertEqual(set(row["frozen"]) & PAIRS.keys(), set(PAIRS) if key in previous else set())
@@ -64,7 +67,9 @@ class ResearchViewerTests(unittest.TestCase):
                 self.assertEqual((row["ticks"], row["steps"], row["sampling"]), (4, 250, "radius-square"))
                 self.assertEqual(row["slow"], [])
                 self.assertEqual(row["frozen"][0], PAIRS[key])
-                self.assertCountEqual(row["frozen"], (set(PAIRS) - {key}) | previous | {"gpu"})
+                self.assertCountEqual(
+                    row["frozen"], (set(PAIRS) - {key}) | previous | {"gpu"} | set(decision_files.SPECS)
+                )
                 with self.assertRaises(ValueError):
                     Experiment(model=key, reference=PAIRS[key], method="slow")
                 with self.assertRaises(ValueError):
