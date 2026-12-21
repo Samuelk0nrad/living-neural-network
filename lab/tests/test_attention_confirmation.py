@@ -6,7 +6,7 @@ from itertools import product
 from unittest import TestCase
 
 from lab.continual import motor_switch, ring
-from lab.continual.attention import confirm_results, scale, trust, volume
+from lab.continual.attention import confirm_results, density, scale, trust, volume
 from lab.continual.attention import transfer_confirm as confirm
 
 
@@ -21,7 +21,14 @@ def fake(protocol):
         if role != "cpu":
             model = protocol.gpu[role][1]
             data = keys["candidate", init] if protocol.chosen.startswith("repeat-") else digest
-            row.update(case=model, parameters=scale.dimensions(model)[2], data=data, losses=[1.0] * 8)
+            if protocol.study == "density" and protocol.chosen.startswith("standard-"):
+                data = keys["candidate", init]
+            if protocol.study == "density" and role == "candidate":
+                count = density.PARAMETERS[model]
+                row["powers"] = [0.75]
+            else:
+                count = scale.dimensions(model)[2]
+            row.update(case=model, parameters=count, data=data, losses=[1.0] * 8)
             if protocol.study == "volume":
                 variant = protocol.gpu[role][0]
                 prefix = (
@@ -142,3 +149,13 @@ class TestConfirm(TestCase):
         raw["training"][12]["data"] = "a" * 64
         with self.assertRaises(ValueError):
             confirm_results.validate(raw, p)
+
+    def test_density_power_and_matching_sets_are_mandatory(self):
+        for style in ["standard", "expanded"]:
+            p = confirm.Protocol("density", style + "-scalar-signed")
+            data = fake(p)
+            summary = confirm_results.summarize(data, p)
+            self.assertIn("4,074 weights", confirm_results.report(summary, p))
+            data["training"][0]["powers"] = []
+            with self.assertRaises(ValueError):
+                confirm_results.validate(data, p)

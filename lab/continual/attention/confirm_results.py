@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .. import control_results, motion_results
 from .. import latency_results as paired
-from . import motion, scale, transfer_confirm, trust, volume
+from . import density, motion, scale, transfer_confirm, trust, volume
 
 
 def validate(raw, protocol, folder=None):
@@ -20,6 +20,9 @@ def validate(raw, protocol, folder=None):
     hashes = {}
     datasets = set()
     datasets_by_init = {}
+    same_data = (protocol.study == "volume" and protocol.chosen.startswith("repeat-")) or (
+        protocol.study == "density" and protocol.chosen.startswith("standard-")
+    )
     for (role, i), fit in zip(product((*protocol.gpu, "cpu"), protocol.INITS), raw["training"], strict=True):
         if (fit["role"], fit["init"]) != (role, i) or not re.fullmatch("[0-9a-f]{64}", fit["sha256"]):
             raise ValueError("Invalid training record or changed role")
@@ -27,7 +30,10 @@ def validate(raw, protocol, folder=None):
             if (fit["case"], fit["updates"], fit["parameters"]) != ("cpu", motion.UPDATES, 4058):
                 raise ValueError("Incorrect CPU reference")
         else:
-            scale.verify_row(fit, i, protocol.gpu[role][1])
+            if protocol.study == "density" and role == "candidate":
+                density.verify_row(fit, i, protocol.chosen)
+            else:
+                scale.verify_row(fit, i, protocol.gpu[role][1])
             if not re.fullmatch("[0-9a-f]{64}", fit["data"]):
                 raise ValueError("Invalid training data")
             if protocol.study == "volume":
@@ -36,8 +42,9 @@ def validate(raw, protocol, folder=None):
                 volume.verify_row({**fit, "case": key}, i, key)
                 if datasets_by_init.setdefault(i, fit["prefix"]) != fit["prefix"]:
                     raise ValueError("Changed the first eight blocks within a pair")
-            # Repeat and the smaller-batch control use exactly the same examples.
-            if not (protocol.study == "volume" and protocol.chosen.startswith("repeat-") and role == "control"):
+            if same_data and datasets_by_init.setdefault(i, fit["data"]) != fit["data"]:
+                raise ValueError("Expected identical training examples within a pair")
+            if not (same_data and role == "control"):
                 if fit["data"] in datasets:
                     raise ValueError("Reused training data")
                 datasets.add(fit["data"])
@@ -98,7 +105,7 @@ def report(summary, protocol):
     result = summary["decision"]["promote"]
     labels = summary["labels"]
     refs = len(summary["checks"])
-    parameters = scale.dimensions(p.gpu["candidate"][1])[2]
+    parameters = density.PARAMETERS[p.chosen] if p.study == "density" else scale.dimensions(p.gpu["candidate"][1])[2]
     first = p.seeds(p.INITS[0]).start
     last = p.seeds(p.INITS[-1]).stop - 1
     lines = [
@@ -116,6 +123,12 @@ def report(summary, protocol):
     ]
     if p.study == "physics":
         lines += ["The matched GPU reference differs only in the simulated training data.", ""]
+    elif p.study == "density":
+        lines += [
+            "The matched GPU reference uses the same movement model, the original",
+            "sensor counts and the square-root normalization of the reward prior.",
+            "",
+        ]
     elif p.study == "volume":
         lines += [
             "The matched GPU reference uses the same model with batches of 256",

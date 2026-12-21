@@ -21,10 +21,15 @@ from .. import (
     ring,
 )
 from ..command_interval import DURATION
-from . import motion, physics_study, scale, trust
+from . import density, density_data, motion, physics_study, scale, trust
 
 # First training seed, first start, paired resampling seed.
-RESERVED = {"scale": (660, 92000, 7312), "physics": (680, 96000, 7316), "volume": (700, 98000, 7319)}
+RESERVED = {
+    "scale": (660, 92000, 7312),
+    "physics": (680, 96000, 7316),
+    "volume": (700, 98000, 7319),
+    "density": (720, 100000, 7322),
+}
 
 
 @dataclass(frozen=True)
@@ -41,6 +46,9 @@ class Protocol:
         if self.study == "scale":
             if self.chosen not in scale.COMBINATIONS or self.chosen in scale.ANCHORS:
                 raise ValueError("Invalid scale nominee")
+        elif self.study == "density":
+            if self.chosen not in density.CASES or density.baseline(self.chosen):
+                raise ValueError("Invalid sensor density nominee")
         elif self.study == "volume":
             variant, _, model = self.chosen.partition("-")
             if (
@@ -62,6 +70,12 @@ class Protocol:
         if self.study == "scale":
             model, rule = scale.COMBINATIONS[self.chosen]
             return {"candidate": ("unchanged", model, rule)}
+        if self.study == "density":
+            layout, _, mode = density.CASES[self.chosen]
+            return {
+                "candidate": (layout, self.chosen, "adaptive"),
+                "control": ("unchanged", "small-" + mode, "adaptive"),
+            }
         if self.study == "volume":
             condition, model = self.chosen.split("-", 1)
             return {"candidate": (condition, model, "adaptive"), "control": ("base", model, "adaptive")}
@@ -132,6 +146,10 @@ def nominated(study):
         from . import volume, volume_choice
 
         choice = volume_choice.summarize(json.loads(volume.SOURCE.read_text()))[-1]
+    elif study == "density":
+        from . import density_choice
+
+        choice = density_choice.summarize(json.loads(density.SOURCE.read_text()))[-1]
     else:
         raise ValueError("Unknown study")
     if choice is None:
@@ -175,6 +193,11 @@ def gpu_fit(protocol, folder):
             del data
             continue
         for case, (variant, model, _) in protocol.gpu.items():
+            if protocol.study == "density" and case == "candidate":
+                data, hashes = density_data.prepare(init, variant)
+                density.fit(init, model, folder / case, data, hashes)
+                del data
+                continue
             data, hashes = scale.prepare(init) if variant == "unchanged" else physics_study.prepare(init, variant)
             scale.fit(init, model, folder / case, data, hashes)
             del data
@@ -185,7 +208,9 @@ def training(protocol, folder):
     for case, init in product((*protocol.gpu, "cpu"), protocol.INITS):
         path = path_for(protocol, folder, init, case)
         record = json.loads(path.with_suffix(".json").read_text())
-        if case in protocol.gpu:
+        if protocol.study == "density" and case == "candidate":
+            density.verify_row(record, init, protocol.chosen, path)
+        elif case in protocol.gpu:
             scale.verify_row(record, init, protocol.gpu[case][1], path)
         elif record["sha256"] != file_trials.fingerprint(path) or (record["case"], record["init"]) != (case, init):
             raise ValueError("Different CPU weights")
@@ -201,6 +226,8 @@ def controller(protocol, folder, init, case):
         net = trust.configure(demo.load(path, centered=True), case)
         for w in net.weights:
             w.setflags(write=False)
+    elif protocol.study == "density" and case == "candidate":
+        net = density.load(path, protocol.chosen)
     else:
         _, model, rule = protocol.gpu[case]
         net = scale.load(path, model, rule)

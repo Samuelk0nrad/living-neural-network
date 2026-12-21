@@ -57,7 +57,7 @@ def verify_local(path, model, trained, timing, visits):
     scale.load(path, model, "adaptive")
 
 
-def check_records(raw, settings, keys, cases):
+def check_records(raw, settings, keys, cases, *, parameters=None):
     """Validate scale-compatible GPU runs before checking each study's data matches."""
     expected = json.loads(json.dumps(settings))
     fields = ("training", "times", "runs")
@@ -84,7 +84,8 @@ def check_records(raw, settings, keys, cases):
         files.add(fit["sha256"])
         for key, row in (("training", fit), ("times", timing)):
             normalized[key].append({**row, "case": model})
-        scale.verify_row(normalized["training"][-1], init, model)
+        expected_count = None if parameters is None else parameters[case]
+        scale.verify_row(normalized["training"][-1], init, model, parameters=expected_count)
     scale_choice.costs(normalized, normalized["times"])
 
 

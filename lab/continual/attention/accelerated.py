@@ -72,7 +72,7 @@ def predict(past, action, valid, weights, mode):
     return hidden.tanh() @ out + bias
 
 
-def scores(history, past, readings, weights, eye, penalty):
+def scores(history, past, readings, weights, eye, penalty, *, exponent=None):
     """Solve once per real prefix. No imagined action can change the fitted weights."""
     slope, bias, out, intercept, w, b, v = weights[-7:]
     sensors = readings.shape[-1]
@@ -83,7 +83,14 @@ def scores(history, past, readings, weights, eye, penalty):
     valid = history[..., -1:]
     x = torch.cat((history[..., :-2], readings), dim=1)
     features = (x[..., None] * slope + bias).tanh() * gain[:, None, :, None]
-    prior = (features.sum(dim=-2) / math.sqrt(sensors) @ out + intercept).tanh()
+    if exponent is None:
+        prior = (features.sum(dim=-2) / math.sqrt(sensors) @ out + intercept).tanh()
+    else:
+        if not isinstance(exponent, torch.Tensor) or exponent.shape not in ((), (1,), slope.shape):
+            raise ValueError("Expected a scalar or one exponent per reward feature")
+        # Only the prior changes. Preserve the normalized inner products in the ridge fit.
+        pooled = features.sum(dim=-2) * torch.exp(-math.log(sensors) * exponent)
+        prior = (pooled @ out + intercept).tanh()
     features = features.flatten(-2) / math.sqrt(sensors * slope.numel())
     measured = features[:, :LOCAL] * valid
     design = torch.cat((measured, valid), dim=-1)
@@ -96,7 +103,7 @@ def scores(history, past, readings, weights, eye, penalty):
     return prior[:, LOCAL:] + (features[:, LOCAL:] @ correction[:, :-1]).squeeze(-1) + correction[:, -1]
 
 
-def objective(weights, batch, mode, eye, *, penalty=0.01, strength=60.0, details=False):
+def objective(weights, batch, mode, eye, *, penalty=0.01, strength=60.0, details=False, exponent=None):
     packed, actions, target = batch
     n, m = actions.shape[0], actions.shape[-1]
     sensors = target.shape[-1] - 1
@@ -117,7 +124,7 @@ def objective(weights, batch, mode, eye, *, penalty=0.01, strength=60.0, details
     forecasts = torch.stack((first, first + second), dim=1).reshape(n, 4, sensors)
     measured = target[..., :-1].cumsum(dim=2).reshape(n, 4, sensors)
     residual = forecasts - measured / SCALE
-    predicted = scores(history, past, now[:, None] + SCALE * forecasts, weights, eye, penalty)
+    predicted = scores(history, past, now[:, None] + SCALE * forecasts, weights, eye, penalty, exponent=exponent)
     error = predicted - target[..., -1].reshape(n, 4)
     gap = (error[:, :2] - error[:, 2:]).sum(-1) * 0.25
     motion_loss = ((1 + residual.square()).sqrt() - 1).mean()
@@ -134,13 +141,24 @@ def rates(steps, rate):
 class Trainer:
     """One CUDA graph per layout. Capture and warm-up leave the optimizer pristine."""
 
-    def __init__(self, model, device="cuda", dtype=torch.float32):
+    def __init__(self, model, device="cuda", dtype=torch.float32, *, pooling="sqrt"):
         self.model = model
         self.history = model.history
         self.penalty = model.penalty
         self.mode = getattr(model.dynamics, "mode", "original")
+        self.pooling = pooling
+        if pooling not in ("sqrt", "mean", "scalar", "features"):
+            raise ValueError("Unknown reward pooling rule")
+        learned = pooling in ("scalar", "features")
+        size = 1 if pooling == "scalar" else model.weights[-7].size
+        if len(model.weights) != len(model.dynamics.weights) + 7 + int(learned) or (
+            learned and model.weights[-8].shape != (size,)
+        ):
+            raise ValueError("Unexpected reward exponent layout")
         self.device = torch.device(device)
         self.dtype = dtype
+        # Keep the fixed multiplier's input alive across graph replays.
+        self.fixed_exponent = torch.ones((), device=device, dtype=dtype) if pooling == "mean" else None
         self.eye = torch.eye(LOCAL, device=device, dtype=dtype)
         self.shapes = [a.shape for a in model.weights]
         self.sizes = [a.size for a in model.weights]
@@ -158,7 +176,9 @@ class Trainer:
     def step(self, layout):
         index = self.indices.index_select(0, self.cursor).squeeze(0)
         batch = tuple(x.index_select(0, index) for x in self.data[layout])
-        loss = objective(self.weights(), batch, self.mode, self.eye, penalty=self.penalty)
+        weights = self.weights()
+        exponent = weights[-8] if self.pooling in ("scalar", "features") else self.fixed_exponent
+        loss = objective(weights, batch, self.mode, self.eye, penalty=self.penalty, exponent=exponent)
         (g,) = torch.autograd.grad(loss, self.vector)
         with torch.no_grad():
             self.trace.index_copy_(0, self.cursor, loss.reshape(1))

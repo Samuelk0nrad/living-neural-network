@@ -89,8 +89,8 @@ def model(init, case):
     return net
 
 
-def load(path, case, rule):
-    net = motion.load(path, case, factory=model)
+def load(path, case, rule, *, factory=model):
+    net = motion.load(path, case, factory=factory)
     if rule == "adaptive":
         net.window, net.held = adaptive_reward.CASES["last16-check2"]
         net.reward_window = net.window + net.held
@@ -121,7 +121,7 @@ def prepare(init):
     return data, hashes
 
 
-def fit(init, case, folder, data, hashes, *, updates=motion.UPDATES, schedule=None):
+def fit(init, case, folder, data, hashes, *, updates=motion.UPDATES, schedule=None, factory=model, pooling="sqrt"):
     import torch
 
     from . import accelerated
@@ -136,11 +136,11 @@ def fit(init, case, folder, data, hashes, *, updates=motion.UPDATES, schedule=No
         raise ValueError("Unequal update budget")
     if not 0 < updates <= len(plan) or updates % 8:
         raise ValueError("Choose complete blocks of the original schedule")
-    net = model(init, case)
+    net = factory(init, case)
     torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
     start = perf_counter()
-    trainer = accelerated.Trainer(net)
+    trainer = accelerated.Trainer(net, pooling=pooling)
     trainer.prepare(examples, plan[:updates], rate=RATE)
     torch.cuda.synchronize()
     ready = perf_counter()
@@ -149,14 +149,14 @@ def fit(init, case, folder, data, hashes, *, updates=motion.UPDATES, schedule=No
     done = perf_counter()
     path = motion.checkpoint(folder, case, init)
     motion.save(net, path, case)
-    restored = load(path, case, "fixed8")
+    restored = load(path, case, "fixed8", factory=factory)
     if any(not np.array_equal(a, b) for a, b in zip(net.weights, restored.weights, strict=True)):
         raise ValueError("Weight roundtrip failed")
     row = {
         "init": init,
         "case": case,
         "updates": len(trace),
-        "parameters": dimensions(case)[2],
+        "parameters": sum(w.size for w in net.weights),
         "sha256": file_trials.fingerprint(path),
         "data": hashes[blocks],
         "losses": trace.astype(float).reshape(8, -1).mean(1).tolist(),
@@ -178,9 +178,11 @@ def fit(init, case, folder, data, hashes, *, updates=motion.UPDATES, schedule=No
     return row
 
 
-def verify_row(r, init, case, path=None, *, updates=motion.UPDATES):
+def verify_row(r, init, case, path=None, *, updates=motion.UPDATES, parameters=None):
+    if parameters is None:
+        parameters = dimensions(case)[2]
     if (
-        (r["case"], r["init"], r["updates"], r["parameters"]) != (case, init, updates, dimensions(case)[2])
+        (r["case"], r["init"], r["updates"], r["parameters"]) != (case, init, updates, parameters)
         or len(r["losses"]) != 8
         or not np.isfinite(r["losses"]).all()
         or min(r["losses"]) < 0
@@ -190,10 +192,10 @@ def verify_row(r, init, case, path=None, *, updates=motion.UPDATES):
         raise ValueError("Different weights")
 
 
-def measure(init, case, rule, folder, resume, updates=motion.UPDATES):
+def measure(init, case, rule, folder, resume, updates=motion.UPDATES, *, factory=model, parameters=None):
     path = motion.checkpoint(folder, case, init)
     row = json.loads(path.with_suffix(".json").read_text())
-    verify_row(row, init, case, path, updates=updates)
+    verify_row(row, init, case, path, updates=updates, parameters=parameters)
     key = case + "/" + rule
     target = path.with_suffix("." + rule + ".json")
     if resume and target.is_file():
@@ -201,7 +203,7 @@ def measure(init, case, rule, folder, resume, updates=motion.UPDATES):
         if (previous["sha256"], previous["init"], previous["case"]) != (row["sha256"], init, key):
             raise ValueError("Mismatched prior control visits")
         return previous
-    net = load(path, case, rule)
+    net = load(path, case, rule, factory=factory)
     result = control_selection.assess(net, 4, "radius-square", latency_selection.seeds(init))
     record = {"case": key, "init": init, "sha256": row["sha256"], **result}
     save_json(target, record)
