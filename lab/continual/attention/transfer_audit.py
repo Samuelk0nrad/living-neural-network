@@ -168,7 +168,7 @@ def probe(models, owner, body, seen, actions, menus, targets, recent_failure, ac
     return [metrics[k] for k in SHARED], rows, measured[driver, 0], rewards[driver, 0]
 
 
-def visit(models, owner, name, seed, delay, *, inspect=probe):
+def visit(models, owner, name, seed, delay, *, inspect=probe, checks=CHECKS):
     """Run the unchanged driver for 20 s, recording only offline comparisons at the declared forks."""
     if delay not in audit.DELAYS:
         raise ValueError("Unexpected motor timing")
@@ -189,7 +189,7 @@ def visit(models, owner, name, seed, delay, *, inspect=probe):
     cells = []
     for t, menu in enumerate(menus):
         actions[t] = agent.choose(seen[t], menu, horizon=2)
-        if t in CHECKS:
+        if t in checks:
             shared, observed, x, r = inspect(
                 models,
                 owner,
@@ -204,7 +204,7 @@ def visit(models, owner, name, seed, delay, *, inspect=probe):
             cells.append([shared, observed])
         reward = body.step(actions[t], ticks=TICKS)
         seen[t + 1] = np.append(body.observation, reward)
-        if t in CHECKS and (r != reward or not np.array_equal(x, seen[t + 1, :-1])):
+        if t in checks and (r != reward or not np.array_equal(x, seen[t + 1, :-1])):
             raise ValueError("The audit altered an actual outcome")
         agent.observe(actions[t], seen[t + 1] - seen[t], before=seen[t])
         crashes[t + 1] = body.crashes

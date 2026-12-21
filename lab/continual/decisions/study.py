@@ -62,11 +62,11 @@ def path(folder, case, init):
     return motion.checkpoint(folder / method, model, init)
 
 
-def fit(folder, case, init, examples, plan, digest, resume):
+def fit(directory, case, init, examples, plan, digest, resume):
     from .loss import Trainer
 
     method, model = CASES[case]
-    target = path(folder, case, init)
+    target = motion.checkpoint(directory, model, init)
     if resume and target.with_suffix(".json").exists():
         row = physics_study.read_fit(target, init, model)
     else:
@@ -131,7 +131,7 @@ def run(folder, destination, jobs, *, resume, evaluate_only):
                 plan = data.schedule(i)
             for case in CASES:
                 if not evaluate_only:
-                    fit(folder, case, i, examples, plan, digest, resume)
+                    fit(folder / CASES[case][0], case, i, examples, plan, digest, resume)
                 pending[workers.submit(measure, folder, case, i, resume)] = (case, i)
                 for f in [f for f in pending if f.done()]:
                     record(f)

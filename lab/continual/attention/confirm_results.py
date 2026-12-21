@@ -33,11 +33,7 @@ def validate(raw, protocol, folder=None):
     hashes = {}
     datasets = set()
     datasets_by_init = {}
-    same_data = (
-        protocol.study == "width"
-        or (protocol.study == "volume" and protocol.chosen.startswith("repeat-"))
-        or (protocol.study == "density" and protocol.chosen.startswith("standard-"))
-    )
+    shared = protocol.shared_examples
     for (role, i), fit in zip(product((*protocol.gpu, "cpu"), protocol.INITS), raw["training"], strict=True):
         if (fit["role"], fit["init"]) != (role, i) or not re.fullmatch("[0-9a-f]{64}", fit["sha256"]):
             raise ValueError("Invalid training record or changed role")
@@ -60,9 +56,9 @@ def validate(raw, protocol, folder=None):
                 volume.verify_row({**fit, "case": key}, i, key)
                 if datasets_by_init.setdefault(i, fit["prefix"]) != fit["prefix"]:
                     raise ValueError("Changed the first eight blocks within a pair")
-            if same_data and datasets_by_init.setdefault(i, fit["data"]) != fit["data"]:
+            if role in shared and datasets_by_init.setdefault(i, fit["data"]) != fit["data"]:
                 raise ValueError("Expected identical training examples within a pair")
-            if not (same_data and role == "control"):
+            if role not in shared[1:]:
                 if fit["data"] in datasets:
                     raise ValueError("Reused training data")
                 datasets.add(fit["data"])

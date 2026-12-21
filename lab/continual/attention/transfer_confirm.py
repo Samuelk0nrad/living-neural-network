@@ -66,8 +66,22 @@ class Protocol:
             raise ValueError("Invalid physics nominee")
 
     @property
+    def allocation(self):
+        return RESERVED[self.study]
+
+    @property
+    def shared_examples(self):
+        if (
+            self.study == "width"
+            or (self.study == "volume" and self.chosen.startswith("repeat-"))
+            or (self.study == "density" and self.chosen.startswith("standard-"))
+        ):
+            return ("candidate", "control")
+        return ()
+
+    @property
     def INITS(self):
-        low = RESERVED[self.study][0]
+        low = self.allocation[0]
         return tuple(range(low, low + 12))
 
     @property
@@ -109,7 +123,7 @@ class Protocol:
     def seeds(self, init):
         if init not in self.INITS:
             raise ValueError("Use the designated training seeds")
-        first = RESERVED[self.study][1] + self.INITS.index(init) * self.LIVES
+        first = self.allocation[1] + self.INITS.index(init) * self.LIVES
         return range(first, first + self.LIVES)
 
     def conditions(self, case):
@@ -136,7 +150,7 @@ class Protocol:
             "switch_bodies": motor_switch.BODIES,
             "dt": DT,
             "duration": DURATION,
-            "resampling": RESERVED[self.study][2],
+            "resampling": self.allocation[2],
             "gpu": self.gpu,
         }
 
