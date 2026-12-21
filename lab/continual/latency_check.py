@@ -87,17 +87,33 @@ def conditions(case):
     return tuple(DELAYS)
 
 
-def visit(net, case, name, seed, key):
-    body = practice_check.body(name, seed)
+def rollout(net, body, name, seed, key, ticks, *, transform=None):
+    """Drive one mechanism at a fixed interval. A missing model always requests zero."""
     if key == "change":
         body = Onset(body)
     elif DELAYS[key]:
         body = timing_check.Delay(body, DELAYS[key])
-    if case == "neutral":
+    if net is None:
         stats = dict(center_path.reference(body, seed, False), decisions=200, proposals=0)
     else:
-        stats = command_interval.visit(net, body, seed, CASES[case][1], "budget")
+        stats = command_interval.visit(net, body, seed, ticks, "budget", transform=transform)
     return {"body": name, "seed": seed, **stats}
+
+
+def visit(net, case, name, seed, key):
+    if (case == "neutral") != (net is None):
+        raise ValueError("Expected the selected controller")
+    return rollout(net, practice_check.body(name, seed), name, seed, key, CASES[case][1])
+
+
+def interventions(row, net, ticks, draws, *, transform=None):
+    row["goals"] = [
+        timed_goals.objectives(net, f, i, ticks, transform=transform) for f, i in product(ring.FAMILIES, draws)
+    ]
+    row["moving"] = [timed_goals.moving(net, i, ticks, transform=transform) for i in draws]
+    row["switches"] = [
+        timed_goals.switched(net, n, i, ticks, transform=transform) for n, i in product(motor_switch.BODIES, draws)
+    ]
 
 
 def measure(init, case, archives, resume=False):
@@ -114,9 +130,7 @@ def measure(init, case, archives, resume=False):
     for key in conditions(case):
         row[key] = [visit(net, case, name, i, key) for name, i in product(BODIES, draws)]
     if case in PRIMARY:
-        row["goals"] = [timed_goals.objectives(net, f, i, ticks) for f, i in product(ring.FAMILIES, draws)]
-        row["moving"] = [timed_goals.moving(net, i, ticks) for i in draws]
-        row["switches"] = [timed_goals.switched(net, n, i, ticks) for n, i in product(motor_switch.BODIES, draws)]
+        interventions(row, net, ticks, draws)
     tmp = path.with_suffix(".json.part")
     tmp.write_text(json.dumps(row, allow_nan=False) + "\n")
     tmp.replace(path)
