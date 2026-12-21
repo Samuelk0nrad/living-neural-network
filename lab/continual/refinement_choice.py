@@ -30,9 +30,9 @@ STUDIES = {
 }
 
 
-def scores(raw, name):
+def scores(raw, name, studies=STUDIES):
     """Align the controls, settings, visits, goals, failure counts and training budgets."""
-    cases, reference, _ = STUDIES[name]
+    cases, reference, _ = studies[name]
     if (
         raw["cases"] != json.loads(json.dumps(cases))
         or tuple(raw["bodies"]) != screen.BODIES
@@ -89,11 +89,11 @@ def select(rows):
     return min(eligible, key=eligible.get) if eligible else None
 
 
-def load():
+def load(studies=STUDIES):
     rows = {}
-    for name in STUDIES:
+    for name in studies:
         raw = json.loads((FOLDER / "data" / (name + ".json")).read_text())
-        rows.update({(name, case): describe(v) for case, v in scores(raw, name).items()})
+        rows.update({(name, case): describe(v) for case, v in scores(raw, name, studies).items()})
     return rows
 
 
@@ -131,7 +131,13 @@ def report(rows):
         "transfer to an unseen mechanism or the value of a particular",
         "[viewer file](file-choice.md).",
     ]
-    for name, (_, _, page) in STUDIES.items():
+    lines.extend(tables(rows, STUDIES))
+    return "\n".join(lines) + "\n"
+
+
+def tables(rows, studies):
+    lines = []
+    for name, (_, _, page) in studies.items():
         lines += [
             "",
             f"## {name.replace('-', ' ').capitalize()}",
@@ -148,7 +154,7 @@ def report(rows):
                 f"| {case} | {r['ordinary']:+.5f} | {r['delayed']:+.5f} | {r['first']} / {r['second']} | "
                 f"{r['minimum']:+.5f} | {failures(r['failures'])} | {failures(r['delayed_failures'])} | {len(r['losses'])} |"
             )
-    return "\n".join(lines) + "\n"
+    return lines
 
 
 if __name__ == "__main__":
