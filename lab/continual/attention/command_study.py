@@ -44,11 +44,11 @@ def settings(cases=trust.CASES):
     }
 
 
-def collect(net, init):
+def collect(net, init, *, world_seed=None):
     """Freeze and score one predictor on the same simulated states as its paired controls."""
     for weight in net.weights:
         weight.setflags(write=False)
-    result = audit.measure(net, seed(init))
+    result = audit.measure(net, seed(init) if world_seed is None else world_seed)
     cells = {tuple(row[k] for k in audit.GROUPS): row for row in result["cells"]}
     menus = settings()["menus_per_cell"]
     if (

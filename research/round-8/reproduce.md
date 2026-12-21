@@ -19,6 +19,7 @@ do
   "$py" -W error -m "$r.results" "$part" --check
 done
 "$py" -W error -m "$r.stage_results" --check
+"$py" -W error -m "$r.generated" report --check
 "$py" -W error -m "$r.live_files" --check
 "$py" -W error -m lab.continual.report --check
 "$py" -W error -m lab.continual.offline
@@ -113,7 +114,7 @@ for init in selection.INITS:
 PY
 ```
 
-Use the helper below to run all comparisons. Training shares one GPU.
+Use the commands below to run all comparisons. Training shares one GPU.
 The `--jobs` option controls CPU simulation workers. The study generates
 data once per training seed and trains the five methods over nine
 architectures. The stage study reuses the weights, visits and decisions
@@ -130,6 +131,7 @@ None of these commands overwrites the published records.
 "$gpu" -W error -m "$r.stages" gpu --resume
 "$py" -W error -m "$r.stages" evaluate --jobs "$workers" --resume
 "$py" -W error -m "$r.stages" audit --jobs "$workers" --resume
+"$py" -W error -m "$r.generated" run --jobs "$workers" --resume
 ```
 
 `--resume` reuses files in the local cache. For a different training
@@ -152,13 +154,15 @@ do
   "$py" -W error -m "$r.results" "$part" --check --verify "$out/${part%-decisions}"
 done
 "$py" -W error -m "$r.stage_results" --check --verify "$out/fresh"
+"$py" -W error -m "$r.generated" report --check --verify "$out/fresh"
 "$py" -W error -m "$r.live_files" --check --verify "$out/development"
 ```
 
 The original archives are [development](data/development.json),
 [development choices](data/development-decisions.json),
 [fresh visits](data/fresh.json), [fresh choices](data/fresh-decisions.json),
-[additional stages](data/stages.json) and [stage choices](data/stages-decisions.json).
+[additional stages](data/stages.json), [stage choices](data/stages-decisions.json)
+and [new generated worlds](data/generated.json).
 The last visit archive stores only the additional runs. Join it with
 the fresh archive using `stage_results.validate`. The reproduction checks
 include all failures, including failed comparisons.

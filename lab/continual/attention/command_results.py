@@ -21,12 +21,13 @@ def _pool(values, metric):
     return np.mean(values, axis=-1)
 
 
-def validate(raw, cases, reference, fields, *, same_motion):
+def validate(raw, cases, reference, fields, *, same_motion, inits=study.INITS, seed=study.seed):
     """Return one fit-by-cell array per metric, verifying controllers and shared outcomes."""
     cases = tuple(cases)
     settings = json.loads(json.dumps(study.settings(cases)))
+    settings["inits"] = list(inits)
     if any(raw.get(k) != v for k, v in settings.items()) or [(r["case"], r["init"]) for r in raw["runs"]] != list(
-        product(cases, study.INITS)
+        product(cases, inits)
     ):
         raise ValueError("Missing or unexpected study pairs or settings")
     source = {(row["case"], row["init"]): row for row in reference}
@@ -37,7 +38,7 @@ def validate(raw, cases, reference, fields, *, same_motion):
         identity = {k: record[k] for k in fields if k in record}
         if {k: v for k, v in row.items() if k not in ("seed", "rows", "summary")} != identity:
             raise ValueError("Unexpected checkpoint")
-        if row["seed"] != study.seed(init):
+        if row["seed"] != seed(init):
             raise ValueError("Unpaired generated worlds")
         values = np.asarray(row["rows"], dtype=float)
         if (
@@ -56,7 +57,7 @@ def validate(raw, cases, reference, fields, *, same_motion):
         arrays[case, init] = values
     data = {}
     for case in cases:
-        rows = np.stack([arrays[case, init] for init in study.INITS])
+        rows = np.stack([arrays[case, init] for init in inits])
         data[case] = {key: rows[:, :, j] for j, key in enumerate(study.METRICS)}
         for key in CONTROLS:
             if (same_motion or key != "motion_rmse") and not np.array_equal(data[case][key], data[cases[0]][key]):
@@ -75,7 +76,7 @@ def summarize(raw):
 
 
 def scores(data, case, metric="menu_regret", **where):
-    """Keep the six pairs intact when conditioning on any combination of the five factors."""
+    """Keep training pairs intact when conditioning on any combination of the five factors."""
     fields = {study.audit.GROUPS.index(k): v for k, v in where.items()}
     mask = [all(cell[j] == value for j, value in fields.items()) for cell in study.CELLS]
     if not any(mask):
