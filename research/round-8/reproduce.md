@@ -22,6 +22,7 @@ done
 "$py" -W error -m "$r.generated" report --check
 "$py" -W error -m "$r.coverage" report --check
 "$py" -W error -m "$r.scoring" report --check
+"$py" -W error -m "$r.balance" report --check
 "$py" -W error -m "$r.live_files" --check
 "$py" -W error -m lab.continual.report --check
 "$py" -W error -m lab.continual.offline
@@ -96,8 +97,8 @@ mkdir -p "$out"
 uv venv --python "$py" "$out/env"
 gpu="$out/env/bin/python"
 uv pip install --python "$gpu" torch==2.13.0 numpy==2.5.5
-"$gpu" -W error -m unittest lab.tests.test_decision_data lab.tests.test_decision_loss lab.tests.test_decision_pretrain lab.tests.test_decision_scoring
-"$py" -W error -m unittest lab.tests.test_decision_study lab.tests.test_decision_stages lab.tests.test_decision_coverage lab.tests.test_decision_generated
+"$gpu" -W error -m unittest lab.tests.test_decision_data lab.tests.test_decision_loss lab.tests.test_decision_pretrain lab.tests.test_decision_scoring lab.tests.test_decision_balance
+"$py" -W error -m unittest lab.tests.test_decision_study lab.tests.test_decision_stages lab.tests.test_decision_coverage lab.tests.test_decision_generated lab.tests.test_decision_dashboard
 ```
 
 ## Train just one network in two stages
@@ -188,8 +189,12 @@ three use new examples and the two designated parent files or the
 same fresh initialization. The [reward supervision study](scoring-protocol.md)
 takes the same motion checkpoints as the first stage and repeats
 post-training with two ways of supplying readings to the scorer.
-The two final movement models per seed must match exactly. None of
-these commands overwrites the published records.
+The two final movement models per seed must match exactly. The
+[balance study](balance-protocol.md) trains a third variant from
+those same physics checkpoints. It computes its two scaling constants
+from each seed's actual second-half draws. The local verification
+also regenerates the 73,728 development situations that motivated it.
+None of these commands overwrites the published records.
 
 ```sh
 "$gpu" -W error -m "$r.study" --jobs "$workers" --resume
@@ -204,10 +209,13 @@ these commands overwrites the published records.
 "$py" -W error -m "$r.generated" run --jobs "$workers" --resume
 "$gpu" -W error -m "$r.coverage" gpu --resume
 "$gpu" -W error -m "$r.scoring" gpu --resume
+"$gpu" -W error -m "$r.balance" gpu --resume
 "$py" -W error -m "$r.coverage" evaluate --jobs "$workers" --resume
 "$py" -W error -m "$r.scoring" evaluate --jobs "$workers" --resume
+"$py" -W error -m "$r.balance" evaluate --jobs "$workers" --resume
 "$py" -W error -m "$r.coverage" audit --jobs "$workers" --resume
 "$py" -W error -m "$r.scoring" audit --jobs "$workers" --resume
+"$py" -W error -m "$r.balance" audit --jobs "$workers" --resume
 ```
 
 `--resume` reuses files in the local cache. For a different training
@@ -233,6 +241,7 @@ done
 "$py" -W error -m "$r.generated" report --check --verify "$out/fresh"
 "$py" -W error -m "$r.coverage" report --check --verify "$out/fresh"
 "$py" -W error -m "$r.scoring" report --check --verify "$out/fresh"
+"$py" -W error -m "$r.balance" report --check --verify "$out/fresh"
 "$py" -W error -m "$r.live_files" --check --verify "$out/development"
 ```
 
@@ -241,9 +250,11 @@ The original archives are [development](data/development.json),
 [fresh visits](data/fresh.json), [fresh choices](data/fresh-decisions.json),
 [additional stages](data/stages.json), [stage choices](data/stages-decisions.json),
 [new generated worlds](data/generated.json), [coverage visits](data/coverage.json),
-[coverage choices](data/coverage-decisions.json), [scoring visits](data/scoring.json)
-and [scoring choices](data/scoring-decisions.json). Follow-up archives
+[coverage choices](data/coverage-decisions.json), [scoring visits](data/scoring.json),
+[scoring choices](data/scoring-decisions.json), [balance visits](data/balance.json)
+and [balance choices](data/balance-decisions.json). Follow-up archives
 store only the additional runs. Join them with the fresh archive
-using `stage_results.validate` or `coverage.validate`. The scorer
-comparison uses both the fresh and stage archives via `scoring.validate`.
+using `stage_results.validate` or `coverage.validate`. Both
+`scoring.validate` and `balance.validate` check the new files against
+the fresh and stage archives.
 The reproduction checks include failed comparisons, falls and crashes.
