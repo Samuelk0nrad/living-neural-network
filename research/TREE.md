@@ -7,7 +7,55 @@ What is not written here is forgotten.
 The project lead (the AI that runs the builds) keeps this file up to date: whenever a
 branch is started, parked, measured or closed, and whenever new ideas arrive.
 
-**20 December 2026 · [Round 4](round-4/README.md)**
+**21 December 2026 · [Live 3D](round-5/live.md) and three new tests**
+
+Start `uv run --locked -m lab.watch --live-3d` or open the running
+[viewer](http://127.0.0.1:8770/live.html). Trained networks now drive
+private simulations alongside a comparison. The viewer can pause,
+revisit decisions and test alternative commands on copies of the body.
+The [original session](http://127.0.0.1:8770/) remains separate.
+
+[Motor reversal training](round-5/motor-switch.md) helped just after
+a switch in four of six fits. The rule required five. Across 36,000
+[command alternatives](round-5/candidates.md), the model beat random
+choices on the arm and tracker but picked worse actions on the cart.
+[Predicting two training steps](round-5/center-path.md) improved reward
+on the unfamiliar telescoping arm in all six fits. Four more quadcopter
+crashes in 24 visits kept it from becoming the default. We changed
+how the shared model trains. Keep this arm as a development case from now on.
+
+**20 December 2026 · [Round 5](round-5/README.md)**
+
+Thirty learning configurations, a shared sensor and motor interface,
+and twelve controlled pretraining conditions are now measured. The most
+consistent result came from a change of training experience. Two identical
+recurrent networks learned from the same actions and physical responses.
+The one trained through changes controlled returning bodies better across
+all six new training runs on both routes. It still lost ground to a copy
+that skipped other bodies. No tested method gained a positive average
+advantage over its fresh copy on six newly wired arms in the initial screen.
+
+The [dashboard](http://127.0.0.1:8770/dashboard.html) opens the current
+study, including the complete set of 25 actions from one saved decision.
+Use `uv run --locked -m lab.watch --dashboard` if the lab is not running.
+The [saved checkpoints](round-5/reproduce.md) serve different tests.
+The original recurrent study uses two goal readings and two motors.
+The flexible interface can handle the five public bodies, but its motion
+readout beat zero commands on only the arm and tracker. A
+[joint model](round-5/ports.md#replacing-the-eight-samples-with-learned-memory)
+shares one recurrent update across all wires. Its advantage depends on
+training order and online updates. It still struggles on the drone.
+
+The [follow-up studies](round-5/findings.md) test which behaviors transfer.
+On the new [rover](round-5/fresh.md), learned memory beat fixed history
+in 38 of 48 paired lives after both models trained through changes.
+A [sensor comparison](round-5/assignment.md) found that moving learned
+weights to the wrong wires hurt all 48 tracker visits. Replay of lifetime
+experience still failed to improve average early returns. The new
+[motor probe](round-5/drives.md) checks predictions against recorded
+hardware. All actions taken by the learner remain in simulation.
+
+**Earlier pilot · [Round 4](round-4/README.md)**
 
 Pretrain one model on experience across many simulated worlds, then let it
 keep learning in a new body. The three research questions below share that
@@ -43,7 +91,11 @@ Where the details are:
 | the raw idea lists of the four models | `round-1/ideas-*.md`, `round-2/ideas-*.md` |
 | how the ideas were sorted and judged | `round-1/evaluation.md`, `round-2/evaluation.md` |
 | candidates from the controller experiments, with papers, risks and controls | [round 3](round-3/evaluation.md) |
-| current decisions, reasons, transfer experiment and limits | [round 4](round-4/README.md) |
+| current decisions, failures, next steps and limits | [round 5](round-5/README.md) |
+| paired trials, return gaps, goal changes and scaling | [first results](round-5/results.md), [later comparisons](round-5/comparisons.md) |
+| original design, reserved family and later development | [protocol](round-5/protocol.md), [confirmation](round-5/confirmation.md), [follow-ups](round-5/integration.md) |
+| saved models, retraining and dashboard commands | [reproduction](round-5/reproduce.md) |
+| decision to pause specialist development and test pretraining | [round 4](round-4/README.md) |
 | transfer pilot with fixed and varied physics, including failed cases | [first results](round-4/results.md) |
 | seed choices, independent checks and how to interpret the runs | [verification](round-3/verification.md) |
 | crash locations, approaches, and the timing of warnings | [flight evidence](round-3/flight-evidence.md) |
@@ -52,7 +104,7 @@ Where the details are:
 | the measuring scripts of a branch | `branches/<id>-experiments/` |
 | the lead's measuring scripts (official run, merge, compare, tables) | `tools/` |
 | the numbers and learning curves | `results/*.json` |
-| the same map for the dashboard | `tree.json`, shown by `uv run -m lab.watch --results` |
+| the original map in the benchmark archive | `tree.json`, shown by `uv run -m lab.watch --bench-results` |
 
 ## The goal
 
@@ -88,12 +140,23 @@ Set by the project owner.
    build and measure the strongest ones. Keep earlier controllers available
    as controls and possible sources of demonstrations.
 4. **At most three branches are followed at a time** (since 19 December).
-   The three questions in round 4 occupy those places together.
+   The three questions in round 5 occupy those places together.
 5. When progress stalls, record what was learned before closing a branch.
 6. **Everything is written down in this file**, including the ideas at the ends of the
    branches that were not chosen, so that none of them is lost.
 
 ## How branches are judged
+
+**Round 5.** Follow one learner through a continuous life. Compare each
+return with the same learner and body paused at departure. Separately
+compare each new arrival with the learner as it was at birth. Match
+training data, seeds and action draws across methods. Report the behavior
+of each training initialization. Keep predictions, actual control,
+forgetting and crashes separate. Freeze the [confirmation](round-5/confirmation.md)
+before opening the reserved family. The tether has now been used.
+The later [diagnostics](round-5/integration.md) use development families.
+The [rover tests](round-5/fresh.md) use a separate mechanism. Retire
+the tether and rover as new test families now that both have results.
 
 **Round 4.** Give the same architecture three conditions. One
 learns from scratch, one uses frozen pretrained weights, and one keeps
@@ -246,9 +309,9 @@ second run reproduced its first numbers exactly.
 
 ## The tree at a glance
 
-The dashboard lists the [round 4 agenda](round-4/README.md) separately
-from the original controller tree. The three priorities are questions
-about one learner. Only controllers have entries in the benchmark table.
+The archive lists the [current agenda](round-5/README.md) separately
+from the original controller tree. Only controllers have entries in the
+benchmark table.
 
 ```
 0    noise           reference   random commands: the zero line
@@ -284,11 +347,11 @@ S1   stack           combined    eyes → reflex2 → belief → steady, one con
 
 ## Where things stand
 
-| Round 4 priority | Question for the shared learner |
+| Round 5 priority | Decision from the experiments |
 |---|---|
-| General world model | Can one network predict what its actions will do and use those predictions for control in different bodies? |
-| Experience generation and pretraining | Does varying simulated bodies and physics improve transfer? At a fixed model size, what does more experience buy? |
-| Continual learning | How quickly can a pretrained model discover new controls? How much does it retain when tested again on familiar dynamics? |
+| A · Learning and memory | Keep training through changes as a recurrent control. Test forgetting separately from gains on entirely new bodies. |
+| B · General world model | Keep shared operations across all wires. Learn reward from predicted readings and motion. Relative weighting helped on several unit changes. Keep testing which signals it uses. |
+| C · Experience and pretraining | Keep procedural physics as the reference. Learned branches did not convincingly beat replay on the rover. Test timing, signal ambiguity and transfer before scaling. |
 
 Two earlier results motivate this choice. Improving one prediction model
 in `steady` helped several bodies at once. In flight, [reversing a request](round-3/flight-evidence.md#six-new-routes-after-a-warning)
@@ -2362,3 +2425,18 @@ the trap, and a rule: forget physics fast, keep values.
   and delayed control. Evaluate the shared learner's context length and
   update rate before adding components. [Round 4](round-4/README.md)
   records the decisions, limitations and commands for both runs.
+- **20 December, round 5.** [Training through changes](round-5/switch-training.md)
+  improved recurrent control on returns in 35 of 48 arm-route lives and
+  37 of 48 tether-route lives. It did not prevent forgetting. The
+  [new-arrival control](round-5/progression.md) found no average advantage
+  for carrying experience to new arms. The [anonymous interface](round-5/ports.md)
+  used one parameter set across changing wire counts. Hidden goal tests
+  exposed sensitivity to extra readings. A shared learned gain helped,
+  but the advantage depended on units. Varying the units in training
+  hurt tracking. The [joint experiment](round-5/integration.md#can-one-learner-combine-recurrence-and-flexible-wiring)
+  gave every wire the same learned memory. With switches and slow updates,
+  the mean gain over fixed history was 0.005 on the lab route and 0.103
+  on the generated route. Lab crashes rose from 22.75 to 24.29 per life.
+  Keep the [failed cases](round-5/results.md) alongside the three saved
+  models. The new dashboard reads this study independently of benchmark
+  recordings and the active simulation.

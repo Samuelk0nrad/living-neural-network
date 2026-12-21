@@ -1,23 +1,23 @@
 {
   "about": "The results dashboard shows the research agenda separately from the controller tree. A branch's result names a file in research/results without .json. Notes are relative to research/.",
   "agenda": {
-    "title": "Round 4 · One shared learner",
+    "title": "Round 5 · Learning through change",
     "priorities": [
       {
-        "name": "General world model",
-        "question": "Can the same network predict the effects of actions and guide control across different bodies?"
+        "name": "Learning and memory",
+        "question": "Can a learner retain control when it returns to a body and learn faster on an unfamiliar one?"
       },
       {
-        "name": "Experience generation and pretraining",
-        "question": "Does pretraining on more varied simulated worlds help on unfamiliar bodies?"
+        "name": "Body control",
+        "question": "Can one network adapt to different numbers of readings and motors without being told which signals matter?"
       },
       {
-        "name": "Continual learning",
-        "question": "How quickly can the network adapt, and how much of its earlier skill does it keep?"
+        "name": "Pretraining",
+        "question": "How do model size, experience and the diversity of physics affect control?"
       }
     ],
-    "experiment": "Pretraining helped the jointed arm in simulation. Varying motor delays in training helped on an unseen delay but hurt the ordinary arm. The raw drone still crashed more often than with neutral commands in the first test. Scores below use the original benchmark.",
-    "notes": "round-4/README.md"
+    "experiment": "Training through changes improved recurrent control on returns. On a new rover, learned memory beat fixed history in 38 of 48 lives. Forgetting remains. Relative sensor weights helped on the arm and tracker. Flight and balance still trail neutral commands. Two-step training helped a new telescoping arm but the quadcopter crashed more often. Recorded motor and tank data test forecasts only.",
+    "notes": "round-5/README.md"
   },
   "status_values": [
     "reference",

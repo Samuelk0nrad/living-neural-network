@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <header class="topbar panel">
+    <header class="topbar panel" style="flex-wrap: wrap; row-gap: 8px">
       <div class="brand">
         <span class="status" id="status" data-state="connecting"></span>
         <h1>Lab · Watch</h1>
@@ -43,7 +43,11 @@
           <dd><span id="stat-body">–</span></dd>
         </div>
       </dl>
-      <a class="button" href="results.html" title="Measured bench results of every brain" style="margin-left: auto; text-decoration: none; white-space: nowrap">Results</a>
+      <nav aria-label="Lab" style="display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap">
+        <a class="button" href="live.html" style="text-decoration: none">Live 3D</a>
+        <a class="button" href="dashboard.html" style="text-decoration: none">Research</a>
+        <a class="button" href="results.html" style="text-decoration: none">Bench results</a>
+      </nav>
     </header>
 
     <main class="layout">

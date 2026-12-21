@@ -1,9 +1,9 @@
 # What every builder needs to know
 
-## Current direction · 20 December 2026
+## Current direction · 21 December 2026
 
-Read [the tree](../TREE.md), the [round 4 decisions](../round-4/README.md)
-and the [pilot protocol](../round-4/protocol.md) first.
+Read [the tree](../TREE.md), the [round 5 decisions](../round-5/README.md)
+and [follow-up findings](../round-5/findings.md) first.
 The original controller builds are paused at
 [`pre-general-pretraining`](https://github.com/Samuelk0nrad/living-neural-network/tree/pre-general-pretraining).
 Leave those measurements and the private exam separate from transfer work.
@@ -11,16 +11,24 @@ Leave those measurements and the private exam separate from transfer work.
 - Prefer improving how the shared model learns. When a body exposes a
   weakness, test whether better training or a general change helps other
   bodies too. Avoid adding a separate rule or component per failure.
-- The three priorities are a general world model, generating experience
-  for pretraining, and continual learning. They share one learner and
-  one evaluation. Keep at most three research directions active.
+- The three priorities are continual learning, a general world model
+  and generating experience for pretraining. Separate the findings on
+  the two-signal recurrent model, the shared interface and the joint
+  learner. The joint model is a comparison within these priorities.
+  Keep at most three research directions active.
 - Compare learning from scratch with frozen and continually learning
   copies of the same pretrained model. Keep whole test families out of
   pretraining and tuning. Measure prediction, control and retention
   separately. Record the seeds, data budget, failures and limitations.
 - Keep transfer results out of the scratch benchmark. That benchmark
-  still requires a fresh core per life. In round 4, pretrained weights
-  are an explicit experimental condition.
+  still requires a fresh core per life. In the transfer studies, pretrained
+  weights are an explicit experimental condition. The tether, rover,
+  telescoping arm, ring objective and public motor and tank recordings
+  have already been evaluated. Choose fresh evidence for a new
+  confirmation. The physical datasets test forecasting only.
+- Use [Live 3D](../round-5/live.md) to understand a decision on a saved
+  model. Keep the aggregate measurement as the basis for a conclusion.
+  The viewer's branch outcomes stay outside learning and selection.
 
 ## Archived controller brief
 

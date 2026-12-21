@@ -1012,6 +1012,10 @@ async function start() {
   document.addEventListener("visibilitychange", updateRuns);
   window.addEventListener("hashchange", route);
   route();
+  if (!location.hash && new URLSearchParams(location.search).get("view") === "flights") {
+    $("flight-picker")?.focus();
+    $("flight-picker")?.scrollIntoView({ block: "center" });
+  }
 }
 
 if (typeof document !== "undefined") start();

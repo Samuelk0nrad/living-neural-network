@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f7f5" />
+    <title>Overview · Living Lab</title>
+    <link rel="icon" href="lab-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="dashboard.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to research</a>
+    <aside id="rail" aria-label="Lab navigation">
+      <a class="logo" href="#overview"><img src="lab-mark.svg" width="36" height="36" alt="" />Living Lab</a>
+      <button class="menu" id="menu" aria-expanded="false" aria-controls="sections">Menu</button>
+      <div id="sections">
+        <nav id="primary" aria-label="Research"></nav>
+        <nav class="resources" aria-label="Other lab tools">
+          <h2>More in the lab</h2>
+          <a class="live" href="live.html"
+            ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5Z" /></svg>Watch live in 3D</a
+          >
+          <a href="results.html">Benchmark archive <span aria-hidden="true">↗</span></a>
+          <a href="results.html?view=flights">Recorded flights <span aria-hidden="true">↗</span></a>
+          <a href="/">Classic viewer <span aria-hidden="true">↗</span></a>
+        </nav>
+      </div>
+    </aside>
+    <main id="content" tabindex="-1">
+      <div class="state" role="status">Loading the measurements…</div>
+      <noscript
+        >Enable JavaScript to compare trials, or read the
+        <a href="/api/notes/round-5/README.md">study notes</a>.</noscript
+      >
+    </main>
+    <script type="module" src="dashboard.js"></script>
+  </body>
+</html>

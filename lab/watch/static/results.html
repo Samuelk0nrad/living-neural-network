@@ -12,16 +12,18 @@
     <link rel="stylesheet" href="results.css" />
   </head>
   <body class="results-page">
-    <header class="topbar panel">
+    <header class="topbar panel" style="flex-wrap: wrap; row-gap: 8px">
       <div class="brand">
         <span class="status"></span>
         <h1><a href="#" class="home-link">Lab · Results</a></h1>
         <span class="status-text" id="status-text">loading…</span>
       </div>
       <dl class="stats" id="top-stats"></dl>
-      <nav class="nav">
-        <a class="nav-link" href="/">Live view</a>
-        <a class="nav-link" href="#" aria-current="page">Results</a>
+      <nav class="nav" aria-label="Lab" style="flex-wrap: wrap">
+        <a class="nav-link" href="live.html">Live 3D</a>
+        <a class="nav-link" href="/">Classic viewer</a>
+        <a class="nav-link" href="dashboard.html">Research</a>
+        <a class="nav-link" href="#" aria-current="page">Bench results</a>
       </nav>
     </header>
 

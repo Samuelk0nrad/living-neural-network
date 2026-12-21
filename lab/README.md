@@ -3,11 +3,62 @@
 A test bench for brains that are meant to live: run forever, learn all the time, take
 whatever sensors and motors are plugged in, and work in any body.
 
-**Two evaluation tracks.** The current [transfer experiment](../research/round-4/README.md)
-uses `uv run -m lab.transfer` to test whole-model pretraining, frozen weights
-and continual learning on held-out bodies. The original `lab.bench` track
-below still starts each core from scratch. Its scores, rules and saved lives
-stay separate. Transfer results live in [round 4](../research/round-4/results.md).
+**Two evaluation tracks.** The [current study](../research/round-5/README.md)
+uses `lab.continual` to measure return visits, control with different wiring,
+and scaling pretraining. It builds on the [pilot](../research/round-4/README.md)
+in `lab.transfer`. The original `lab.bench` still starts each core from
+scratch and has separate scores, rules and saved lives.
+
+## Watch the current model
+
+Open [Live 3D](http://127.0.0.1:8770/live.html). Start the local lab with
+`uv run --locked -m lab.watch --live-3d` if needed. The [viewer guide](../research/round-5/live.md)
+lists the quick trials and explains their scores. Use **Body or circuit**
+to choose a single body or follow a learner across six visits. Pick a
+saved network and a comparison, then watch their actions and measured
+reward. They share the starting conditions and exploration schedule.
+The ghost has its own physics. **Check other commands** evaluates
+alternatives on independent simulator copies. **Save round** exports the
+actual ticks and scores for up to 200 decisions.
+
+Each open viewer owns its own temporary learner. Closing it discards
+online weight updates. Opening it never replaces the classic session at
+`/` or changes any checkpoint. The classic command line options `brain`,
+`--world`, `--seed` and `--keep` still refer to that original session.
+
+## Find an experiment
+
+Open [Living Lab](http://127.0.0.1:8770/dashboard.html) on the running lab
+or use `uv run --locked -m lab.watch --dashboard` from the repository root.
+`--results` also opens this page. Choose **Benchmark archive** or use
+`--bench-results` to open the original results directly.
+
+- **Overview** compares learned control with no motor input. The lab tab
+  shows the 48-trial sensor study. Generated bodies use the earlier
+  12-trial development comparison. Select a row to inspect a body.
+- **How it works** shows one recorded decision. Select any proposed
+  pair of motor commands to see its two predicted rewards.
+  Choose **Learned memory** to see how the state on each wire changed.
+  **Signal weights** opens a tracker decision. **One lifetime** lets you
+  inspect each command and forecast. **Rover replay** lets you compare
+  the paths of two learners with weight updates on or off.
+- **Learning & memory** separates the reserved family, repeat trials,
+  development configurations and fresh arrivals. Select **Flexible wires**
+  to compare fixed history and learned memory at the same training budget.
+  **Body control** covers
+  anonymous wires and changing goals. **Pretraining** separates the
+  number of weights, examples, training steps and physical families.
+- **Model tests** groups the [follow-up comparisons](../research/round-5/comparisons.md)
+  by question, including an offline prediction test with recorded hardware.
+- **Notebook** includes [measurements](../research/round-5/results.md)
+  and the [reproduction commands](../research/round-5/reproduce.md).
+  Save a chart's numbers as JSON. The address preserves the current filters.
+
+The dashboard reads saved measurements. **Watch live in 3D** starts a
+new model trial for the selected example. The original benchmark's
+**Watch it live** action changes the classic session.
+Use `uv run --locked -m lab.continual.offline` to write a self-contained
+copy of the current study to `lab/.cache/living-lab.html`.
 
 ## Run the original benchmark
 
@@ -93,7 +144,7 @@ the results. The bench can restore them from a recording checkpoint.
 uv run -m lab.watch planner --world drone       # opens http://127.0.0.1:8770
 uv run -m lab.watch planner --world "tracker:blink=True" --seed 3
 uv run -m lab.watch stack --world "quad:course='mixed'" --seed 0
-uv run -m lab.watch stack --results
+uv run -m lab.watch stack --bench-results
 ```
 
 One brain in one body, drawn in the browser while it lives. The page shows the body,
