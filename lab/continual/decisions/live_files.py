@@ -1,4 +1,4 @@
-"""Six frozen fits for the selected architecture. Runtime needs no training or results files."""
+"""Six matched training recipes and three checkpoints from the study of training stages. Runtime needs no training or results files."""
 
 import argparse
 import json
@@ -48,7 +48,41 @@ def specs(model, hashes):
     }
 
 
-SPECS = specs(PREDICTOR, HASHES)
+RECIPES = specs(PREDICTOR, HASHES)
+STAGE_INIT = 800
+STAGE_HASHES = {
+    "physics": "897d37f59e567b44899b7c3eee42f1e8963619de63f2b11eba482b0a4e0f811f",
+    "world": "40938ea231916dd5678181f38a8a0ff57a57bad7b15e90f3456fe16b34aaaa7c",
+    "restart": "3692438c2aed2ae0bead3e9c7853ca921ec65fdce9dae6d6e3324b875f66c765",
+}
+_PHASES = {
+    "physics": ("After goal training", "world", "First learned movement alone, then movement and rewards together."),
+    "world": (
+        "Before goal training",
+        "physics",
+        "Only learned movement. Its untrained reward function still uses feedback from this visit.",
+    ),
+    "restart": (
+        "Joint with restart",
+        "physics",
+        "Learned movement and rewards together through both halves of training.",
+    ),
+}
+PHASES = {
+    "r8-" + key: {
+        "label": label,
+        "description": f"Demo · small attention · training seed {STAGE_INIT}. {description}",
+        "file": f"stages/{key}-{PREDICTOR}-{STAGE_INIT}.npz",
+        "parameters": scale.dimensions(PREDICTOR)[2],
+        "group": "Round 8 · Training stages",
+        "report": "stages.md",
+        "reference": "r8-" + ref,
+        "adaptive": True,
+        "sha256": STAGE_HASHES[key],
+    }
+    for key, (label, ref, description) in _PHASES.items()
+}
+SPECS = {**RECIPES, **PHASES}
 
 
 def load(key, folder=study.FOLDER):
@@ -90,6 +124,14 @@ def check(folder=study.FOLDER, *, verify=None, original=scale.OUTPUT, copy=False
                 shutil.copyfile(source, part)
                 part.replace(path)
         load(key, folder)
+    # stage_results installs and validates these three files against the paired
+    # study. Never substitute a development checkpoint, even for the same model.
+    staged = json.loads((folder / "data/stages.json").read_text())
+    weights = {r["role"]: r["sha256"] for r in staged["training"] if r["init"] == STAGE_INIT}
+    if any(weights.get(k) != v for k, v in STAGE_HASHES.items()):
+        raise ValueError("The live phases must come from the first scheduled training pair")
+    for key in PHASES:
+        load(key, folder)
 
 
 if __name__ == "__main__":
@@ -103,4 +145,6 @@ if __name__ == "__main__":
     if args.copy and args.verify:
         parser.error("--verify requires --check")
     check(verify=args.copy or args.verify, original=args.original, copy=bool(args.copy))
-    print(f"Verified {len(SPECS)} Round 8 models using {PREDICTOR} at seed {INIT}.")
+    print(
+        f"Verified {len(RECIPES)} {PREDICTOR} recipes at seed {INIT} and {len(PHASES)} phase files at seed {STAGE_INIT}."
+    )

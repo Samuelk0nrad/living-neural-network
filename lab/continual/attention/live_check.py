@@ -72,9 +72,15 @@ async def replay(socket, plan, *, lookup=expected):
         msg = await send(type="step")
         if msg["type"] != "step" or msg["number"] != step:
             raise ValueError(f"Missing step {step}")
-        for side in records:
+        for side, record in records.items():
             if len(msg[side]["poses"]) != 4:
                 raise ValueError("Incomplete 3D trajectory")
+            if "trace" in record:
+                action, reward = record["trace"][step - 1]
+                if (msg[side]["action"], msg[side]["reward"]) != (action, reward):
+                    raise ValueError(
+                        f"{plan[side]} issued a different command or received a different reward at step {step}"
+                    )
             proposals[side] += msg[side]["count"]
     for side, record in records.items():
         if record["decisions"] != 250 or proposals[side] != record["proposals"]:

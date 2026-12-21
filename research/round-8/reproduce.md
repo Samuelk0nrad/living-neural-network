@@ -47,16 +47,22 @@ port if necessary.
 ```
 
 This runs 250 decisions and 5,000 proposals per controller per link.
-It compares each side with its own archived development visit and
-checks the inspection of the last action. Other sessions are untouched.
+The six training recipes must agree with the development visits.
+The two completed schedules must agree with their archived test visits.
+The motion-only checkpoint never entered that contest. The check runs
+it separately through the evaluation code and compares both outcomes.
+The check also verifies both controllers' exact commands and step
+rewards against the evaluation code at all 250 decisions. It inspects
+the final choice in every trial. Other sessions are untouched.
 
 ## Load the same network before and after goal training
 
-The two examples in `research/round-8/stages/` are training seed 800,
+The motion and goal examples in `research/round-8/stages/` use seed 800,
 chosen before the fresh runs. They use the same initialization and
 the second phase starts from the first file. The first file has
 untrained reward weights. Use it for movement, never as evidence of
-goal-directed behavior.
+goal-directed behavior. The third example, Restart, trained on rewards
+from the beginning. It shares the optimizer reset with Physics first.
 
 ```python
 from lab.continual.attention import scale
@@ -66,6 +72,7 @@ plan = stages.nominated()
 model = plan.gpu["candidate"][1]
 folder = study.FOLDER / "stages"
 world = scale.load(folder / f"world-{model}-800.npz", model, "adaptive")
+restart = scale.load(folder / f"restart-{model}-800.npz", model, "adaptive")
 trained = scale.load(folder / f"physics-{model}-800.npz", model, "adaptive")
 stages.physics_check(world, 800, model)
 ```
@@ -126,6 +133,20 @@ post-training objective. Set `--init` and `--model` consistently in
 both phases to train a different network. The output folder contains
 weights, a record of the parent, dataset and minibatch order, and
 timings. Use a new folder for each run to keep existing files.
+
+For the [reward training test](scoring.md), repeat the second phase
+with the same motion file and data. By default `--reward-input joint`
+lets the reward loss change the motion model. `detached` blocks this
+gradient. `measured` also uses the actual endpoint readings as inputs
+to the reward loss. The deployed models always use their forecasts.
+
+```sh
+for input in detached measured
+do
+  "$gpu" -m "$r.learn" posttrain --world "research/round-8/stages/world-$model-800.npz" \
+    --reward-input "$input" --out "$out/one/$input"
+done
+```
 
 ## Recreate the full study
 

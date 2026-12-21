@@ -41,7 +41,7 @@ def inspect(models, owner, body, seen, actions, menus, targets, recent_failure, 
 
 
 def current():
-    models = {k: live_files.load(k) for k in live_files.SPECS}
+    models = {k: live_files.load(k) for k in live_files.RECIPES}
     (driver,) = [row for row in selection.original_runs() if row["sha256"] == live_files.SPECS[DRIVER]["sha256"]]
     result = {
         "step": STEP,

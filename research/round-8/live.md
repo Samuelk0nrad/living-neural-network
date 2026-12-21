@@ -7,14 +7,38 @@ of holding each command for 160 ms. Use the right arrow to step forward.
 The inspection uses copies of the world. The controller never gets those
 measurements to help it choose.
 
-## What stays the same
+## Watch one network learn in two phases
+
+These are three fixed checkpoints from training seed 800 on its
+first test start, 110000. Each link starts a new simulation. Open
+**Check other commands** to compare the motion and reward forecasts
+with what happened on copies of the body.
+
+- [After vs before goal training on the rover](http://127.0.0.1:8770/live.html?body=rover&model=r8-physics&reference=r8-world&seed=110000&stop=1) shows what changed after 4,096 updates of goal training.
+- [Before vs after goal training on the delayed tracker](http://127.0.0.1:8770/live.html?body=tracker&model=r8-world&reference=r8-physics&seed=110000&delay=40&stop=1) puts the motion-only checkpoint in front.
+- [Joint with restart vs physics first on the cart and pole](http://127.0.0.1:8770/live.html?body=cartpole&model=r8-restart&reference=r8-physics&seed=110000&stop=1) compares the two schedules after the same number of updates.
+
+In this rover visit the model after goal training starts behind.
+Its first 32 commands earn a mean of −0.323 against −0.149 before
+goal training. At 20 seconds the full averages are +0.603 and +0.192.
+These are one example from one training seed.
+
+The motion-only file is a diagnostic. Its reward weights are still
+at initialization. The same planner can run it because the controller
+can also infer rewards from its recent observations. Those adjustments
+expire when the visit ends. Only the two fully trained versions entered
+the [whole-visit comparison](stages.md). The [decision study](stages-decisions.md)
+includes all three on identical histories. All three are from the
+first designated training seed, regardless of score.
+
+## Compare six ways of learning from alternatives
 
 The [development rule](protocol.md) selected the small attention
 network with 4,073 parameters. All pairs came closest to passing the
 screen. No method passed all four comparisons. The live default
 remains fit 460. These six files show all five ways of training this
 network on sets of commands and its original recipe. Every file uses training
-seed 341. Every link opens its first development start, 44004. The
+seed 341. Each of the six links below opens its first development start, 44004. The
 scenarios here were set while the study was running, independently of
 the scores for these files. You can choose a different body, start,
 comparison or motor delay. Each controller drives its own copy of the

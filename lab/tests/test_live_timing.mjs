@@ -577,6 +577,9 @@ test("Round 7 and 8 presets use real demo requests, paired research notes, and f
     ["r8-effects", "r8-zero", "polar", "live.md"],
     ["r8-zero", "r8-original", "quad", "live.md"],
     ["r8-original", "r8-zero", "raw_drone", "live.md"],
+    ["r8-physics", "r8-world", "rover", "stages.md"],
+    ["r8-world", "r8-physics", "tracker", "stages.md"],
+    ["r8-restart", "r8-physics", "cartpole", "stages.md"],
     ["r7-wide", "r7-wide-base", "polar", "width.md"],
     ["r7-practice", "r7-large-attention", "rover", "volume.md"],
     ["r7-direction", "r7-attention", "tracker", "physics.md"],
@@ -626,9 +629,11 @@ test("Round 7 and 8 presets use real demo requests, paired research notes, and f
       model,
       reference,
       body,
-      seed: 44004,
+      seed: report === "stages.md" ? 110000 : 44004,
       method: "frozen",
-      ...(["r7-wide", "r7-direction", "r8-soft", "r8-effects", "r8-original"].includes(model) ? { delay: 40 } : {}),
+      ...(["r7-wide", "r7-direction", "r8-world", "r8-soft", "r8-effects", "r8-original"].includes(model)
+        ? { delay: 40 }
+        : {}),
     });
     assert.equal(ui.learn.checked, false);
     assert.equal(ui.learn.disabled, true);

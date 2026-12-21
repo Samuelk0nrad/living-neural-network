@@ -305,7 +305,7 @@ class LiveExperimentTests(unittest.TestCase):
             {m.path for m in MODELS.values()},
             {p for folder in (FOLDER, TRANSFER) for p in folder.glob("*.npz")}
             | set(ATTENTION.rglob("*.npz"))
-            | set((DECISIONS / "live").glob("*.npz")),
+            | set(DECISIONS.rglob("*.npz")),
         )
         for key in MODELS:
             if key == "gpu" or key.startswith(("r7-", "r8-")):

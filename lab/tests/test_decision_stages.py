@@ -114,6 +114,8 @@ class TestStageControls(TestCase):
             results.validate(shortened, self.base, self.p)
         parsed = results.summarize(self.raw, self.base, self.p)
         self.assertIn("Physics first did not pass", results.report(parsed, self.p))
+        self.assertEqual(parsed["train_seconds"]["physics"], 20)
+        self.assertEqual(parsed["train_seconds"]["cold"], 10)
         self.assertEqual(list(parsed["checks"]), list(results.DISPLAY))
         self.assertAlmostEqual(parsed["comparisons"]["candidate"]["main"]["gain"], -0.1)
         self.assertEqual(parsed["comparisons"]["restart"]["main"]["gain"], 0)

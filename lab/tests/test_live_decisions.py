@@ -15,11 +15,12 @@ from lab.watch.experiment import DECISIONS, MODELS, Experiment, menu
 
 
 class ViewerTests(TestCase):
-    def test_six_matched_files_including_both_controls(self):
+    def test_six_matched_files_and_three_phase_checkpoints(self):
         live_files.check()
         demos = live_files.SPECS
         self.assertEqual(
-            list(demos), ["r8-" + key for key in ("pairs", "soft", "regret", "effects", "zero", "original")]
+            list(live_files.RECIPES),
+            ["r8-" + key for key in ("pairs", "soft", "regret", "effects", "zero", "original")],
         )
         self.assertEqual(DECISIONS, study.FOLDER)
         self.assertEqual(live_files.INIT, 341)
@@ -28,11 +29,16 @@ class ViewerTests(TestCase):
         options = menu()
         self.assertEqual(options["defaultModel"], "candidate")
         self.assertEqual({plan["model"] for plan in trials(DECISIONS, demos, "r8-")}, set(demos))
+        phases = {"r8-physics": "r8-world", "r8-world": "r8-physics", "r8-restart": "r8-physics"}
+        self.assertEqual(live_files.PHASES.keys(), phases.keys())
+        self.assertEqual(live_files.STAGE_INIT, 800)
         for key, spec in demos.items():
-            ref = "r8-original" if key == "r8-zero" else "r8-zero"
+            ref = phases.get(key, "r8-original" if key == "r8-zero" else "r8-zero")
             with self.subTest(key=key):
                 row = options["models"][key]
-                self.assertEqual((row["study"], row["report"]), ("round-8", "live.md"))
+                self.assertEqual(
+                    (row["study"], row["report"]), ("round-8", "stages.md" if key in phases else "live.md")
+                )
                 self.assertEqual(
                     (row["research"], row["ticks"], row["steps"], row["sampling"]), (True, 4, 250, "radius-square")
                 )
@@ -89,7 +95,7 @@ class ViewerTests(TestCase):
             self.assertEqual(results["outcomes"], sample["rewards"])
             self.assertEqual(len(sample["actions"]), 21)
             self.assertEqual(sample["best"], int(np.mean(sample["rewards"], axis=1).argmax()))
-            self.assertEqual(sample["observers"].keys(), live_files.SPECS.keys())
+            self.assertEqual(sample["observers"].keys(), live_files.RECIPES.keys())
             for key, observer in sample["observers"].items():
                 scores = np.asarray(observer["rewards"]).sum(1)
                 self.assertEqual(int(scores.argmax()), observer["chosen"])

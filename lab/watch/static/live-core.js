@@ -22,8 +22,8 @@ export function setMotorDelay(trial, model, delay, onset) {
   }
 }
 
-// These compare saved weights on one development start. No recorded scores
-// or confirmation starts are needed to open a demo.
+// Saved weights drive new visits. Phase demos start at the first designated
+// evaluation seed. Development comparisons default to start 44004.
 export const researchTrials = {
   "r8-pairs": { body: "rover", reference: "r8-zero" },
   "r8-soft": { body: "tracker", reference: "r8-zero", delay: 40 },
@@ -31,6 +31,9 @@ export const researchTrials = {
   "r8-effects": { body: "polar", reference: "r8-zero", delay: 40 },
   "r8-zero": { body: "quad", reference: "r8-original" },
   "r8-original": { body: "raw_drone", reference: "r8-zero", delay: 40 },
+  "r8-physics": { body: "rover", reference: "r8-world", seed: 110000 },
+  "r8-world": { body: "tracker", reference: "r8-physics", seed: 110000, delay: 40 },
+  "r8-restart": { body: "cartpole", reference: "r8-physics", seed: 110000 },
   "r7-wide": { body: "polar", reference: "r7-wide-base", delay: 40 },
   "r7-practice": { body: "rover", reference: "r7-large-attention" },
   "r7-direction": { body: "tracker", reference: "r7-attention", delay: 40 },

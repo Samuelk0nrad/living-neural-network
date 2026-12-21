@@ -18,6 +18,10 @@ class ScheduleTests(unittest.TestCase):
             folder, model = Path(tmp), "small-signed"
             with self.assertRaises(ValueError):
                 learn.run(folder, model, 800, 801, method="effects")
+            with self.assertRaisesRegex(ValueError, "reward input"):
+                learn.run(folder, model, 800, 801, reward_input="measured")
+            with self.assertRaisesRegex(ValueError, "reward input"):
+                learn.run(folder, model, 800, 801, world=folder / "bad.npz", method="pairs", reward_input="unknown")
             path = motion.checkpoint(folder, model, 800)
             motion.save(scale.model(800, model), path, model)
             with self.assertRaises(FileExistsError):
@@ -52,6 +56,9 @@ class ScheduleTests(unittest.TestCase):
                 self.assertEqual(fit.call_args.kwargs["prior"], parent)
                 expected = stages.split(data.schedule(999))[phase - 1]
                 self.assertEqual(stages.fingerprint(plan), stages.fingerprint(expected))
+            for role in learn.REWARD_INPUTS:
+                learn.run(folder / role, model, 800, 999, world=path, method="pairs", reward_input=role)
+                self.assertEqual(fit.call_args.args[6]["reward_input"], role)
 
     def test_both_halves_reconstruct_the_exact_joint_training_sequence(self):
         plan = data.schedule(9099)

@@ -104,9 +104,16 @@ def summarize(raw, original, protocol, folder=None, *, separate=False):
         for ref in refs
     }
     labels = {**fresh["labels"], **stages.LABELS}
+    # Sum the durations within a seed before summarizing a complete schedule.
+    seconds = {(r["role"], r["init"]): r["time"]["train_s"] for r in raw["training"]}
+    medians = {
+        k: float(np.median([seconds[k, i] + (seconds[parent, i] if parent else 0) for i in protocol.INITS]))
+        for k, parent in stages.PARENTS.items()
+    }
     return {
         "labels": {k: labels[k] for k in (candidate, *refs, "neutral")},
         "fits": len(protocol.INITS),
+        "train_seconds": medians,
         "scores": scores,
         "failures": failures,
         "comparisons": {k: comparisons[k] for k in (*refs, "neutral")},
@@ -122,13 +129,13 @@ def observations(raw, original, protocol, records, baseline, folder=None):
 
 
 def examples(raw, protocol, folder=None, *, copy=False):
-    """Keep the first designated pair as a loadable example without selecting a training seed."""
+    """Keep the first designated before/after pair and its matched joint control."""
     if copy and folder is None:
         raise ValueError("Copying needs the original files")
     init = protocol.INITS[0]
     model = protocol.gpu["candidate"][1]
     by_role = {r["role"]: r["sha256"] for r in raw["training"] if r["init"] == init}
-    for role in ("world", "physics"):
+    for role in ("world", "physics", "restart"):
         path = study.FOLDER / "stages" / f"{role}-{model}-{init}.npz"
         if copy:
             source = motion.checkpoint(folder / role, model, init)
@@ -167,6 +174,12 @@ def report(summary, protocol):
         "the second half from scratch. Physics then zero reloads the same",
         "motion checkpoint but compares the alternatives against zero drive.",
         "All four follow the same order of batches in the second half.",
+        "",
+        "Equal update counts took different amounts of GPU time. The median",
+        f"training time across twelve seeds was {summary['train_seconds']['physics']:.2f} seconds for Physics first,",
+        f"{summary['train_seconds']['restart']:.2f} for Restart and {summary['train_seconds']['cold']:.2f} for Cold. Each duration includes",
+        "all updates in that schedule. Data generation, setup, saving and",
+        "evaluation are excluded. Timing plays no part in selection.",
         "",
         "## Gains from physics first",
         "",
@@ -336,7 +349,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--verify", type=Path, help="Local fresh directory including additional phases")
-    parser.add_argument("--install", action="store_true", help="Copy the first two stage examples from --verify")
+    parser.add_argument(
+        "--install", action="store_true", help="Copy the first stage pair and its matched joint control from --verify"
+    )
     args = parser.parse_args()
     if args.install and (args.check or not args.verify):
         parser.error("--install requires --verify and cannot be used with --check")

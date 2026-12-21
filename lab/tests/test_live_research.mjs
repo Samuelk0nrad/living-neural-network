@@ -9,6 +9,7 @@ const groups = {
   "Round 7 · Model size": ["r7-small", "r7-medium", "r7-attention", "r7-large-attention", "r7-wide-base"],
   "Round 7 · Sensors and goals": ["r7-sensors", "r7-goals", "r7-mirror"],
   "Round 8 · Training on alternatives": ["r8-pairs", "r8-soft", "r8-regret", "r8-effects", "r8-zero", "r8-original"],
+  "Round 8 · Training stages": ["r8-physics", "r8-world", "r8-restart"],
   "Round 7 · Memory": ["r7-history8", "r7-history32", "r7-history128", "r7-transformer"],
 };
 const demos = Object.values(groups).flat();
@@ -109,7 +110,7 @@ test("the two widest quadcopter controllers distinguish elapsed time from simula
   assert.doesNotMatch(researchDemo(menu, trial({ ...pair, reference: "r7-small" })).text, /slower/);
 });
 
-test("all seven Round 7 and six Round 8 presets are selectable and match the live guides", () => {
+test("all seven Round 7 and nine Round 8 presets are selectable and match the live guides", () => {
   const guide = [7, 8]
     .map((round) => readFileSync(new URL(`../../research/round-${round}/live.md`, import.meta.url), "utf8"))
     .join("\n");
@@ -120,7 +121,7 @@ test("all seven Round 7 and six Round 8 presets are selectable and match the liv
     }),
   );
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r7-")).length, 7);
-  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r8-")).length, 6);
+  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r8-")).length, 9);
   for (const [model, reference] of [
     ["r8-pairs", "r8-zero"],
     ["candidate", "r8-original"],
@@ -131,6 +132,6 @@ test("all seven Round 7 and six Round 8 presets are selectable and match the liv
     const params = links.get(model);
     assert.ok(params, model);
     assert.equal(params.get("stop"), "1");
-    assert.deepEqual(specification(menu, params), { model, ...options, seed: 44004, method: "frozen" });
+    assert.deepEqual(specification(menu, params), { model, seed: 44004, ...options, method: "frozen" });
   }
 });
