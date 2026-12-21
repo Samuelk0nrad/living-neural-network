@@ -74,6 +74,12 @@ def predict(past, action, valid, weights, mode):
 
 def scores(history, past, readings, weights, eye, penalty, *, exponent=None):
     """Solve once per real prefix. No imagined action can change the fitted weights."""
+    rewards = history[:, -LOCAL:, -2:-1]
+    return score_streams(history, past, readings, weights, eye, penalty, rewards, exponent=exponent).squeeze(-1)
+
+
+def score_streams(history, past, readings, weights, eye, penalty, rewards, *, exponent=None):
+    """One ridge system per prefix, one right-hand side per reward stream."""
     slope, bias, out, intercept, w, b, v = weights[-7:]
     sensors = readings.shape[-1]
     movement = past[:, -LOCAL:, -sensors:].transpose(1, 2)
@@ -95,16 +101,16 @@ def scores(history, past, readings, weights, eye, penalty, *, exponent=None):
     measured = features[:, :LOCAL] * valid
     design = torch.cat((measured, valid), dim=-1)
     kernel = design @ design.transpose(1, 2) + penalty * eye
-    error = (history[..., -2] - prior[:, :LOCAL]) * valid.squeeze(-1)
+    error = (rewards - prior[:, :LOCAL, None]) * valid
     # solve_ex avoids the device synchronization of solve. Each kernel is
     # positive definite by construction, including completely empty prefixes.
-    alpha, _ = torch.linalg.solve_ex(kernel, error[..., None])
+    alpha, _ = torch.linalg.solve_ex(kernel, error)
     correction = design.transpose(1, 2) @ alpha
-    return prior[:, LOCAL:] + (features[:, LOCAL:] @ correction[:, :-1]).squeeze(-1) + correction[:, -1]
+    return prior[:, LOCAL:, None] + features[:, LOCAL:] @ correction[:, :-1] + correction[:, -1:]
 
 
-def objective(weights, batch, mode, eye, *, penalty=0.01, strength=60.0, details=False, exponent=None):
-    packed, actions, target = batch
+def forecast_pair(weights, packed, actions, target, mode):
+    """Hold each of two commands twice. Both reward labels use the same predicted readings."""
     n, m = actions.shape[0], actions.shape[-1]
     sensors = target.shape[-1] - 1
     split = m + sensors
@@ -124,10 +130,16 @@ def objective(weights, batch, mode, eye, *, penalty=0.01, strength=60.0, details
     forecasts = torch.stack((first, first + second), dim=1).reshape(n, 4, sensors)
     measured = target[..., :-1].cumsum(dim=2).reshape(n, 4, sensors)
     residual = forecasts - measured / SCALE
-    predicted = scores(history, past, now[:, None] + SCALE * forecasts, weights, eye, penalty, exponent=exponent)
-    error = predicted - target[..., -1].reshape(n, 4)
-    gap = (error[:, :2] - error[:, 2:]).sum(-1) * 0.25
     motion_loss = ((1 + residual.square()).sqrt() - 1).mean()
+    return history, past, now[:, None] + SCALE * forecasts, forecasts, motion_loss
+
+
+def objective(weights, batch, mode, eye, *, penalty=0.01, strength=60.0, details=False, exponent=None):
+    packed, actions, target = batch
+    history, past, readings, forecasts, motion_loss = forecast_pair(weights, packed, actions, target, mode)
+    predicted = scores(history, past, readings, weights, eye, penalty, exponent=exponent)
+    error = predicted - target[..., -1].reshape(len(target), 4)
+    gap = (error[:, :2] - error[:, 2:]).sum(-1) * 0.25
     loss = motion_loss + 0.5 * (error.square().mean() + strength * gap.square().mean())
     return (loss, forecasts, predicted) if details else loss
 
@@ -141,7 +153,7 @@ def rates(steps, rate):
 class Trainer:
     """One CUDA graph per layout. Capture and warm-up leave the optimizer pristine."""
 
-    def __init__(self, model, device="cuda", dtype=torch.float32, *, pooling="sqrt"):
+    def __init__(self, model, device="cuda", dtype=torch.float32, *, pooling="sqrt", step_power=None, twins=None):
         self.model = model
         self.history = model.history
         self.penalty = model.penalty
@@ -149,6 +161,11 @@ class Trainer:
         self.pooling = pooling
         if pooling not in ("sqrt", "mean", "scalar", "features"):
             raise ValueError("Unknown reward pooling rule")
+        if twins not in (None, "labels", "contrast"):
+            raise ValueError("Unknown paired reward objective")
+        if sum((pooling != "sqrt", step_power is not None, twins is not None)) > 1:
+            raise ValueError("Change only one trained component per comparison")
+        self.twins = twins
         learned = pooling in ("scalar", "features")
         size = 1 if pooling == "scalar" else model.weights[-7].size
         if len(model.weights) != len(model.dynamics.weights) + 7 + int(learned) or (
@@ -162,6 +179,12 @@ class Trainer:
         self.eye = torch.eye(LOCAL, device=device, dtype=dtype)
         self.shapes = [a.shape for a in model.weights]
         self.sizes = [a.size for a in model.weights]
+        self.step_factors = None
+        if step_power is not None:
+            from .width import multipliers
+
+            factors = np.repeat(multipliers(model, step_power), self.sizes)
+            self.step_factors = torch.as_tensor(factors, device=device, dtype=dtype)
         self.vector = torch.tensor(
             np.concatenate([w.ravel() for w in model.weights]), device=device, dtype=dtype, requires_grad=True
         )
@@ -178,24 +201,34 @@ class Trainer:
         batch = tuple(x.index_select(0, index) for x in self.data[layout])
         weights = self.weights()
         exponent = weights[-8] if self.pooling in ("scalar", "features") else self.fixed_exponent
-        loss = objective(weights, batch, self.mode, self.eye, penalty=self.penalty, exponent=exponent)
+        if self.twins is None:
+            loss = objective(weights, batch, self.mode, self.eye, penalty=self.penalty, exponent=exponent)
+        else:
+            from . import twin_loss
+
+            loss = twin_loss.objective(weights, batch, self.mode, self.eye, penalty=self.penalty, variant=self.twins)
         (g,) = torch.autograd.grad(loss, self.vector)
         with torch.no_grad():
             self.trace.index_copy_(0, self.cursor, loss.reshape(1))
             self.mean.mul_(0.9).add_(g, alpha=0.1)
             self.square.mul_(0.999).addcmul_(g, g, value=0.001)
             update = self.rates.index_select(0, self.cursor) * self.mean / (self.square.sqrt() + 1e-8)
+            if self.step_factors is not None:
+                update.mul_(self.step_factors)
             self.vector.sub_(update)
             self.cursor.add_(1)
 
     def prepare(self, data, schedule, *, rate=0.002, capture=True):
         if not data or not schedule or not 0 < rate < np.inf:
             raise ValueError("Expected complete training batches and positive rate")
-        if any(len(b) != 3 or b[0].ndim != 3 or b[0].shape[1] != self.history + 1 for b in data):
+        fields = 3 if self.twins is None else 4
+        if any(len(b) != fields or b[0].ndim != 3 or b[0].shape[1] != self.history + 1 for b in data):
             raise ValueError("Training data does not match model history")
         lengths = {len(b[0]) for b in data}
-        if len(lengths) != 1 or any(len(b) != 3 or any(len(v) != len(b[0]) for v in b) for b in data):
+        if len(lengths) != 1 or any(any(len(v) != len(b[0]) for v in b) for b in data):
             raise ValueError("Expected matching layouts")
+        if self.twins is not None and any(b[3].shape != (len(b[0]), LOCAL + 4) for b in data):
+            raise ValueError("Expected twelve alternative reward labels per fork")
         order, indices = zip(*schedule, strict=True)
         rows = np.stack(indices)
         if (

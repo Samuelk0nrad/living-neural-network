@@ -121,7 +121,20 @@ def prepare(init):
     return data, hashes
 
 
-def fit(init, case, folder, data, hashes, *, updates=motion.UPDATES, schedule=None, factory=model, pooling="sqrt"):
+def fit(
+    init,
+    case,
+    folder,
+    data,
+    hashes,
+    *,
+    updates=motion.UPDATES,
+    schedule=None,
+    factory=model,
+    pooling="sqrt",
+    step_power=None,
+    twins=None,
+):
     import torch
 
     from . import accelerated
@@ -140,7 +153,7 @@ def fit(init, case, folder, data, hashes, *, updates=motion.UPDATES, schedule=No
     torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
     start = perf_counter()
-    trainer = accelerated.Trainer(net, pooling=pooling)
+    trainer = accelerated.Trainer(net, pooling=pooling, step_power=step_power, twins=twins)
     trainer.prepare(examples, plan[:updates], rate=RATE)
     torch.cuda.synchronize()
     ready = perf_counter()
@@ -161,6 +174,11 @@ def fit(init, case, folder, data, hashes, *, updates=motion.UPDATES, schedule=No
         "data": hashes[blocks],
         "losses": trace.astype(float).reshape(8, -1).mean(1).tolist(),
     }
+    if step_power is not None:
+        row["step_power"] = step_power
+    if twins is not None:
+        row["twins"] = twins
+        row["original_data"] = hashes["original"]
     timing = {
         "init": init,
         "case": case,
