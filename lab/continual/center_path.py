@@ -59,9 +59,11 @@ class PairLoss:
         now = packed[:, 0, -1, motors:split]
         memory = packed[:, 0, :-1, split:]
         dynamics = self.model.dynamics
-        first, cache1 = dynamics._forward(past, actions[:, 0])
+        valid = memory[..., -1]
+        first, cache1 = dynamics._forward(past, actions[:, 0], valid=valid)
         updated = advance(past, actions[:, 0], SCALE * first)
-        second, cache2 = dynamics._forward(updated, actions[:, 1])
+        next_valid = np.concatenate((valid[:, 1:], np.ones_like(valid[:, :1])), axis=1)
+        second, cache2 = dynamics._forward(updated, actions[:, 1], valid=next_valid)
 
         # Score the two endpoints equally in a single batch. Both use the same
         # measured prefix. The second row's recorded history is never read.

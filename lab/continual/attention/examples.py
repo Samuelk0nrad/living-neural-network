@@ -50,16 +50,17 @@ def prepare(model, packed, actions, labels):
     split = m + s
     past = packed[:, -model.history - 1 : -1, :split]
     memory = packed[:, :-1, split:]
+    valid = memory[..., -1]
     now = packed[:, -1, m:split]
     repeated = np.repeat(past, 2, axis=0)
+    prefix = np.repeat(valid[:, -model.history :], 2, axis=0)
     plans = np.repeat(actions.reshape(2 * n, 1, m), 2, axis=1)
-    motion = model.dynamics.rollout(repeated, plans).cumsum(axis=1)
+    motion = model.dynamics.rollout(repeated, plans, valid=prefix).cumsum(axis=1)
     proposed = now[:, None] + motion.reshape(n, 4, s)
     gain, _ = model._gain(past, s)
     base, x = trust.features(model, memory[..., :-2], gain[:, None])
     prior, y = trust.features(model, proposed, gain[:, None])
     gram = x @ x.swapaxes(-1, -2) + 1
-    valid = memory[..., -1]
     reward = memory[..., -2]
     query = y @ x.swapaxes(-1, -2)
     return {

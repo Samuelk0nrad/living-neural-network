@@ -46,7 +46,9 @@ class PortPredictor:
             raise ValueError("Provide one history or one history per command")
         return past, actions
 
-    def _forward(self, past, actions):
+    def _forward(self, past, actions, *, valid=None, extra=None):
+        # A dense projection already treats zero padding as zero contribution.
+        # Models that normalize across time also need the explicit validity mask.
         ws, bs, context, wm, bm, wa, ba, out, bias = self.weights
         motors = actions.shape[1]
         sensors = past.shape[2] - motors
@@ -64,12 +66,13 @@ class PortPredictor:
         motor = np.tanh(u @ wm + bm).reshape(len(past), motors, self.width)
         command = np.tanh(actions[..., None] * wa + ba)
         message = (motor * command).sum(axis=1) / np.sqrt(motors)
-        hidden = np.tanh(local + shared[:, None] + gain * message[:, None])
+        drive = local + shared[:, None] + gain * message[:, None]
+        hidden = np.tanh(drive if extra is None else drive + extra)
         return hidden @ out + bias, (x, u, state, gain, motor, actions, command, message, hidden)
 
-    def predict(self, past, actions):
+    def predict(self, past, actions, *, valid=None):
         """Return (batch, sensors) deltas. One history can serve many candidates."""
-        predicted, _ = self._forward(*self._inputs(past, actions))
+        predicted, _ = self._forward(*self._inputs(past, actions), valid=valid)
         return SCALE * predicted
 
     def loss_and_gradients(self, past, actions, delta):
@@ -121,21 +124,34 @@ class PortPredictor:
             return gradients, np.concatenate((du, dx), axis=1).swapaxes(1, 2)
         return gradients
 
-    def rollout(self, past, commands):
-        """Predict raw (batch, steps, sensors) changes on private, imagined histories."""
+    def rollout(self, past, commands, *, valid=None):
+        """Predict raw (batch, steps, sensors) changes on private, imagined histories.
+
+        For a padded prefix pass one validity bit per row, shared or per
+        history. Omission denotes a full history, including real zero rows.
+        Each imagined transition becomes available to the following forecast.
+        """
         commands = np.asarray(commands, dtype=float)
         if commands.ndim != 3 or not commands.shape[1]:
             raise ValueError("Expected (batch, steps, motors) with at least one step")
         batch, steps, motors = commands.shape
         past, _ = self._inputs(past, commands[:, 0])
+        if valid is not None:
+            valid = np.asarray(valid)
+            if valid.shape not in ((self.history,), (1, self.history), past.shape[:2]):
+                raise ValueError("Expected one validity bit per history row")
+            if not np.all((valid == 0) | (valid == 1)):
+                raise ValueError("History validity must be binary")
         changes = np.empty((batch, steps, past.shape[2] - motors))
         imagined = np.empty((batch, *past.shape[1:]))
         for step in range(steps):
             action = commands[:, step]
-            changes[:, step] = self.predict(past, action)
+            changes[:, step] = self.predict(past, action, valid=valid)
             if step + 1 < steps:
                 imagined[:, :-1] = past[:, 1:]
                 imagined[:, -1, :motors] = action
                 imagined[:, -1, motors:] = np.clip(changes[:, step] / SCALE, -4, 4)
                 past = imagined
+                if valid is not None:
+                    valid = np.concatenate((valid[..., 1:], np.ones_like(valid[..., :1])), axis=-1)
         return changes

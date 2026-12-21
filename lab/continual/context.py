@@ -153,7 +153,7 @@ class ContextPredictor(ValuePredictor):
             dx = dz[..., None] * self.importance[2] * (1 - h**2)
             gradients.extend(
                 [
-                    motion.reshape(-1, self.history).T @ dx.reshape(-1, dx.shape[-1]),
+                    motion.reshape(-1, motion.shape[-1]).T @ dx.reshape(-1, dx.shape[-1]),
                     dx.sum(axis=(0, 1)),
                     (h * dz[..., None]).sum(axis=(0, 1)),
                 ]
@@ -176,13 +176,15 @@ class ContextAgent(ValueAgent):
         """Use the same real evidence for every imagined decision in the plan."""
         past, readings = self.past, observation[:-1]
         adjustment = self.model.adjust(self.memory[-self.model.reward_window :], self.past)
+        valid = self.memory[-self.model.history :, -1]
         scores = np.empty((len(candidates), horizon))
         for t in range(horizon):
-            delta = self.model.dynamics.predict(past, candidates)
+            delta = self.model.dynamics.predict(past, candidates, valid=valid)
             readings = readings + delta
             scores[:, t] = self.model.score(readings, adjustment)
             if t + 1 < horizon:
                 past = advance(past, candidates, delta)
+                valid = np.append(valid[1:], 1.0)
         return scores
 
     def observe(self, action, change, *, before):

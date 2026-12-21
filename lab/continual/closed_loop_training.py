@@ -57,6 +57,8 @@ def forecasts(net, past, memory, readings, candidates):
     n, choices, motors = candidates.shape
     sensors = readings.shape[1]
     gain, _ = net._gain(past, sensors)
+    prefix = memory[:, -net.history :, -1]
+    memory = memory[:, -net.reward_window :]
     codes, alpha, saved = net._fit(memory, gain[:, None])
     valid, prior = saved[1], saved[-2]
     count = np.maximum(1, valid.sum(axis=1, keepdims=True))
@@ -73,7 +75,9 @@ def forecasts(net, past, memory, readings, candidates):
     weights *= scale[:, None]
 
     held = candidates.reshape(-1, 1, motors).repeat(2, axis=1)
-    delta = net.dynamics.rollout(past.repeat(choices, axis=0), held).reshape(n, choices, 2, sensors)
+    delta = net.dynamics.rollout(past.repeat(choices, axis=0), held, valid=prefix.repeat(choices, axis=0)).reshape(
+        n, choices, 2, sensors
+    )
     delta[:, :, 0] += readings[:, None]
     delta[:, :, 1] += delta[:, :, 0]
     values, _, features, _ = net._features(delta.reshape(n, -1, sensors), gain[:, None])
