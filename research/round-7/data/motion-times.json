@@ -1,0 +1,464 @@
+[
+  {
+    "case": "original",
+    "init": 340,
+    "sha256": "6155f5792c55a7108dd2065f24f7ce4d08c74658a1e0a3015e26d558cfb2eca7",
+    "training_cpu_s": 84.778532962,
+    "assessment_cpu_s": 57.25682398000001
+  },
+  {
+    "case": "original",
+    "init": 341,
+    "sha256": "dae51b67fdbf2b38bd9289f4ee452d6a12fa00d5a504c27efb022073f08b256a",
+    "training_cpu_s": 42.348141964,
+    "assessment_cpu_s": 57.674297131
+  },
+  {
+    "case": "original",
+    "init": 342,
+    "sha256": "eaf6f65162c8d96a8fbc4a7f9ace23cfdd98cb1c629bc762dfbd7887aaedca7f",
+    "training_cpu_s": 84.669465262,
+    "assessment_cpu_s": 57.229554057000016
+  },
+  {
+    "case": "original",
+    "init": 343,
+    "sha256": "ab4279c6471c52ea7202d56a360a44eb0f795d39cb34086083ebf385829bc1e3",
+    "training_cpu_s": 60.902674751,
+    "assessment_cpu_s": 57.482577594999995
+  },
+  {
+    "case": "original",
+    "init": 344,
+    "sha256": "f38c9ff6eec69b681f97c7f2d990f026d6ad7beb910832629f20f4adc28adf0b",
+    "training_cpu_s": 51.834558341,
+    "assessment_cpu_s": 19.047359377
+  },
+  {
+    "case": "original",
+    "init": 345,
+    "sha256": "094f6e1c4f7196651ce633f1250c0532a80ce4afbd58028a45616dab2b5a6f88",
+    "training_cpu_s": 84.483436044,
+    "assessment_cpu_s": 56.85630698600001
+  },
+  {
+    "case": "attention",
+    "init": 340,
+    "sha256": "6159a5de434a032f6c0e6e25aa479bb95b2742ae4c93eb9847427348d57fe28c",
+    "training_cpu_s": 92.175740663,
+    "assessment_cpu_s": 73.02452529300001
+  },
+  {
+    "case": "attention",
+    "init": 341,
+    "sha256": "f3c3b8921ba2a75a4a317fb5ceeeb4e53c3bdd9495842cab85fce110960f10a0",
+    "training_cpu_s": 89.087460968,
+    "assessment_cpu_s": 72.621471072
+  },
+  {
+    "case": "attention",
+    "init": 342,
+    "sha256": "7c201b9d6105b95abfb718f26dd33dd16eebf9ef51d23a0cb0a9ec0653f4044f",
+    "training_cpu_s": 38.831001859,
+    "assessment_cpu_s": 28.673337912999997
+  },
+  {
+    "case": "attention",
+    "init": 343,
+    "sha256": "13524ca2b700068d5fd16cf5fa9170942dac2cb7469898660b69348ea723a659",
+    "training_cpu_s": 66.373023845,
+    "assessment_cpu_s": 71.013599682
+  },
+  {
+    "case": "attention",
+    "init": 344,
+    "sha256": "dfc152c23c3120f6a2290a692030ba6e396b887d19502d2e49e35060209e731b",
+    "training_cpu_s": 47.289060647,
+    "assessment_cpu_s": 57.145093276
+  },
+  {
+    "case": "attention",
+    "init": 345,
+    "sha256": "31333d224c996386ed3d783dd8be896a44526940f92230df1f47bc9e2c133cda",
+    "training_cpu_s": 53.046550719,
+    "assessment_cpu_s": 35.789406705999994
+  },
+  {
+    "case": "signed",
+    "init": 340,
+    "sha256": "c37a84f75b055e91403feb76cf9b607ebc69897de892b353f48d2488dbc5766d",
+    "training_cpu_s": 95.369306916,
+    "assessment_cpu_s": 71.84480466400001
+  },
+  {
+    "case": "signed",
+    "init": 341,
+    "sha256": "12b4f9ba9a2bc9b60e6a6d0d659fe07f86ab25dfeeee443789857c7089cab3d0",
+    "training_cpu_s": 69.701121154,
+    "assessment_cpu_s": 74.81416077
+  },
+  {
+    "case": "signed",
+    "init": 342,
+    "sha256": "19b90e5fbb5657307f10e94d476d3059901e57778677d41a45b66d72911d6a2d",
+    "training_cpu_s": 37.228693289999995,
+    "assessment_cpu_s": 33.01336977999999
+  },
+  {
+    "case": "signed",
+    "init": 343,
+    "sha256": "e3406ce78446ed87c69499d1b035cdb041d59866af1c9d78c1e8b87dadc66cc4",
+    "training_cpu_s": 39.758490056,
+    "assessment_cpu_s": 25.778252877
+  },
+  {
+    "case": "signed",
+    "init": 344,
+    "sha256": "c4505af8b34d8914e8cc6371a296bdebbbe0ac72d79e67e5e0828968ed19f356",
+    "training_cpu_s": 94.77373756100002,
+    "assessment_cpu_s": 75.36043791999998
+  },
+  {
+    "case": "signed",
+    "init": 345,
+    "sha256": "e04a1578afca47adebb8ebcf8ede8fb62a20913a917652a53a8e0bf6e524ddf4",
+    "training_cpu_s": 83.81073078899999,
+    "assessment_cpu_s": 31.823838404000014
+  },
+  {
+    "case": "wide",
+    "init": 340,
+    "sha256": "e497fe4dabe42c040e9239ffbf10cf095b7bd18cf70f05100803464b05b4b5ed",
+    "training_cpu_s": 58.711447183000004,
+    "assessment_cpu_s": 31.164998064999992
+  },
+  {
+    "case": "wide",
+    "init": 341,
+    "sha256": "1aa659482a99ccc51e602e801240702f0a2117805068e7e219c3d265259445d1",
+    "training_cpu_s": 109.60621401799997,
+    "assessment_cpu_s": 93.32811262800001
+  },
+  {
+    "case": "wide",
+    "init": 342,
+    "sha256": "011382678e122f61a37f25b8825c769c8cb8b8ec220c851202936b9116b5e76a",
+    "training_cpu_s": 39.847122411000015,
+    "assessment_cpu_s": 31.188516349999986
+  },
+  {
+    "case": "wide",
+    "init": 343,
+    "sha256": "c7500d61d390adffd0b03055c5be31eb4b109419c00046b48bf329ddb8306216",
+    "training_cpu_s": 113.21033342500002,
+    "assessment_cpu_s": 54.15339162700002
+  },
+  {
+    "case": "wide",
+    "init": 344,
+    "sha256": "300d242fc0bdcd7bd7a819d3d8b6c731a8caf19a6fed48b41551ae1ae622aec0",
+    "training_cpu_s": 47.110683738999995,
+    "assessment_cpu_s": 26.833650847
+  },
+  {
+    "case": "wide",
+    "init": 345,
+    "sha256": "cc240c00ef093dca87e0823c4a251218c40a7ced706708c17d4a8d121c941322",
+    "training_cpu_s": 113.901582693,
+    "assessment_cpu_s": 93.56867241200001
+  },
+  {
+    "case": "wide-attention",
+    "init": 340,
+    "sha256": "95d248d694d2696f4a5fc30958b792912f385dacd9b0019aa3b900c2a5470ec3",
+    "training_cpu_s": 48.95273222899999,
+    "assessment_cpu_s": 35.73861695100001
+  },
+  {
+    "case": "wide-attention",
+    "init": 341,
+    "sha256": "9cff1907c4e9c358d146c165a6ec2dc71adea801bebc295d17f9e577370b4c5d",
+    "training_cpu_s": 131.46097469299997,
+    "assessment_cpu_s": 101.35718175199997
+  },
+  {
+    "case": "wide-attention",
+    "init": 342,
+    "sha256": "8122e1918f6b1e945ed93df0d38a3c36267a29b7a7f9767a2a64b188c3eb3ed8",
+    "training_cpu_s": 64.43594805000001,
+    "assessment_cpu_s": 40.95712319699999
+  },
+  {
+    "case": "wide-attention",
+    "init": 343,
+    "sha256": "7508e273a4351c45c7a82d89e4d79df3304cb10af5368e94f250988104cc232b",
+    "training_cpu_s": 128.500494975,
+    "assessment_cpu_s": 108.03880109700003
+  },
+  {
+    "case": "wide-attention",
+    "init": 344,
+    "sha256": "6eb7132414a80d7c7a19492e37b30402ed1f3c724a3d4f120767e451ca8aba2f",
+    "training_cpu_s": 69.64874875699999,
+    "assessment_cpu_s": 48.70277647300003
+  },
+  {
+    "case": "wide-attention",
+    "init": 345,
+    "sha256": "12d19bd8fd3d7934faf57d16613b0bf545fee6f800b95978b28589e443486848",
+    "training_cpu_s": 92.49068430100002,
+    "assessment_cpu_s": 107.10349808500001
+  },
+  {
+    "case": "wide-signed",
+    "init": 340,
+    "sha256": "0f45ad835091ae900c154626e3df5250466221c18ab29b84dc9fd5191493ae09",
+    "training_cpu_s": 129.183105005,
+    "assessment_cpu_s": 107.99864574100002
+  },
+  {
+    "case": "wide-signed",
+    "init": 341,
+    "sha256": "306e35aa16aad79b9956e17a50b08c6900b063b52d799ac2008644091699200d",
+    "training_cpu_s": 51.64117082499999,
+    "assessment_cpu_s": 56.226088463999986
+  },
+  {
+    "case": "wide-signed",
+    "init": 342,
+    "sha256": "61fd0d21cd0cffbb28bc4cfafb25e5b2ad5cb35bce98305aa2c03f078bd9734a",
+    "training_cpu_s": 60.858137708999976,
+    "assessment_cpu_s": 42.849845819999985
+  },
+  {
+    "case": "wide-signed",
+    "init": 343,
+    "sha256": "68eac9840049c4cd673aa1dca2db2cdaaa79a2bde3526bdae08d120fb8b278ff",
+    "training_cpu_s": 51.64291707900003,
+    "assessment_cpu_s": 36.83576889200003
+  },
+  {
+    "case": "wide-signed",
+    "init": 344,
+    "sha256": "b6b8d1fe5798cd71ef1d67bac453c88fbcbd38b1f9a650fbad6be7718f090f5a",
+    "training_cpu_s": 128.224966398,
+    "assessment_cpu_s": 110.23773404999997
+  },
+  {
+    "case": "wide-signed",
+    "init": 345,
+    "sha256": "55ddab97a2765993c60d6b9c38291fb1036e44e7046101b9467fc121717e39ef",
+    "training_cpu_s": 115.17650005300004,
+    "assessment_cpu_s": 108.98245192299999
+  },
+  {
+    "case": "long-original",
+    "init": 340,
+    "sha256": "95ac8ed3a14242bde66248c8de3d2edde79d6745f9028554120d3fb3d3ce5090",
+    "training_cpu_s": 47.10876510600002,
+    "assessment_cpu_s": 31.888303133000022
+  },
+  {
+    "case": "long-original",
+    "init": 341,
+    "sha256": "9661fc04f86764918a89ecc4f0e07d989aea4b083a05565b84c0578f073e26db",
+    "training_cpu_s": 36.52182943899999,
+    "assessment_cpu_s": 25.56799347399999
+  },
+  {
+    "case": "long-original",
+    "init": 342,
+    "sha256": "85efe4b614f68e49c35c49d96e7a85e07cf70bbb2738a6750bba4c9477937b1d",
+    "training_cpu_s": 44.28268978900002,
+    "assessment_cpu_s": 19.248858816999984
+  },
+  {
+    "case": "long-original",
+    "init": 343,
+    "sha256": "d99eda0d72783eed70c43002ceece098b5a3dd5ffede8324fba19b429c57dfc1",
+    "training_cpu_s": 39.45241519699999,
+    "assessment_cpu_s": 27.243774916999996
+  },
+  {
+    "case": "long-original",
+    "init": 344,
+    "sha256": "0585a75aef1a75040e110da0ff0c383be0aca4a0fe116fe33ceb48a313dfd252",
+    "training_cpu_s": 66.17541284099997,
+    "assessment_cpu_s": 57.56334178499998
+  },
+  {
+    "case": "long-original",
+    "init": 345,
+    "sha256": "7ba6ddf35390816c63853c03da3065d2b9946318d4e35a5549508bd9a6fc9e59",
+    "training_cpu_s": 42.66809149300002,
+    "assessment_cpu_s": 24.741166281000005
+  },
+  {
+    "case": "long-attention-8",
+    "init": 340,
+    "sha256": "1230ef5c4fb4c092cccf3342a94ec18819cf5bb5f8bdced49773676d4d76332f",
+    "training_cpu_s": 97.80726687999999,
+    "assessment_cpu_s": 77.16320318999999
+  },
+  {
+    "case": "long-attention-8",
+    "init": 341,
+    "sha256": "4e0df88020f78ed914335e2e70262bddf1edd5abbcb9a1631071e4ee2e9f1450",
+    "training_cpu_s": 88.047943073,
+    "assessment_cpu_s": 77.46717601400007
+  },
+  {
+    "case": "long-attention-8",
+    "init": 342,
+    "sha256": "1eb41ca87130b7e49611608f9a065c1d2fff112496bf6ea98920aedfa3e09ad8",
+    "training_cpu_s": 54.43101996199999,
+    "assessment_cpu_s": 42.89913133499999
+  },
+  {
+    "case": "long-attention-8",
+    "init": 343,
+    "sha256": "7e2804a21e63fc34b915c18b98cd4d202a2a4f4e76c3795dca5636c421778098",
+    "training_cpu_s": 55.61511255800002,
+    "assessment_cpu_s": 37.13177038200001
+  },
+  {
+    "case": "long-attention-8",
+    "init": 344,
+    "sha256": "49c6b10f9760c6ddf367c593efa8c41d06e9c46e4781b9b0e76bd8feae23e9df",
+    "training_cpu_s": 55.10208104700001,
+    "assessment_cpu_s": 59.623704255999996
+  },
+  {
+    "case": "long-attention-8",
+    "init": 345,
+    "sha256": "5889b029e9442d3453c498326fcef6841a31c00742340d5cbd55c3f55d3f4075",
+    "training_cpu_s": 93.81370386099996,
+    "assessment_cpu_s": 76.41537891899998
+  },
+  {
+    "case": "long-attention-32",
+    "init": 340,
+    "sha256": "a723fb1ff2e6719b954befe47c24904c87e536fbd0814da7684f730590288fed",
+    "training_cpu_s": 104.574467288,
+    "assessment_cpu_s": 38.208296625
+  },
+  {
+    "case": "long-attention-32",
+    "init": 341,
+    "sha256": "1731f31fa940bd725b96cd035162ed39388924799a2049c7b4ef7bb3177cb3dc",
+    "training_cpu_s": 54.934683597,
+    "assessment_cpu_s": 46.70815249899999
+  },
+  {
+    "case": "long-attention-32",
+    "init": 342,
+    "sha256": "338358163c5a399cfa29173d35f7c60b7bc5f443fd0b9286220b83fde1d1c5f0",
+    "training_cpu_s": 104.76342878700007,
+    "assessment_cpu_s": 45.28999757299994
+  },
+  {
+    "case": "long-attention-32",
+    "init": 343,
+    "sha256": "bca8825c8ec90021705114377f0618f5953cd219143bc331aafc7ef595e39b71",
+    "training_cpu_s": 86.23276419400003,
+    "assessment_cpu_s": 52.70053004099998
+  },
+  {
+    "case": "long-attention-32",
+    "init": 344,
+    "sha256": "9a01214233bf768ff8dcf19aea800c8b924efd5029e62a07e4d1c79a7af1da6a",
+    "training_cpu_s": 52.70249359500002,
+    "assessment_cpu_s": 75.18528947200002
+  },
+  {
+    "case": "long-attention-32",
+    "init": 345,
+    "sha256": "ff603c1a341f041bf233e805b22622a9e83a8e25ab7d1cd0962eed03fccb5d39",
+    "training_cpu_s": 103.50755420800004,
+    "assessment_cpu_s": 66.85661795600004
+  },
+  {
+    "case": "long-signed-8",
+    "init": 340,
+    "sha256": "56a19cb081a5399facea78f3100681d5218ec21e7dfe8eb0355a16e7a68fab07",
+    "training_cpu_s": 53.70122610800007,
+    "assessment_cpu_s": 28.31775570100001
+  },
+  {
+    "case": "long-signed-8",
+    "init": 341,
+    "sha256": "108f7a279cdb79eccf4e20b5d6f67b0ddef8fd5840685c6823bb28bf330feb52",
+    "training_cpu_s": 65.38247766399996,
+    "assessment_cpu_s": 30.428883078000013
+  },
+  {
+    "case": "long-signed-8",
+    "init": 342,
+    "sha256": "a65ede385763af12b118ff0576d506fc9b3dfb41b44f57fdff7224dab58b3eb6",
+    "training_cpu_s": 80.92141446099998,
+    "assessment_cpu_s": 70.29887977499993
+  },
+  {
+    "case": "long-signed-8",
+    "init": 343,
+    "sha256": "e4eab85e8c6cfa0d0c261dccb95d4a48fc16a7badecafdfdd7a40e9a88f9e942",
+    "training_cpu_s": 98.118084264,
+    "assessment_cpu_s": 41.48203290999993
+  },
+  {
+    "case": "long-signed-8",
+    "init": 344,
+    "sha256": "e06c6a5bc396684732f4c41cf0e96b9fbb17d7792edc861b75de876bc1198f40",
+    "training_cpu_s": 64.94155466899997,
+    "assessment_cpu_s": 78.98986004899996
+  },
+  {
+    "case": "long-signed-8",
+    "init": 345,
+    "sha256": "ae4877e34410852930ba377a60cbe2ec7065c4e4ca188082bf03d93479759928",
+    "training_cpu_s": 52.94662270599997,
+    "assessment_cpu_s": 57.60398483200004
+  },
+  {
+    "case": "long-signed-32",
+    "init": 340,
+    "sha256": "0bcf1f4e40f86e5703d3cbc86ef84feade73366205eb0548e2d7c2e9b5bca2be",
+    "training_cpu_s": 91.38642741300009,
+    "assessment_cpu_s": 28.36891097499995
+  },
+  {
+    "case": "long-signed-32",
+    "init": 341,
+    "sha256": "7fe5a9a1e67614dbad0adee4fe574d7b7f13bc9875b1a3d279bf0c99d878244a",
+    "training_cpu_s": 104.17701209999996,
+    "assessment_cpu_s": 31.72960776599996
+  },
+  {
+    "case": "long-signed-32",
+    "init": 342,
+    "sha256": "72b88ea7ed150d726e8d992e4c3ae079e2e346a7d519209ba4393aca3ee7f43b",
+    "training_cpu_s": 93.62373198700004,
+    "assessment_cpu_s": 29.806893275999983
+  },
+  {
+    "case": "long-signed-32",
+    "init": 343,
+    "sha256": "a3ea58c11b37a2f2008df0c5ebdfc817dbc1072b44f73e9c4810fe1ea8b9b9a6",
+    "training_cpu_s": 109.57517265599995,
+    "assessment_cpu_s": 31.594591801999968
+  },
+  {
+    "case": "long-signed-32",
+    "init": 344,
+    "sha256": "ef446772e99cc3231b1f85656b9c6e05e3e8fa46a771a9a7445f6e1d95b63d9e",
+    "training_cpu_s": 97.03594513099995,
+    "assessment_cpu_s": 54.21202671399999
+  },
+  {
+    "case": "long-signed-32",
+    "init": 345,
+    "sha256": "705c5b635292088173d7e9a17a2b90e1c5218da260ecf417214e3b5fdcbe479c",
+    "training_cpu_s": 77.09677928099995,
+    "assessment_cpu_s": 56.92373918399994
+  }
+]

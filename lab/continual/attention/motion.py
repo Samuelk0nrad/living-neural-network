@@ -72,9 +72,9 @@ def save(net, path, case):
     part.replace(path)
 
 
-def load(path, case):
+def load(path, case, *, factory=model):
     """Only numeric parameters are restored. Apply the same inference calibration as in Round 6."""
-    net = model(0, case)
+    net = factory(0, case)
     with np.load(path, allow_pickle=False) as archive:
         if archive["case"].item() != case or len(archive) != len(net.weights) + 1:
             raise ValueError("Unexpected motion checkpoint")
