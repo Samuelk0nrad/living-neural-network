@@ -98,3 +98,29 @@ class SensorNormalizationTests(TestCase):
             for a, b, q, expected in zip(memory.numpy(), past.numpy(), queries.numpy(), score, strict=True):
                 weights = ContextPredictor.adjust(net, a, b)
                 np.testing.assert_allclose(net.score(q, weights), expected, rtol=1e-10, atol=1e-10)
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "Optional GPU training environment required")
+    def test_graph_replay_matches_cpu_steps_on_expanded_layouts(self):
+        import torch
+
+        if not torch.cuda.is_available():
+            self.skipTest("CUDA is unavailable")
+
+        from lab.continual.attention import accelerated, density_data
+        from lab.tests.test_attention_power import example
+
+        data = [example(sensors, motors) for sensors, motors in density_data.LAYOUTS["expanded"]]
+        plan = [(i % len(data), np.arange(4)) for i in range(12)]
+        for pooling, mode in (("mean", "original"), ("scalar", "signed"), ("features", "attention")):
+            with self.subTest(pool=pooling, predictor=mode):
+                saved = []
+                for device in ("cpu", "cuda"):
+                    net = density.Predictor(341, f"expanded-{pooling}-{mode}")
+                    trainer = accelerated.Trainer(net, device, torch.float64, pooling=pooling)
+                    trainer.prepare(data, plan, capture=device == "cuda")
+                    trace = trainer.train()
+                    if density.POOLS[pooling]:
+                        self.assertTrue(np.any(net.powers != 0.5))
+                    saved.append((trace, *net.weights))
+                for a, b in zip(*saved, strict=True):
+                    np.testing.assert_allclose(a, b, atol=1e-10, rtol=1e-10)
