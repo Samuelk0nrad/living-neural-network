@@ -1764,6 +1764,7 @@ export const notes = {
   "round-7/compute.md": "What changed at equal GPU training time?",
   "round-7/volume.md": "More simulated worlds or more practice?",
   "round-7/scale-confirm.md": "Testing signed movement on 12 new fits",
+  "round-7/physics-confirm.md": "Do changing motors help on 12 new fits?",
   "round-7/checkpoint-choice.md": "Comparing 84 live controller options",
   "round-7/memory.md": "Which rewards should the model trust?",
   "round-7/motion.md": "Learning how a command moves the body",

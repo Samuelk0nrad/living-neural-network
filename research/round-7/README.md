@@ -72,11 +72,32 @@ training data volumes and batch sizes.
   single CPU. None of the 216,000 warm decisions or 216 first decisions
   exceeded 80 ms. The worst warm decision took 73.531 ms on this system.
   Rendering and network transport are separate.
-- **Training physics.** [Changing motor directions](physics.md) during
-  a simulated life helped attention at both timings. Against the same
-  GPU model trained without the change, the mean gains were +0.0104 and
-  +0.0143. Against the CPU model the gains were larger, with several
-  other training differences.
+- **Experience.** At the same batch size, [eight times as many distinct
+  worlds](volume.md) failed the improvement rule for every model. The
+  most promising choice in this screen was a large attention model
+  that practiced on the same 32,768 worlds more often.
+
+## Did the gains survive retraining?
+
+Each comparison below uses its own twelve new pairs of training runs
+and 96 new simulation starts per body. Compare models **within each
+study** because the starts differ between studies. The comparison with
+the CPU control changes several things at once, including the training
+data and batch size.
+
+- **[Signed movement](scale-confirm.md).** Compared with Adaptive 8/16,
+  allowing past movements to reinforce or cancel helped under 40 ms
+  delay in all twelve pairs (+0.1073). Ordinary improvement was uncertain
+  (+0.0091, nine wins). There were 62 extra cart falls and six extra
+  quadcopter crashes in ordinary conditions. It also lost on the
+  reaction wheel.
+- **[Changing motor directions](physics-confirm.md).** The attention
+  model beat the Adaptive CPU control by +0.0261 and +0.0937. The
+  [initial evidence](physics.md) suggested that changing motor directions
+  during training helped. Compared with otherwise identical GPU training
+  on new seeds, the difference was +0.0006 with ordinary motors and
+  −0.0064 with delay. **The advantage of changing direction did not
+  repeat.**
 
 ## Where did attention help?
 
