@@ -11,7 +11,6 @@ from lab.continual import (
     planning_check,
     planning_schedule,
     practice_check,
-    ring,
     screen,
     selection,
     timed_goals,
@@ -155,7 +154,9 @@ class TimedGoalTests(unittest.TestCase):
             batch, single = cls(SEED), cls(SEED)
             for ticks in (4, 5):
                 poses = []
-                reward = batch.step(action, ticks=ticks, on_tick=lambda: poses.append(batch.view()))
+                reward = batch.step(
+                    action, ticks=ticks, on_tick=lambda poses=poses, batch=batch: poses.append(batch.view())
+                )
                 reference, scores = [], []
                 for _ in range(ticks):
                     scores.append(single.step(action, ticks=1))

@@ -1820,7 +1820,88 @@ button.bar-row[aria-pressed="true"] {
     grid-column: span 2;
     padding-inline: 4px;
   }
-  .toolbar .segments[aria-label="Model example"] button:nth-child(n + 4) {
-    grid-column: span 3;
+}
+
+/* Control study. Keep the held-out tray visibly separate from the seven-body mean. */
+.latest .toolbar {
+  margin: 14px 0;
+}
+.latest .bar-row {
+  min-height: 41px;
+}
+.latest .bar-row[data-value="tray"] {
+  margin-top: 6px;
+  border-top: 1px dashed #b6c6bd;
+}
+.latest .bar-title {
+  padding-block: 5px;
+}
+.latest .picker {
+  min-width: 0;
+  max-width: 100%;
+}
+.latest .picker select {
+  min-width: 0;
+}
+.transfer-info {
+  margin-top: 20px;
+}
+.transfer-info details {
+  margin: 12px 0;
+}
+@media (max-width: 740px) {
+  .latest .bar-row {
+    min-height: 46px;
+  }
+  .latest .picker {
+    flex-wrap: wrap;
+  }
+  .latest .picker select {
+    max-width: 100%;
+  }
+}
+
+/* Keep all research views visible without horizontal scrolling. */
+.segments[aria-label="Study"] {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.segments[aria-label="Study"] button {
+  padding-inline: 3px;
+  min-height: 39px;
+}
+.study-select {
+  display: none;
+}
+@media (max-width: 680px) {
+  .segments[aria-label="Study"] {
+    display: none;
+  }
+  .study-select {
+    display: block;
+    width: 100%;
+  }
+  .study-select .picker {
+    width: 100%;
+    align-items: center;
+  }
+  .study-select select {
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+.latest .toolbar {
+  flex-wrap: wrap;
+}
+@media (max-width: 480px) {
+  .segments[aria-label="Motor delay"] {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .segments[aria-label="Motor delay"] button {
+    min-height: 36px;
   }
 }

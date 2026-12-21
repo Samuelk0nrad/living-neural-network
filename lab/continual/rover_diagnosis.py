@@ -275,9 +275,24 @@ def diagnostic(data, mask, full):
     if full:
         fields.extend(
             (
-                "reward", "immediate", "predicted_immediate", "paired_gap", "true_coast_gap", "both_gap",
-                "effect", "effect_error", "coast_error", "aim", "paired_aim", "best_aim", "turn_room",
-                "unscaled_gain", "unscaled_aim", "extended_gain", "extended_gap", "horizon_gap",
+                "reward",
+                "immediate",
+                "predicted_immediate",
+                "paired_gap",
+                "true_coast_gap",
+                "both_gap",
+                "effect",
+                "effect_error",
+                "coast_error",
+                "aim",
+                "paired_aim",
+                "best_aim",
+                "turn_room",
+                "unscaled_gain",
+                "unscaled_aim",
+                "extended_gain",
+                "extended_gap",
+                "horizon_gap",
             )
         )
     valid = mask & np.isfinite(data["cosine"])
@@ -366,8 +381,16 @@ def main():
         result = data[condition][case]
         p = result["profiles"]
         print(
-            condition, case, "reward", p["all"]["reward"], "first (s)", result["first_s"],
-            "outside regret", p["outside"]["gap"], "with measured effects", p["outside"]["true_effect_gap"],
+            condition,
+            case,
+            "reward",
+            p["all"]["reward"],
+            "first (s)",
+            result["first_s"],
+            "outside regret",
+            p["outside"]["gap"],
+            "with measured effects",
+            p["outside"]["true_effect_gap"],
         )
 
 

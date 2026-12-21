@@ -65,9 +65,7 @@ class RoverDiagnosisTests(TestCase):
         body._speed[:] *= -1
         self.assertLess(study.geometry(body)["turn"], 0)
         x = np.array([[[0.0, 0.0], [0.3, 0.4]], [[0.4, 0], [0.0, 0.4]]])
-        np.testing.assert_allclose(
-            study.endpoint_score(x), [(1 + closeness(0.5, 0.4)) / 2, closeness(0.4, 0.4)]
-        )
+        np.testing.assert_allclose(study.endpoint_score(x), [(1 + closeness(0.5, 0.4)) / 2, closeness(0.4, 0.4)])
 
     def test_record_and_audit_replay_the_controller_with_no_feedback_from_alternatives(self):
         for case, (_, ticks, variant, mode) in study.CASES.items():
@@ -75,7 +73,11 @@ class RoverDiagnosisTests(TestCase):
             weights = [w.copy() for w in net.weights]
             body = timing_check.Delay(Rover(self.seed))
             expected = command_interval.visit(
-                net, deepcopy(body), self.seed, ticks, "budget",
+                net,
+                deepcopy(body),
+                self.seed,
+                ticks,
+                "budget",
                 transform=partial(control_selection.transform, mode=mode),
             )
             with patch.object(study, "branches", side_effect=AssertionError):

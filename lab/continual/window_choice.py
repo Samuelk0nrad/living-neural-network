@@ -38,7 +38,9 @@ def scores(raw):
     return control_choice.summarize_runs(raw["runs"], dict.fromkeys(study.CASES, 4), latency_selection.seeds)
 
 
-def choose(averages):
+def choose(averages, *, windows=None):
+    if windows is None:
+        windows = {key: (length, 0) for key, length in study.CASES.items()}
     eligible = {}
     for k, row in averages.items():
         margin = min(row["ring"], row["feedback"])
@@ -48,14 +50,15 @@ def choose(averages):
             and min(row["main"], row["delayed"]) >= -0.02
             and min(row["reversal"], row["moving"], row["moving_benefit"]) >= -0.05
         ):
-            eligible[k] = (margin, row["main"] + row["delayed"], -study.CASES[k])
+            length, held = windows[k]
+            eligible[k] = (margin, row["main"] + row["delayed"], -length, -held)
     return max(eligible, key=eligible.get) if eligible else None
 
 
-def describe(values):
+def describe(values, *, reference=BASE):
     rows = {}
     for case, data in values.items():
-        delta = {k: x - values[BASE][k] for k, x in data.items()}
+        delta = {k: x - values[reference][k] for k, x in data.items()}
         row = rows[case] = {
             k: float(delta[k].mean())
             for k in ("main", "delayed", "ring", "feedback", "reversal", "moving", "moving_benefit")

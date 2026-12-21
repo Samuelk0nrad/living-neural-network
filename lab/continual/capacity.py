@@ -56,9 +56,7 @@ def fit(init, case, *, episodes=4096, epochs=8):
     rows = []
     for layout in range(len(SHAPES)):
         delays = latency_training.delays(init, layout, n, "ends")
-        labels = reached_branches.labelled(
-            init, layout, n, net.history, variant="future", ticks=4, delay_ticks=delays
-        )
+        labels = reached_branches.labelled(init, layout, n, net.history, variant="future", ticks=4, delay_ticks=delays)
         rows.append(rank_training.pack_branches(*labels, net.history, zero=True))
     updates = train(rank_training.RankLoss(net, 60.0), rows, init, epochs=epochs, batch=32)
     return net, updates
@@ -88,7 +86,7 @@ def load(path):
 def check_reference(net, init, scores, reference):
     """The original setting must reproduce every saved visit and goal score."""
     rows = json.loads(REFERENCE.read_text())["runs"]
-    original, = (r for r in rows if r["case"] == "p0.001/radius-square" and r["init"] == init)
+    (original,) = (r for r in rows if r["case"] == "p0.001/radius-square" and r["init"] == init)
     if {"init": init, "case": original["case"], **scores} != original:
         raise ValueError(f"Original scores changed at initialization {init}")
     if reference is not None:
@@ -138,8 +136,7 @@ def choice_cost(init, archives):
         init, layout, n, 16, variant="future", ticks=4, delay_ticks=latency_training.delays(init, layout, n, "ends")
     )
     menus = [
-        control_selection.transform(menu, "radius-square")
-        for menu in command_interval.proposals(seed, 2, 4, "budget")
+        control_selection.transform(menu, "radius-square") for menu in command_interval.proposals(seed, 2, 4, "budget")
     ]
     agents = {}
     for case in CASES:

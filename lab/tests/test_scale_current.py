@@ -39,22 +39,27 @@ class CheckpointTests(unittest.TestCase):
             return actions
 
         small, large = commands(4096), commands(8192)
-        np.testing.assert_array_equal(small[:, 0], large[:len(small), 0])
+        np.testing.assert_array_equal(small[:, 0], large[: len(small), 0])
         self.assertTrue({row.tobytes() for row in small}.isdisjoint(row.tobytes() for row in large))
 
     def test_weight_check_handles_a_clean_checkout_and_detects_one_changed_weight(self):
         net, _ = study.latency_training.fit(340, "ends", ticks=4, episodes=32, epochs=1)
         prior = deepcopy(net)
-        with patch.object(study.Path, "is_file", return_value=False), patch("builtins.print"):
-            with patch.object(study.latency_training, "fit", return_value=(prior, 8192)) as fit:
+        with (
+            patch.object(study.Path, "is_file", return_value=False),
+            patch("builtins.print"),
+            patch.object(study.latency_training, "fit", return_value=(prior, 8192)) as fit,
+        ):
+            study.verify_weights(net, 340, study.REFERENCE)
+            fit.assert_called_once_with(340, "ends", ticks=4)
+        with (
+            patch.object(study.Path, "is_file", return_value=True),
+            patch.object(study.demo, "load", return_value=prior) as loaded,
+        ):
+            net.weights[0][0, 0] += 1e-10
+            with self.assertRaisesRegex(ValueError, "Different weights"):
                 study.verify_weights(net, 340, study.REFERENCE)
-                fit.assert_called_once_with(340, "ends", ticks=4)
-        with patch.object(study.Path, "is_file", return_value=True):
-            with patch.object(study.demo, "load", return_value=prior) as load:
-                net.weights[0][0, 0] += 1e-10
-                with self.assertRaisesRegex(ValueError, "Different weights"):
-                    study.verify_weights(net, 340, study.REFERENCE)
-                load.assert_called_once_with(study.REFERENCE / "ends-4-340.npz", centered=True)
+            loaded.assert_called_once_with(study.REFERENCE / "ends-4-340.npz", centered=True)
 
 
 class BudgetTests(unittest.TestCase):

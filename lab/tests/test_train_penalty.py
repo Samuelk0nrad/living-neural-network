@@ -19,7 +19,7 @@ class TrainingTests(unittest.TestCase):
                 original = loss.loss_and_gradients
                 observed = []
 
-                def check(self, *args):
+                def check(self, *args, observed=observed, original=original):
                     observed.append((self.model.penalty, self.strength))
                     return original(self, *args)
 

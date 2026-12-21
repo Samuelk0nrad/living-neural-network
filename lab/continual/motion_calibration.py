@@ -32,9 +32,20 @@ CASES = {
 REFERENCES = ("immediate", "zero")
 # Retrospective shortlist from fit 330, including negative replication results.
 EXPANDED = (
-    "acceleration-0.5", "residual-0.5", "bias-0.15", "bias-1.0", "hidden-1.0",
-    "recent-6", "median-8", "hybrid-p3.0", "hybrid-p0.3", "drift-3.0",
-    "bias-wire", "hybrid-pooled", "hybrid-wire", "bias-pooled",
+    "acceleration-0.5",
+    "residual-0.5",
+    "bias-0.15",
+    "bias-1.0",
+    "hidden-1.0",
+    "recent-6",
+    "median-8",
+    "hybrid-p3.0",
+    "hybrid-p0.3",
+    "drift-3.0",
+    "bias-wire",
+    "hybrid-pooled",
+    "hybrid-wire",
+    "bias-pooled",
 )
 PROBES = ("bias-1.0", "bias-wire", "recent-6", "hybrid-pooled", "acceleration-0.5")
 
@@ -222,8 +233,17 @@ if __name__ == "__main__":
     jobs = [(i, k, args.archives) for k in (*REFERENCES, *EXPANDED) for i in screen.INITS]
     jobs.extend((screen.INITS[0], k, args.archives) for k in CASES if k not in EXPANDED)
     run(
-        args, jobs, measure,
-        bodies=screen.BODIES, steps=STEPS, lives=screen.LIVES,
-        source="reach-zero", calibration="p0.001", exploration="none", horizon=2,
-        cases=CASES, expanded=EXPANDED, checks=PROBES,
+        args,
+        jobs,
+        measure,
+        bodies=screen.BODIES,
+        steps=STEPS,
+        lives=screen.LIVES,
+        source="reach-zero",
+        calibration="p0.001",
+        exploration="none",
+        horizon=2,
+        cases=CASES,
+        expanded=EXPANDED,
+        checks=PROBES,
     )

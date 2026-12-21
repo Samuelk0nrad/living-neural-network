@@ -69,9 +69,7 @@ def transform(reward, sign, case):
 def labelled(init, layout, n, history, case):
     """Keep the original observations, goals, commands and branch order."""
     lag = latency_training.delays(init, layout, n, "ends")
-    x, u, y, scores = reached_branches.labelled(
-        init, layout, n, history, variant="future", ticks=4, delay_ticks=lag
-    )
+    x, u, y, scores = reached_branches.labelled(init, layout, n, history, variant="future", ticks=4, delay_ticks=lag)
     return x, u, y, transform(scores, signs(init, layout, lag), case)
 
 
@@ -159,7 +157,8 @@ def report(raw):
     validate(raw)
     if (
         tuple(raw["inits"]) != selection.INITS
-        or tuple(raw["bodies"]) != screen.BODIES or tuple(raw["families"]) != ring.FAMILIES
+        or tuple(raw["bodies"]) != screen.BODIES
+        or tuple(raw["families"]) != ring.FAMILIES
         or raw["lives"] != selection.LIVES
         or (raw["ticks"], raw["calibration"], raw["proposals"]) != (4, "p0.001", "radius-square")
     ):

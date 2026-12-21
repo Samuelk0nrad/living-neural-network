@@ -116,9 +116,12 @@ def scores(raw):
         {k: tuple(v) for k, v in raw["cases"].items()} != CASES
         or raw["controller"] != CONTROLLER
         or (raw["episodes"], raw["epochs"]) != (EPISODES, EPOCHS)
-        or tuple(raw["bodies"]) != screen.BODIES or tuple(raw["families"]) != ring.FAMILIES
-        or raw["lives"] != selection.LIVES or raw["duration"] != command_interval.DURATION
-        or raw["dt"] != DT or raw["delay"] != timing_check.DELAY
+        or tuple(raw["bodies"]) != screen.BODIES
+        or tuple(raw["families"]) != ring.FAMILIES
+        or raw["lives"] != selection.LIVES
+        or raw["duration"] != command_interval.DURATION
+        or raw["dt"] != DT
+        or raw["delay"] != timing_check.DELAY
         or [(r["case"], r["init"]) for r in raw["runs"]] != list(product(CASES, selection.INITS))
     ):
         raise ValueError("Unexpected pretraining comparison")
@@ -166,13 +169,15 @@ def report(raw):
         low, high = np.quantile(joint[draws].mean(axis=1), [0.025, 0.975])
         fields.append(f"[{low:+.4f}, {high:+.4f}]" if case != DEFAULT else "—")
         lines.append("| " + " | ".join(fields) + " |")
-    lines.extend([
-        "",
-        "### Failures and goal changes",
-        "",
-        "| Ridge | Weight | Failures | Delayed failures | Center | Ring | Ring benefit | Reversal | Moving | Moving benefit |",
-        "| ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
-    ])
+    lines.extend(
+        [
+            "",
+            "### Failures and goal changes",
+            "",
+            "| Ridge | Weight | Failures | Delayed failures | Center | Ring | Ring benefit | Reversal | Moving | Moving benefit |",
+            "| ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
     for case, metrics in values.items():
         fields = list(map(str, CASES[case]))
         for key in ("trials_failures", "delayed_failures"):
@@ -180,21 +185,26 @@ def report(raw):
         keys = ("center", "ring", "feedback", "reversal", "moving", "moving_benefit")
         fields.extend(f"{metrics[k].mean():+.4f}" for k in keys)
         lines.append("| " + " | ".join(fields) + " |")
-    lines.extend([
-        "",
-        "### Mean reward by body",
-        "",
-        "Each score gives equal weight to ordinary and delayed visits.",
-        "",
-        "| Ridge | Weight | " + " | ".join(transfer_results.NAMES[k] for k in screen.BODIES) + " |",
-        "| ---: | ---: |" + " ---: |" * len(screen.BODIES),
-    ])
+    lines.extend(
+        [
+            "",
+            "### Mean reward by body",
+            "",
+            "Each score gives equal weight to ordinary and delayed visits.",
+            "",
+            "| Ridge | Weight | " + " | ".join(transfer_results.NAMES[k] for k in screen.BODIES) + " |",
+            "| ---: | ---: |" + " ---: |" * len(screen.BODIES),
+        ]
+    )
     for case in values:
         fields = list(map(str, CASES[case]))
         for body in screen.BODIES:
             data = [
-                trial["mean"] for row in raw["runs"] if row["case"] == case
-                for trial in row["trials"] + row["delayed"] if trial["body"] == body
+                trial["mean"]
+                for row in raw["runs"]
+                if row["case"] == case
+                for trial in row["trials"] + row["delayed"]
+                if trial["body"] == body
             ]
             fields.append(f"{np.mean(data):+.4f}")
         lines.append("| " + " | ".join(fields) + " |")

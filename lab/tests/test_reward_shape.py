@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-from lab.continual import refinement_choice, reward_shape as study
+from lab.continual import refinement_choice
+from lab.continual import reward_shape as study
 
 
 class LabelsTests(unittest.TestCase):
@@ -92,7 +93,7 @@ class RecordTests(unittest.TestCase):
         registration = {key: (study.CASES, "base", key + ".md")}
         scores = refinement_choice.scores(self.raw, key, studies=registration)
         self.assertEqual(set(scores), set(study.CASES) - {"base"})
-        for case, values in scores.items():
+        for values in scores.values():
             self.assertEqual(values["main"].shape, (6,))
             refinement_choice.describe(values)
         budget = study.scale_current

@@ -100,7 +100,7 @@ def train_archive(init, case, archives):
 
 def _paired_worlds(init, case, layout, slot, delays):
     sensors, motors = SHAPES[layout]
-    kwargs = dict(family=FAMILIES[slot], sensors=sensors, motors=motors, ticks=RECIPE[1], delay_ticks=delays)
+    kwargs = {"family": FAMILIES[slot], "sensors": sensors, "motors": motors, "ticks": RECIPE[1], "delay_ticks": delays}
     rng = np.random.default_rng([init, 30, layout, slot])
     control = deepcopy(rng)
     count = len(delays)

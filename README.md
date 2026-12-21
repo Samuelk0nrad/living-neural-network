@@ -1,10 +1,10 @@
 # Living Neural Network
 
-Can one neural network learn how different bodies move, then keep learning
-in a body it has never controlled? The [current experiments](research/round-5/README.md)
-test that question in simulation and use recorded motor data to check
-predictions outside the simulator. The [original lab](lab/README.md) and
-the spiking network remain available.
+Can one neural network learn how different bodies move, then make good
+decisions with wiring it has never seen? The [current experiments](research/round-6/README.md)
+test the same 4,058 weights on eleven simulated bodies. The model
+gets anonymous readings, motor commands and reward. It learns from
+generated physics and uses recent outcomes to adapt during a trial.
 
 ## Watch the trained model live
 
@@ -15,14 +15,18 @@ To start it from the repository root, run
 uv run --locked -m lab.watch --live-3d
 ```
 
-The arm starts with a trained model and a ghost receiving zero commands.
-The simulator measures both as they move. Drag to orbit, pause with Space
-and step with →. **Check other commands** reruns the alternatives on
-separate copies. Use **Quick trials** to
-[compare two models on the rover](http://127.0.0.1:8770/live.html?body=rovers&model=learned&reference=fixed&method=slow&seed=24000)
-or [reverse the motors at ten seconds](http://127.0.0.1:8770/live.html?body=tracker&model=switched&reference=steady&seed=40000&reverseAt=101&stop=1).
-Each tab gets its own experiment. Read the [viewer guide](research/round-5/live.md)
-for how the scores, training options and 3D scenes work.
+The arm starts alongside a copy receiving zero commands. Drag to
+orbit, pause with Space and step with →. **Check other commands**
+tries alternatives from the same state on separate simulator copies.
+Each tab runs its own experiment. Try these [viewer](research/round-5/live.md) examples.
+
+- [Try Adaptive 341 on the rover](http://127.0.0.1:8770/live.html?body=rover&model=adaptive&reference=candidate&seed=66000&stop=1)
+- [Compare fit 341 and the default on the rover](http://127.0.0.1:8770/live.html?body=rover&model=selected&reference=candidate&seed=62000&stop=1)
+- [Follow a target swap in two connected tanks](http://127.0.0.1:8770/live.html?body=tanks&model=candidate&reference=original460&seed=56000&stop=1)
+- [Try the reaction-wheel pendulum](http://127.0.0.1:8770/live.html?body=wheel&model=effect&reference=original480&seed=60000&stop=1)
+- [Compare the two releases on the rover](http://127.0.0.1:8770/live.html?body=rover&model=candidate&reference=immediate&seed=58000&stop=1)
+- [Delay the tracker's motors by 40 ms](http://127.0.0.1:8770/live.html?body=tracker&model=candidate&reference=immediate&seed=58000&delay=40&stop=1)
+- [Watch the quadcopter struggle against zero commands](http://127.0.0.1:8770/live.html?body=quad&model=candidate&reference=neutral&seed=56000&stop=1)
 
 ## Explore the experiments
 
@@ -33,36 +37,53 @@ lab server or start one from the repository root.
 uv run --locked -m lab.watch --dashboard
 ```
 
-Select a body on **Overview** to compare learned control with no motor
-input. **How it works** lets you inspect the 25 motor commands considered
-in a real simulated decision. **Learning & memory**, **Body control** and
-**Pretraining** separate the three research questions. **Model tests**
-groups the follow-up experiments by the question each one asks.
-**Notebook** links each finding to the design, measurements, limitations and commands.
-The original benchmark viewer and its recordings remain available.
+**Overview** compares the current model with a retrained 100 ms
+planner. Select a body, add motor delay or compare with zero commands.
+[How it works](http://127.0.0.1:8770/dashboard.html#model) lets you
+inspect all 19 commands from one rover decision. The model forecasts
+80 ms, feeds its predicted movement back into the same network and
+forecasts 160 ms. Training adjusts the weights from both errors. In
+use it sends just the first command and replans after seeing the result.
 
-The strongest result came from changing the order of experiences during
-pretraining. A recurrent network that encountered changes during training
-did better on return visits in all six new training runs on both routes.
-It still lost skill while controlling other bodies. A separate model can
-reuse its weights across different numbers of readings and motors. It
-beat zero commands on two of five public bodies in its first comparison.
-A [third network](research/round-5/README.md#what-happened-when-we-put-all-three-ideas-together)
-combines these ideas. You can [inspect its learned memory](http://127.0.0.1:8770/dashboard.html#model?memory=learned)
-after a motor command. On a previously unseen rover it beat fixed history
-in 38 of 48 return trials. [Watch both trajectories](http://127.0.0.1:8770/dashboard.html#model?memory=rover&visit=2).
-On flight and balance tasks the models still struggle.
+The [training comparison behind the current release](research/round-6/control.md) found a
+gain in 11 of 12 independent fits with ordinary motors and all 12 with
+a 40 ms delay. The [exact two released files](research/round-6/checkpoints.md)
+were close on average with ordinary motors. The new one did better
+under delay and worse on the rover. The quadcopter still lost every
+ordinary trial in the training comparison to zero commands. A later
+[movement objective](research/round-6/motion.md) improved delayed
+control but increased ordinary crashes and falls. Neither version
+[balanced the pendulum](research/round-6/wheel-balance.md) reliably.
 
-The dashboard opens on a [sensor experiment](research/round-5/assignment.md).
-After an eight-command opening, a learned rule often gives the most
-weight to the two target readings on the tracker. We checked this by
-deliberately moving the weights and measuring the loss of control.
-The [research findings](research/round-5/findings.md) explain what
-repeated, which ideas failed and why the new trials keep centered motion
-as the default. [Two-step pretraining](research/round-5/center-path.md)
-helped on a new telescoping arm but missed the flight safety criterion.
+The [individual model test](http://127.0.0.1:8770/dashboard.html#overview?set=files)
+compares three exact weight files on 96 new starts per body.
+[Fit 341](research/round-6/file-results.md) gained 0.0694 in mean
+reward over fit 460 and 0.0588 with delayed motors. It also got less
+benefit from the correct reward on the ring task.
 
-Replay the saved models, check the published measurements or export
+[Adaptive 341](http://127.0.0.1:8770/dashboard.html#overview?set=adaptive)
+uses the same weights and estimates how much older feedback to trust.
+It earned the highest mean reward in the [latest three-way comparison](research/round-6/adaptive-results.md).
+It recovered the ring skill and improved after goal reversals. It had
+two more planar crashes and seven more quad crashes than 460, so 460
+remains the default. [Twelve retrained models](research/round-6/history-results.md)
+all improved on ring feedback and after a goal reversal with adaptive
+history. Only eight improved with delayed motors. Together they had
+21 more quad crashes in ordinary conditions.
+
+We also [tested 1.20 seconds of consequences](research/round-6/averaged.md)
+on simulator copies. This revealed room to improve on the cart and
+quadcopter. In [48 training runs](research/round-6/branch-choice.md),
+teaching which first move won over 1.20 seconds helped under delay
+and hurt ordinary control. We kept both short predictions.
+
+The [Round 6 reproduction guide](research/round-6/reproduce.md) covers
+the current training, raw trials and tests. **Notebook** includes
+the previous [continual learning studies](research/round-5/README.md)
+and [return visits on the rover](http://127.0.0.1:8770/dashboard.html#model?memory=rover&visit=2).
+The [original lab](lab/README.md) and spiking network remain available.
+
+Replay the saved Round 5 models, check the published measurements or export
 the dashboard and notebook as a single offline HTML file.
 
 ```sh

@@ -38,7 +38,7 @@ remain separate.
 
 The overview starts with **centered motion** on the arm. It compares
 48 matched trials against zero commands. In
-[How it works](http://127.0.0.1:8770/dashboard.html#model) inspect the
+[How it works](http://127.0.0.1:8770/dashboard.html#model?memory=fixed) inspect the
 fixed and learned histories on one arm decision, the centered weights
 on the tracker, a complete lifetime and a pair of rover paths. These
 are saved measurements. The original viewer at `/` runs its own

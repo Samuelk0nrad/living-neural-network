@@ -7,6 +7,19 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import fmean
 
+from . import (
+    adaptive_results,
+    control_results,
+    decision_example,
+    file_results,
+    history_results,
+    latency_results,
+    motion_results,
+    planning_check,
+    practice_results,
+    timing_results,
+    transfer_results,
+)
 from .comparisons import studies
 from .paired import average_panels, contrast, group, paired, returning, unique
 
@@ -423,11 +436,21 @@ def aggregate():
         "objectives": objectives(read("condition")),
         "scale": scale(read("scale")),
         "decision": read("decision"),
+        "planning_decision": decision_example.current(),
         "centered_decision": read("centered-decision"),
         "wire_decision": read("wire-decision"),
         "timeline": read("wire-life"),
         "rover": read("rover-life"),
         "studies": studies(read),
+        "transfer": transfer_results.load(),
+        "planning": planning_check.load(),
+        "practice": practice_results.load(),
+        "timing": timing_results.load(),
+        "latency": latency_results.load(),
+        "sampling": control_results.load(),
+        "movement": motion_results.load(),
+        "files": file_results.dashboard(),
+        "adaptive": {**adaptive_results.dashboard(), "retraining": history_results.load()},
         "joint": joint(read("joint")),
         "channels": channels,
         "effects": effects,

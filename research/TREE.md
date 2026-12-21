@@ -7,6 +7,52 @@ What is not written here is forgotten.
 The project lead (the AI that runs the builds) keeps this file up to date: whenever a
 branch is started, parked, measured or closed, and whenever new ideas arrive.
 
+**21 December 2026 · [Round 6](round-6/README.md) · transfer across eleven bodies**
+
+The shared model learns from alternative commands tried on copies of
+generated worlds. It predicts 80 ms and 160 ms ahead, then acts for
+80 ms and checks what happened. It can control the [new tanks](round-6/tanks.md)
+without training on that mechanism. We kept the same 4,058 weights
+and tested different training data, reward corrections, timing and
+command sizes. [Seven comparisons](round-6/reproduce.md) used 12 fresh
+training runs each. See [the search](round-6/search.md) for what failed.
+
+The [adopted controller](round-6/control.md) improved mean reward
+in 11 of 12 fits and all 12 with 40 ms of additional motor delay.
+The [actual live files](round-6/checkpoints.md) improved under delay
+but were close ordinarily. The newer file struggled on the rover.
+Zero still beats the learned controller on both drones. Extra loss on
+[command effects](round-6/motion.md) helped with delay and increased
+ordinary failures. Neither version [kept a pendulum balanced](round-6/wheel-balance.md).
+[Two-step training](round-6/two-step.md) works better when later
+errors can change the first prediction. [Real motor recordings](round-6/recordings.md)
+show weak use of the upcoming commands. Keep testing longer action
+consequences, transfer and retention separately.
+
+The [next file comparison](round-6/file-results.md) found stronger
+movement on the rover and higher seven-body scores with fit 341, but
+weaker use of ring feedback. [Twenty-five training variants](round-6/refinements.md)
+did not qualify across bodies. A longer [reward history](round-6/reward-window.md)
+helped with the ring at a cost on moving goals. [Adaptive 341](round-6/adaptive-results.md)
+uses recent prediction errors to choose how much of that history to
+use. It gained 0.0689 ordinarily and 0.0726 with delay over 460. More
+ordinary drone crashes kept 460 as the default. We [tested the same
+rule on twelve new fits](round-6/history-results.md) separately. Correct
+ring feedback and hidden-goal reversal improved on all twelve, but
+delayed control improved on eight and ordinary quad crashes increased
+by 21. The [live viewer](round-5/live.md) offers the three controllers
+on two different sets of weights.
+
+Looking ahead [one command at a time](round-6/replanning.md) and
+[averaging across future choices](round-6/averaged.md) improved
+first moves on the cart and quad on simulator copies. Training
+worlds gave a less reliable signal. We kept both short predictions.
+[Nine changes to the training examples](round-6/experience-choice.md)
+all lost reward with delay. A [comparison with zero](round-6/pair-audit.md)
+showed better choices using measured later outcomes. In [48 training
+runs](round-6/branch-choice.md), learning that preference improved
+delayed control but worsened ordinary control. No setting qualified.
+
 **21 December 2026 · [Live 3D](round-5/live.md) and three new tests**
 
 Start `uv run --locked -m lab.watch --live-3d` or open the running

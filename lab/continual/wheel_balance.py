@@ -95,7 +95,10 @@ def report(raw):
                 f"| ±{d}° | {label} | {mean[0]:.3f} s | {mean[1]:.3f} s | {mean[2]:.3f} s | "
                 f"{(first >= 2).sum()}/96 | {(first >= 20).sum()}/96 |"
             )
-    lines += ["", "[Saved durations](./data/wheel-balance.json) · [Code](../../lab/continual/wheel_balance.py) · [Physics](wheel.md)"]
+    lines += [
+        "",
+        "[Saved durations](./data/wheel-balance.json) · [Code](../../lab/continual/wheel_balance.py) · [Physics](wheel.md)",
+    ]
     return "\n".join(lines) + "\n"
 
 

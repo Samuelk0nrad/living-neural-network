@@ -1,5 +1,6 @@
 """Reward fitting and motion history have separate lengths and share no imagined outcomes."""
 
+import itertools
 import json
 import unittest
 
@@ -7,7 +8,6 @@ import numpy as np
 
 from lab.continual import file_trials, reward_window, window_choice
 from lab.continual.context import ContextAgent
-import itertools
 
 
 class WindowTests(unittest.TestCase):

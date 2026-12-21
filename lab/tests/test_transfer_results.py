@@ -24,7 +24,7 @@ class TransferTests(unittest.TestCase):
         gains = []
         for i in study.INITS:
 
-            def visits(key):
+            def visits(key, i=i):
                 return {
                     (r["body"], r["seed"]): r["mean"]
                     for r in self.records[key, i]["trials"]

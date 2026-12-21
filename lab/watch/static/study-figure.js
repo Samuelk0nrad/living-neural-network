@@ -1,5 +1,81 @@
 // Schematic illustrations are intentionally separate from measured trial data.
 const scene = {
+  polar: `
+    <path d="M30 122h184M49 121l9-21h40l9 21" fill="var(--green-soft)"/>
+    <path d="m63 94 35-60 65 15-3 15-54-12-25 55Z" fill="var(--paper)"/>
+    <path d="m77 96 26-51 49 12" stroke="var(--green)" stroke-width="5"/>
+    <path d="m163 53 31 8-2 8-31-9" fill="var(--mint)"/>
+    <circle cx="77" cy="97" r="12" fill="var(--green)"/><circle cx="77" cy="97" r="4" fill="var(--paper)"/>
+    <circle cx="104" cy="44" r="9" fill="var(--mint)"/><circle cx="104" cy="44" r="3" fill="currentColor"/>
+    <path d="m161 33 32 8m-7-8 7 8-10 4" stroke="var(--green)"/>
+    <circle cx="211" cy="85" r="6" fill="var(--orange)" stroke="none"/><circle class="target" cx="211" cy="85" r="14"/>`,
+  tray: `
+    <path d="M61 124h143M97 121l23-53h17l23 53" fill="var(--green-soft)"/>
+    <path d="M28 52l114 34 85-31v12l-85 32L28 63Z" fill="var(--mint)"/>
+    <path d="M28 52l86-30 113 33-85 31Z" fill="var(--paper)"/>
+    <path d="M86 46q53-15 80 10" class="guide"/>
+    <ellipse cx="169" cy="56" rx="18" ry="7" class="target"/>
+    <ellipse cx="169" cy="56" rx="9" ry="3" stroke="none" fill="var(--orange)"/>
+    <circle cx="86" cy="40" r="13" fill="var(--green)"/><circle cx="82" cy="36" r="4" fill="var(--mint)" stroke="none"/>
+    <path d="M86 117h85v7H86z" fill="var(--green)"/>`,
+  crane: `
+    <path d="M20 124h216M33 122V32l21 21M223 122V32l-21 21"/>
+    <path d="M23 124v-6h20v6m170 0v-6h20v6" fill="var(--mint)"/>
+    <rect x="26" y="24" width="204" height="10" rx="2" fill="var(--green-soft)"/>
+    <path d="M53 24v4m13-4v4m13-4v4m40-4v4m13-4v4m13-4v4m13-4v4m13-4v4m13-4v4m13-4v4"/>
+    <path d="M118 15h49m-6-5 6 5-6 5" stroke="var(--green)"/>
+    <path class="guide" d="M58 90a60 60 0 0 0 81-3"/>
+    <path d="m96 44 31 51" stroke="var(--green)" stroke-width="4"/>
+    <rect x="75" y="19" width="42" height="21" rx="4" fill="var(--green)"/>
+    <circle cx="85" cy="29" r="4" fill="var(--paper)"/><circle cx="107" cy="29" r="4" fill="var(--paper)"/>
+    <circle cx="96" cy="44" r="6" fill="var(--mint)"/>
+    <circle cx="127" cy="95" r="12" fill="var(--green)"/><circle cx="127" cy="95" r="5" fill="var(--mint)"/>
+    <circle class="target" cx="184" cy="104" r="14"/><circle cx="184" cy="104" r="6" fill="var(--orange)" stroke="none"/>`,
+  wheel: `
+    <path d="M56 126h139M88 119h55l-21-26h-13Z" fill="var(--green-soft)"/>
+    <rect x="110" y="71" width="11" height="48" rx="4" fill="var(--paper)"/>
+    <rect x="79" y="119" width="73" height="7" rx="2" fill="var(--mint)"/>
+    <path d="M115 73V28a45 45 0 0 1 43 33" class="guide"/>
+    <circle cx="115" cy="28" r="16" class="target"/>
+    <circle cx="115" cy="28" r="4" fill="var(--orange)" stroke="none"/>
+    <path d="m115 73 43-12" stroke-width="11"/><path d="m115 73 43-12" stroke="var(--mint)" stroke-width="6"/>
+    <circle cx="115" cy="73" r="8" fill="var(--green)"/><circle cx="115" cy="73" r="3" fill="var(--paper)"/>
+    <g transform="translate(158,61) rotate(34)">
+      <circle r="19" fill="var(--green-soft)"/><circle r="16" fill="var(--green)"/>
+      ${[1, 2, 3, 4, 5].map((j) => `<circle transform="rotate(${j * 60})" cy="-11" r="2.4" stroke="none" fill="currentColor"/>`).join("")}
+      <path d="M0 -6V-12" stroke="var(--paper)" stroke-width="3"/>
+      <circle cy="-11" r="2.8" fill="var(--paper)" stroke="none"/><circle r="5" fill="var(--mint)"/>
+    </g>
+    <path d="M171 36a28 28 0 0 1 15 26l-5-5m5 5 5-6" stroke="var(--green)"/>`,
+  tanks: `
+    <path d="M37 118h182v8H37z" fill="var(--green-soft)"/>
+    <path d="M98 101h60v9H98z" fill="var(--mint)"/>
+    <path d="m122 103 3 2.5-3 2.5m8-5 3 2.5-3 2.5" stroke="var(--green)"/>
+    ${[76, 180]
+      .map(
+        (x, i) => `<g transform="translate(${x},0)">
+      <path d="M-25 24v86a25 6 0 0 0 50 0V24" fill="var(--paper)"/>
+      <path d="M-25 ${i ? 78 : 45}V110a25 6 0 0 0 50 0V${i ? 78 : 45}" fill="var(--mint)"/>
+      <ellipse cy="${i ? 78 : 45}" rx="25" ry="6" fill="var(--green-soft)" stroke="var(--green)"/>
+      <ellipse cy="24" rx="25" ry="6" fill="var(--paper)"/>
+      <path d="M-19 35v65" stroke="var(--green-soft)" stroke-width="3"/>
+      <path d="M24 36h-6m6 11h-6m6 11h-6m6 11H14m10 11h-6m6 11h-6" stroke-width="1.5"/>
+      <path d="M-29 113h58v5h-58Z" fill="var(--green)"/>
+      <g transform="translate(0,${i ? 47 : 85})">
+        <path class="target" d="M-28 0H28"/>
+        <path d="M-38 -5l8 5-8 5Z" fill="var(--orange)" stroke="none"/>
+      </g>
+    </g>`,
+      )
+      .join("")}`,
+  rover: `
+    <path d="M28 113h192M46 75q9-36 59-18 25 8 86-25" class="guide"/>
+    <g transform="translate(113 79) rotate(-23)">
+    <rect x="-45" y="-25" width="90" height="50" rx="12" fill="var(--green-soft)"/>
+    <rect x="-18" y="-31" width="39" height="13" rx="5" fill="var(--green)"/>
+    <rect x="-18" y="18" width="39" height="13" rx="5" fill="var(--green)"/>
+    <path d="M-23 0h46m-9-9 9 9-9 9" stroke="var(--green)" stroke-width="4"/>
+    </g><circle cx="198" cy="33" r="7" fill="var(--orange)" stroke="none"/><circle class="target" cx="198" cy="33" r="16"/>`,
   arm: `
     <path d="M37 121h102M61 114l8-21h41l8 21" fill="var(--green-soft)"/>
     <path d="M75 91 103 36Q109 24 122 30l55 23-5 14-50-13-20 45Z" fill="var(--paper)"/>

@@ -32,6 +32,7 @@ test("all sections have one active navigation item and a working direct link", (
     assert.ok(view("#" + page).length > 600);
   }
   assert.equal(view(""), view("#overview"));
+  assert.equal(view("#overview"), view("#overview?set=sampling"));
   assert.equal(view("#constructor"), view(""));
   for (const hash of [
     "#memory?rule=constructor",
@@ -94,11 +95,11 @@ test("the saved decision is ranked by two forecasts, with one observed outcome",
   assert.equal(ranked[0].i, d.chosen);
   assert.equal(ranked.length, 25);
   for (const [rank, { score }] of ranked.entries()) {
-    const html = view(`#model?rank=${rank}`);
+    const html = view(`#model?memory=fixed&rank=${rank}`);
     assert.equal(html.match(/data-choice="rank"/g).length, 25);
     assert.ok(html.includes(`<dt>Predicted total</dt><dd>${num(score)}</dd>`));
     assert.ok(html.includes(`<dt>Actual at 100 ms</dt><dd>${rank ? "Untried" : num(d.observed)}</dd>`));
-    assert.equal(downloadData(data, "#model"), d);
+    assert.equal(downloadData(data, "#model?memory=fixed"), d);
   }
 });
 
@@ -178,15 +179,21 @@ test("every pretraining tab has the right units, inventory and export", () => {
 
 test("the notebook lists every document and resolves real study links", () => {
   const files = readdirSync(new URL(study, import.meta.url)).filter((s) => s.endsWith(".md"));
+  const latest = "../../research/round-6/";
+  files.push(
+    ...readdirSync(new URL(latest, import.meta.url))
+      .filter((s) => s.endsWith(".md"))
+      .map((file) => "round-6/" + file),
+  );
   assert.deepEqual(files.sort(), Object.keys(notes).sort());
   for (const file of files) {
     const html = view(`#notes?file=${file}`);
     assert.ok(html.includes(`data-file="${file}"`));
-    const rendered = markdown(get(study + file));
+    const rendered = markdown(get((file.startsWith("round-6/") ? "../../research/" : study) + file));
     assert.match(rendered, /<h2>/);
     assert.doesNotMatch(rendered, /<h1>|<script>/);
     for (const [, raw] of rendered.matchAll(/href="([^"]+)"/g)) {
-      const resolved = noteHref(raw);
+      const resolved = noteHref(raw, file);
       assert.ok(resolved, `${file} contains a broken link ${raw}`);
       if (resolved.startsWith("#")) {
         const { page, filters } = parseRoute(resolved);
@@ -414,4 +421,223 @@ test("live launches carry the selected body, checkpoint and full comparison sett
     noteHref("http://127.0.0.1:8770@outside.invalid/live.html"),
     "http://127.0.0.1:8770@outside.invalid/live.html",
   );
+});
+
+test("the two-step example shows the same decision and every independently measured alternative", () => {
+  const d = data.planning_decision;
+  assert.equal(view("#model"), view("#model?memory=planning"));
+  assert.equal(downloadData(data, "#model"), d);
+  const ranked = d.forecasts.map(([a, b], i) => ({ i, score: a + b })).sort((a, b) => b.score - a.score);
+  assert.equal(d.chosen, ranked[0].i);
+  assert.equal(d.observed, d.alternatives[d.chosen][0]);
+  assert.equal(d.alternatives.length, 19);
+  for (const [rank, { i }] of ranked.entries()) {
+    const [a, b] = d.alternatives[i];
+    const actualRank = 1 + d.alternatives.filter(([x, y]) => x + y > a + b).length;
+    const html = view("#model?rank=" + rank);
+    assert.ok(html.includes("Rank by measured total</dt><dd>" + actualRank + " / 19"));
+    assert.ok(html.includes("Measured on a copy at 80 ms</dt><dd>" + num(a)));
+    assert.ok(html.includes("Held on a copy to 160 ms</dt><dd>" + num(b)));
+    assert.match(html, /What does two-step pretraining mean/);
+    assert.match(html, /model=candidate&amp;seed=56000&amp;reference=parent/);
+  }
+});
+
+test("each study pairs the measured bodies, controller, checkpoint seed and live reference", () => {
+  const studies = {
+    transfer: ["transfer", 46000, { centered: "baseline", live: "centered", path: "path360" }],
+    planning: ["immediate", 48000, {}],
+    sampling: ["candidate", 56000, { original: "original460" }],
+    movement: ["effect", 60000, { original: "original480" }],
+    practice: ["practice", 50000, { random: "more_random" }],
+    timing: ["faster", 52000, { control: "short_control", training: "short_training" }],
+    latency: ["variable", 54000, { original: "original440", fast: "fast440", joint: "joint440" }],
+  };
+  for (const [set, [model, seed, mapping]] of Object.entries(studies)) {
+    const d = data[set];
+    const names = [
+      "polar",
+      "arm",
+      "tracker",
+      "cartpole",
+      "raw_drone",
+      "quad",
+      "rover",
+      "tray",
+      ...(d.names.crane ? ["crane"] : []),
+      ...(d.names.tanks ? ["tanks"] : []),
+      ...(d.names.wheel ? ["wheel"] : []),
+    ];
+    for (const [ref, outcomes] of Object.entries(d.comparisons))
+      for (const body of names) {
+        const hash = "#overview?set=" + set + "&against=" + ref + "&body=" + body;
+        const html = view(hash);
+        assert.equal(downloadData(data, hash), d);
+        assert.ok(html.includes(outcomes[body].wins + " / 96"), hash);
+        assert.ok(html.includes(num(d.scores[model][body])), hash);
+        assert.ok(html.includes(num(d.scores[ref][body])), hash);
+        const query = new URLSearchParams(html.match(/href="live\.html\?([^"]+)"/)[1].replaceAll("&amp;", "&"));
+        assert.deepEqual(Object.fromEntries(query), {
+          model,
+          seed: String(seed),
+          reference: mapping[ref] ?? ref,
+          body,
+          stop: "1",
+        });
+      }
+    const invalid = encodeURIComponent('"><script>alert(1)</script>');
+    assert.equal(
+      view("#overview?set=" + set + "&against=" + invalid + "&body=" + invalid),
+      view("#overview?set=" + set),
+    );
+  }
+  const timed = view("#overview?set=timing&body=polar&against=neutral&delay=40");
+  assert.ok(timed.includes(num(data.timing.comparisons.original.delayed_polar.gain)));
+  assert.match(timed, /model=faster&amp;reference=original&amp;seed=52000&amp;stop=1&amp;delay=40/);
+  assert.match(timed, /Delay changed the result/);
+  const expanded = timed.split("Compare scores and uncertainty")[1];
+  assert.ok(expanded.includes(num(data.timing.scores.faster.delayed)));
+  assert.ok(expanded.includes(num(data.timing.scores.original.delayed)));
+  assert.ok(!expanded.includes(num(data.timing.scores.faster.main)));
+  assert.doesNotMatch(timed, /id="against"/);
+  assert.doesNotMatch(view("#overview?set=planning&delay=40"), /delay=40/);
+});
+
+test("delay conditions select measured references and replay the right part of each visit", () => {
+  const d = data.latency;
+  for (const [condition, delay, onset] of [
+    ["delayed", 40, 0],
+    ["long", 60, 0],
+    ["change", 60, 10],
+  ]) {
+    for (const [code, live] of Object.entries({
+      original: "original440",
+      fast: "fast440",
+      constant: "constant",
+      joint: "joint440",
+      neutral: "neutral",
+    })) {
+      const chosen = d.comparisons[code][condition] ? code : "original";
+      const html = view("#overview?set=latency&body=cartpole&against=" + code + "&delay=" + delay + "&onset=" + onset);
+      const query = new URLSearchParams(html.match(/href="live\.html\?([^"]+)"/)[1].replaceAll("&amp;", "&"));
+      assert.deepEqual(Object.fromEntries(query), {
+        model: "variable",
+        seed: "54000",
+        reference: chosen === code ? live : "original440",
+        body: "cartpole",
+        stop: "1",
+        delay: String(delay),
+        ...(onset ? { onset: "10" } : {}),
+      });
+      const key = condition + "_cartpole";
+      assert.ok(html.includes(num(d.scores.variable[key])));
+      assert.ok(html.includes(num(d.scores[chosen][key])));
+      assert.ok(html.includes(d.failures.variable[key] + " / " + d.failures[chosen][key]));
+      assert.ok(html.includes(num(d.comparisons[chosen][condition].gain)));
+      const expanded = html.split("Compare scores and uncertainty")[1];
+      assert.ok(expanded.includes(num(d.scores.variable[condition])));
+      assert.equal(expanded.includes(d.labels.joint), delay === 40);
+      assert.equal(html.includes("Scores cover the second half only"), !!onset);
+      assert.ok(!html.includes("Delay changed the result"));
+    }
+  }
+  assert.equal(view("#overview?set=latency&delay=bad&onset=10"), view("#overview?set=latency"));
+  assert.equal(view("#overview?set=timing&delay=60&onset=10"), view("#overview?set=timing"));
+});
+
+test("the command-size study links the tank target change to both matched controllers", () => {
+  const d = data.sampling;
+  for (const [against, ref] of [
+    ["original", "original460"],
+    ["neutral", "neutral"],
+    ["parent", "parent"],
+  ]) {
+    const html = view("#overview?set=sampling&against=" + against);
+    assert.match(html, /After target swap/);
+    assert.ok(html.includes(num(d.scores.candidate.tanks_after) + " / " + num(d.scores[against].tanks_after)));
+    assert.ok(html.includes("body=tanks&amp;model=candidate&amp;reference=" + ref + "&amp;seed=56000"));
+    const delayed = view("#overview?set=sampling&against=" + against + "&delay=40");
+    assert.ok(
+      delayed.includes(
+        "reference=" + (ref === "parent" ? "parent" : "original460") + "&amp;seed=56000&amp;stop=1&amp;delay=40",
+      ),
+    );
+    assert.ok(delayed.includes(num(d.scores.candidate.delayed_tanks)));
+    const sudden = view("#overview?set=sampling&against=" + against + "&delay=60&onset=10");
+    assert.match(sudden, /reference=original460&amp;seed=56000&amp;stop=1&amp;delay=60&amp;onset=10/);
+    assert.ok(sudden.includes(num(d.scores.candidate.change_tanks)));
+  }
+});
+
+test("live file comparisons stay paired by start and link to the exact trained files", () => {
+  for (const [set, model, seed, second] of [
+    ["files", "selected", 62000, "immediate"],
+    ["adaptive", "adaptive", 66000, "selected"],
+  ]) {
+    const d = data[set];
+    assert.equal(d.starts, 96);
+    for (const against of ["candidate", second]) {
+      for (const delay of [0, 40]) {
+        const prefix = delay ? "delayed_" : "";
+        const field = delay ? "delayed" : "main";
+        const main = d.comparisons[against][field];
+        assert.equal(main.n, 672);
+        const changes = ["polar", "arm", "tracker", "rover", "raw_drone", "cartpole", "quad"].map(
+          (body) => d.comparisons[against][prefix + body].gain,
+        );
+        assert.ok(Math.abs(main.gain - changes.reduce((a, b) => a + b) / 7) < 1e-6);
+        for (const body of [
+          "polar",
+          "arm",
+          "raw_drone",
+          "cartpole",
+          "tracker",
+          "quad",
+          "rover",
+          "tray",
+          "crane",
+          "tanks",
+          "wheel",
+        ]) {
+          const hash = `#overview?set=${set}&body=${body}&against=${against}&delay=${delay}`;
+          const html = view(hash);
+          assert.equal(downloadData(data, hash), d);
+          const row = d.comparisons[against][prefix + body];
+          assert.equal(row.n, 96);
+          assert.ok(
+            html.includes(
+              `body=${body}&amp;model=${model}&amp;reference=${against}&amp;seed=${seed}&amp;stop=1${delay ? "&amp;delay=40" : ""}`,
+            ),
+          );
+          assert.ok(html.includes(num(row.new)));
+          assert.ok(html.includes(num(row.old)));
+          assert.ok(html.includes(num(row.low) + " to " + num(row.high)));
+          assert.match(html, /Fixed weights · 96 new starts per body/);
+          assert.match(html, /resampled groups kept all bodies from a start together/);
+          assert.doesNotMatch(html, /Training runs ahead|12 training runs|Zero commands earned/);
+        }
+      }
+    }
+    assert.equal(view(`#overview?set=${set}&delay=60&onset=10`), view(`#overview?set=${set}`));
+    assert.equal(view(`#overview?set=${set}&against=neutral`), view(`#overview?set=${set}`));
+  }
+});
+
+test("adaptive history across new weights stays separate from the live file comparison", () => {
+  const d = data.adaptive.retraining;
+  assert.equal(d.fits, 12);
+  for (const body of ["quad", "cartpole", "rover", "crane", "wheel"]) {
+    const html = view("#overview?set=adaptive&body=" + body);
+    const panel = html.split("Did adaptive memory help other models?")[1].split("</details>")[0];
+    assert.match(panel, /excludes fits 341 and 460/);
+    for (const key of ["main", "delayed", body, "delayed_" + body, "feedback", "reversal", "moving"]) {
+      const row = d.comparisons.original[key];
+      assert.ok(panel.includes(num(row.low) + " to " + num(row.high)));
+      assert.ok(panel.includes(row.positive + " / " + d.fits));
+    }
+    assert.ok(panel.includes(String(d.failures.adaptive.quad)));
+    assert.ok(panel.includes(String(d.failures.original.quad)));
+    assert.doesNotMatch(panel, /live\.html/);
+  }
+  assert.doesNotMatch(view("#overview?set=files"), /Did adaptive memory help other models/);
 });

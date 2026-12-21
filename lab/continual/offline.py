@@ -22,6 +22,7 @@ def build():
     """Use the same modules as the hosted version. No remote script or source is needed."""
     study = aggregate()
     notes = {f.name: f.read_text() for f in sorted(FOLDER.glob("*.md"))}
+    notes.update({f"round-6/{f.name}": f.read_text() for f in sorted(FOLDER.with_name("round-6").glob("*.md"))})
     if (
         notes["results.md"] != report(study)
         or notes["comparisons.md"] != study_tables(study)
@@ -50,7 +51,7 @@ def build():
             r'<nav class="resources".*?</nav>',
             """<nav class="resources" aria-label="Offline copy">
           <h2>Offline copy</h2>
-          <a href="#notes?file=reproduce.md">Reproduce this study</a>
+          <a href="#notes?file=round-6/reproduce.md">Reproduce this study</a>
           <a href="http://127.0.0.1:8770/live.html">3D viewer on a running lab ↗</a>
           <a href="http://127.0.0.1:8770/dashboard.html">Open a running lab ↗</a>
         </nav>""",

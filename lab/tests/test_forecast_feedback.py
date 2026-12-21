@@ -6,7 +6,13 @@ from unittest.mock import patch
 
 import numpy as np
 
-from lab.continual import balanced, forecast_feedback, latency_training, rank_training, reached_branches
+from lab.continual import (
+    balanced,
+    forecast_feedback,
+    latency_training,
+    rank_training,
+    reached_branches,
+)
 from lab.transfer.model import SCALE
 
 

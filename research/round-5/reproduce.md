@@ -58,7 +58,7 @@ approaches** to see all six training runs. **Generated** shows the earlier
 4,010-weight model on the 12 development trials per mechanism. Each body
 has its own reward. Compare methods within one study and body.
 
-- [How it works](http://127.0.0.1:8770/dashboard.html#model) follows one
+- [How it works](http://127.0.0.1:8770/dashboard.html#model?memory=fixed) follows one
   decision. Select a dot or its rank. The two models see the same arm
   and proposal list. The diamond is the command each actually sent.
   **Learned memory** shows 80 recorded values before and after its choice.

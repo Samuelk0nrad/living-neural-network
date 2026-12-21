@@ -39,7 +39,12 @@ class CommandHistoryTests(unittest.TestCase):
         delay = np.array([0, 0, 2, 2])
         for name in command_history.CASES:
             seed, shape, slot = 341, 1, 1
-            kwargs = dict(zero=True, ticks=4, delay_ticks=delay, commands=partial(command_history.sequence, case=name))
+            kwargs = {
+                "zero": True,
+                "ticks": 4,
+                "delay_ticks": delay,
+                "commands": partial(command_history.sequence, case=name),
+            }
             obs, actions, ends = rank_training.collect(seed, shape, slot, 4, **kwargs)
             rng = np.random.default_rng([seed, 30, shape, slot])
             body = Batch(rng, 4, family=rank_training.FAMILIES[slot], sensors=2, motors=2, ticks=4, delay_ticks=delay)
@@ -58,7 +63,7 @@ class CommandHistoryTests(unittest.TestCase):
                 np.testing.assert_array_equal(obs[:, t + 1], body.observation)
 
     def test_original_and_all_methods_train_at_the_same_budget(self):
-        params = dict(episodes=32, epochs=1)
+        params = {"episodes": 32, "epochs": 1}
         reference, expected = latency_training.fit(340, "ends", **params)
         for name in command_history.CASES:
             net, updates = command_history.fit(340, name, **params)
@@ -72,4 +77,4 @@ class CommandHistoryTests(unittest.TestCase):
             command_history.fit(340, "other", episodes=32, epochs=1)
         for value in [np.nan, 2.0]:
             with self.assertRaises(ValueError):
-                rank_training.collect(340, 1, 0, 4, commands=lambda a, *_: np.full_like(a, value))
+                rank_training.collect(340, 1, 0, 4, commands=lambda a, *_, value=value: np.full_like(a, value))

@@ -3,7 +3,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-from lab.continual import balanced, screen, selection, soft_planning as soft
+from lab.continual import balanced, screen, selection
+from lab.continual import soft_planning as soft
 from lab.continual.lifetime import STEPS, schedule
 
 

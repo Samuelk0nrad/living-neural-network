@@ -3,7 +3,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-from lab.continual import balanced, motion_calibration as mc, screen, selection, soft_planning
+from lab.continual import balanced, screen, selection, soft_planning
+from lab.continual import motion_calibration as mc
 from lab.continual.context import ContextAgent
 from lab.continual.core import advance
 from lab.transfer.model import SCALE
@@ -70,7 +71,7 @@ class MotionCalibrationTests(unittest.TestCase):
                 for i in range(errors.shape[1]):
                     x = design if design.ndim == 2 else design[:, i]
 
-                    def ridge(rows):
+                    def ridge(rows, x=x, errors=errors, i=i):
                         a, b = x[rows], errors[rows, i]
                         return np.linalg.solve(a.T @ a + 0.3 * np.eye(x.shape[1]), a.T @ b)
 

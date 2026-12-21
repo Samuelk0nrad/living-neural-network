@@ -134,9 +134,12 @@ def scores(raw):
     if (
         raw["controller"] != CONTROLLER
         or {k: tuple(v) for k, v in raw["cases"].items()} != CASES
-        or tuple(raw["bodies"]) != screen.BODIES or tuple(raw["families"]) != ring.FAMILIES
-        or raw["lives"] != selection.LIVES or raw["duration"] != command_interval.DURATION
-        or raw["dt"] != DT or raw["delay"] != timing_check.DELAY
+        or tuple(raw["bodies"]) != screen.BODIES
+        or tuple(raw["families"]) != ring.FAMILIES
+        or raw["lives"] != selection.LIVES
+        or raw["duration"] != command_interval.DURATION
+        or raw["dt"] != DT
+        or raw["delay"] != timing_check.DELAY
         or [(r["init"], r["case"]) for r in raw["runs"]] != list(product(selection.INITS, CASES))
     ):
         raise ValueError("Unexpected simulation budget comparison")
@@ -166,13 +169,15 @@ def report(raw):
         for key in ("trials_failures", "delayed_failures"):
             fields.append(" / ".join(map(str, metrics[key])))
         lines.append("| " + " | ".join(fields) + " |")
-    lines.extend([
-        "",
-        "### Paired changes",
-        "",
-        "| Comparison | From | To | Ordinary | Fits | 40 ms | Fits | Equal mean | Fits | 95% interval |",
-        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
-    ])
+    lines.extend(
+        [
+            "",
+            "### Paired changes",
+            "",
+            "| Comparison | From | To | Ordinary | Fits | 40 ms | Fits | Equal mean | Fits | 95% interval |",
+            "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+        ]
+    )
     n = len(selection.INITS)
     # Six fits allow enumeration of every ordered bootstrap resample.
     draws = np.indices((n,) * n).reshape(n, -1).T
@@ -185,32 +190,34 @@ def report(raw):
                 low, high = np.quantile(delta[draws].mean(axis=1), [0.025, 0.975])
                 fields.append(f"[{low:+.4f}, {high:+.4f}]")
         lines.append("| " + " | ".join(fields) + " |")
-    lines.extend([
-        "",
-        "### Changing goals",
-        "",
-        "| Episodes × passes | Center | Ring | Ring benefit | Reversal | Moving | Moving benefit |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
-    ])
+    lines.extend(
+        [
+            "",
+            "### Changing goals",
+            "",
+            "| Episodes × passes | Center | Ring | Ring benefit | Reversal | Moving | Moving benefit |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
     for case, metrics in values.items():
         keys = ("center", "ring", "feedback", "reversal", "moving", "moving_benefit")
         fields = [case, *(f"{metrics[k].mean():+.4f}" for k in keys)]
         lines.append("| " + " | ".join(fields) + " |")
-    lines.extend([
-        "",
-        "### Per-body reward",
-        "",
-        "Each cell gives ordinary reward followed by reward with 40 ms of motor delay.",
-        "",
-        "| Body | " + " | ".join(CASES) + " |",
-        "| --- |" + " ---: |" * len(CASES),
-    ])
+    lines.extend(
+        [
+            "",
+            "### Per-body reward",
+            "",
+            "Each cell gives ordinary reward followed by reward with 40 ms of motor delay.",
+            "",
+            "| Body | " + " | ".join(CASES) + " |",
+            "| --- |" + " ---: |" * len(CASES),
+        ]
+    )
     for name in screen.BODIES:
         fields = [name]
         for case, metrics in values.items():
-            delayed = [
-                t["mean"] for r in raw["runs"] if r["case"] == case for t in r["delayed"] if t["body"] == name
-            ]
+            delayed = [t["mean"] for r in raw["runs"] if r["case"] == case for t in r["delayed"] if t["body"] == name]
             fields.append(f"{metrics[name].mean():+.4f} / {np.mean(delayed):+.4f}")
         lines.append("| " + " | ".join(fields) + " |")
     return "\n".join(lines)

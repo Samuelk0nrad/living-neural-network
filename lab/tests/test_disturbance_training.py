@@ -10,7 +10,12 @@ from unittest.mock import patch
 import numpy as np
 
 from lab.continual import disturbance_training as d
-from lab.continual import latency_training, rank_training, reached_branches, unstable_training
+from lab.continual import (
+    latency_training,
+    rank_training,
+    reached_branches,
+    unstable_training,
+)
 
 
 class DisturbanceTrainingTests(TestCase):
@@ -96,7 +101,7 @@ class DisturbanceTrainingTests(TestCase):
             active.append(batch.active)
             return batch
 
-        opts = dict(variant="future", ticks=4, delay_ticks=latency_training.delays(340, 1, 64, "ends"))
+        opts = {"variant": "future", "ticks": 4, "delay_ticks": latency_training.delays(340, 1, 64, "ends")}
         base = reached_branches.labelled(340, 1, 64, 8, **opts)
         treatment = reached_branches.labelled(340, 1, 64, 8, batch_factory=capture, **opts)
         same = ~np.concatenate(active)
@@ -124,16 +129,14 @@ class DisturbanceTrainingTests(TestCase):
         examples = []
         for layout in range(4):
             delays = latency_training.delays(340, layout, 16, "ends")
-            rewards = reached_branches.labelled(
-                340, layout, 16, 8, variant="future", ticks=4, delay_ticks=delays
-            )[-1]
+            rewards = reached_branches.labelled(340, layout, 16, 8, variant="future", ticks=4, delay_ticks=delays)[-1]
             a, b, c, e = rewards[:, 32:].reshape(16, 8, 4).transpose(2, 0, 1)
             examples.append(abs((a + b) - (c + e)) / 2)
         expected = np.concatenate(examples).mean(axis=0)
         np.testing.assert_allclose(d.reward_gap(340, "base", episodes=64), expected)
 
     def test_reference_weights_and_archive_guard(self):
-        opts = dict(episodes=64, epochs=1)
+        opts = {"episodes": 64, "epochs": 1}
         actual, steps = d.fit(340, "base", **opts)
         reference, expected = latency_training.fit(340, "ends", ticks=4, **opts)
         self.assertEqual(steps, expected)
