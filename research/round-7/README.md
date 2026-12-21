@@ -106,6 +106,25 @@ data and batch size.
   delayed gain of +0.0014 was uncertain. Against Adaptive 8/16 there
   were 20 extra cart falls and 16 extra quadcopter crashes.
 
+## What happened when we changed the sensors or the goal?
+
+- **[Sensor count](density.md).** Adding more views of the same readings
+  helped in zero of twelve matched comparisons under the full rule.
+  Learning how much to divide by the sensor count sometimes improved
+  the models trained with extra readings. None of the 21 changes beat
+  all three controls at both timings.
+- **[Paired goals](twins.md).** Mirroring the target during training
+  made little difference. Changing which readings earned reward hurt
+  ordinary control by about 0.25 for both Small and Large. The
+  [short prediction test](twin-audit.md#which-goal-improved) initially
+  looked better. Separating its two goals revealed a tradeoff. All 18
+  small model and seed pairs reduced the cost of choosing the wrong
+  command on the new goal. All 18 increased it on the original goal,
+  even with perfect endpoint readings. The average reward range
+  across commands was 0.238 for the new goal and 0.067 for the original.
+  This difference helps explain why the combined score hid the loss.
+  It does not establish what caused the loss during training.
+
 ## Where did attention help?
 
 | Question | What the tests showed |
@@ -151,5 +170,5 @@ actually help it choose the next action on a new body.
   separates this effect from changes in the underlying motion.
 - [Update size](width-evidence.md), [hidden goals](reward-evidence.md)
   and [the choice of training loss](decision-evidence.md) motivate the
-  [next controlled comparisons](learning-protocol.md).
+  [controlled comparisons of training methods](learning-protocol.md).
 - [Reproduce the experiments](reproduce.md) · [Round 6 and the live files](../round-6/README.md)

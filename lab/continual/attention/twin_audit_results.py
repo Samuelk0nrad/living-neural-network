@@ -59,6 +59,8 @@ def metrics(menu, choices):
         "exchanged": swapped[..., 0].mean(axis=1),
         "original": same[:, 0, 0],
         "alternate": same[:, 1, 0],
+        "endpoint_original": same[:, 0, 1],
+        "endpoint_alternate": same[:, 1, 1],
         "endpoint": same[..., 1].mean(axis=1),
         "endpoint_exchanged": swapped[..., 1].mean(axis=1),
         "changed": choices[:, 0, 0] != choices[:, 1, 0],
@@ -90,11 +92,15 @@ def table(name, data):
     lines = [
         f"## {name}",
         "",
-        f"On {data['count']} paths the two objectives have disjoint sets of best commands "
-        f"on {data['disjoint']:.1%} of menus. Uniform random choice loses {data['random']:.5f}.",
+        (
+            f"On {data['count']} paths the two objectives have disjoint sets of best commands "
+            f"on {data['disjoint']:.1%} of menus. Uniform random choice loses {data['random']:.5f}."
+        ),
         "",
-        "| Predictor and training | Matched | Exchanged | Benefit | Changed | Original / alternate | "
-        "Measured matched / exchanged | Δ vs base | Δ vs Labels |",
+        (
+            "| Predictor and training | Matched | Exchanged | Benefit | Changed | Original / alternate | "
+            "Measured matched / exchanged | Δ vs base | Δ vs Labels |"
+        ),
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for i, case in enumerate(study.CASES):
@@ -102,7 +108,7 @@ def table(name, data):
         label = f"{model.removeprefix('small-').title()} · {variant.replace('-', ' ').title()}"
         row = {k: v[i].mean() for k, v in fits.items()}
 
-        def change(reference):
+        def change(reference, i=i, model=model):
             delta = matched[i] - matched[study.CASES.index(reference + "-" + model)]
             return f"{delta.mean():+.5f} ({(delta < 0).sum()}/6)"
 
@@ -133,6 +139,42 @@ def overview(data):
             f"| {name} | {base.mean():.5f} | {labels.mean():.5f} | {contrast.mean():.5f} | "
             f"{(labels < base).sum()}/3 | {(contrast < np.minimum(base, labels)).sum()}/3 |"
         )
+    return "\n".join(lines)
+
+
+def source_breakdown(raw, data):
+    """Split the two rewards behind the same aggregate, without picking any additional models."""
+    fits = data["Source on four and six sensors"]["fits"]
+    spread = np.mean([np.ptp(menu, axis=1) for menu in raw["values"] if len(menu) == 3], axis=0)
+    lines = [
+        "## Which goal improved?",
+        "",
+        "This follow-up separates the two goals behind the Source average above.",
+        "The original goal rewards position. The alternate goal rewards a different",
+        "pair of readings. A mistake can cost more on the alternate goal. The mean",
+        f"gap between the best and worst commands was {spread[0]:.5f} for the original",
+        f"goal and {spread[2]:.5f} for the alternate goal.",
+        "",
+        "| Motion used for scoring | Goal | Base | Labels | Contrast | Labels beat base | Contrast beat base |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for kind, prefix in (("Predicted", ""), ("Measured", "endpoint_")):
+        for goal in ("original", "alternate"):
+            base, labels, contrast = [
+                fits[prefix + goal][[i for i, k in enumerate(study.CASES) if k.startswith(variant + "-")]]
+                for variant in ("base", "source-labels", "source-contrast")
+            ]
+            lines.append(
+                f"| {kind} | {goal.title()} | {base.mean():.5f} | {labels.mean():.5f} | {contrast.mean():.5f} | "
+                f"{(labels < base).sum()}/{base.size} | {(contrast < base).sum()}/{base.size} |"
+            )
+    lines += [
+        "",
+        "Each count compares three predictors at six shared training seeds on the",
+        "same paths. These pairs reuse the same worlds. The measured rows give the",
+        "scoring step perfect future readings to isolate the reward estimate.",
+        "The [full visits](twins.md) use predictions throughout.",
+    ]
     return "\n".join(lines)
 
 
@@ -167,6 +209,8 @@ Changes compare matched regret with the same predictor under unchanged
 training and, for Contrast, with ordinary training on the same pair of
 labels. Counts show how many of six paired fits reduced regret. The
 common panel limits inference about new worlds.
+
+{source_breakdown(raw, data)}
 
 {sections}
 

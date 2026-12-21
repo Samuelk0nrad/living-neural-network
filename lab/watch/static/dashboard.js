@@ -1768,6 +1768,8 @@ export const notes = {
   "round-7/width.md": "Do smaller learning steps help wide networks?",
   "round-7/volume-confirm.md": "Testing repeated practice on 12 new fits",
   "round-7/density.md": "Does learning how to combine readings help?",
+  "round-7/twins.md": "Learning from two goals on one trajectory",
+  "round-7/twin-audit.md": "Past rewards and the choice of a command",
   "round-7/checkpoint-choice.md": "Comparing 84 live controller options",
   "round-7/memory.md": "Which rewards should the model trust?",
   "round-7/motion.md": "Learning how a command moves the body",

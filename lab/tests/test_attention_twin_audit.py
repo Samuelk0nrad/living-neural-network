@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-from lab.continual.attention import command_audit, scale, twin_audit as study
+from lab.continual.attention import command_audit, scale
+from lab.continual.attention import twin_audit as study
 from lab.continual.attention import twin_audit_results as results
 from lab.continual.context import ContextAgent
 from lab.continual.goals import _score
@@ -77,6 +78,8 @@ class TwinAuditTests(unittest.TestCase):
         np.testing.assert_array_equal(result["matched"], [0, 0.75])
         np.testing.assert_array_equal(result["exchanged"], [0.75, 0])
         np.testing.assert_array_equal(result["endpoint"], [0.75, 0.75])
+        np.testing.assert_array_equal(result["endpoint_original"], [1, 0.5])
+        np.testing.assert_array_equal(result["endpoint_alternate"], [0.5, 1])
         np.testing.assert_array_equal(result["endpoint_exchanged"], [0.75, 0])
         self.assertTrue(result["disjoint"])
         values[0, 2] = 1
@@ -108,7 +111,7 @@ class TwinAuditTests(unittest.TestCase):
                 width = 19 + 2 * (i % 2)
                 values.append([[1] + [0] * (width - 1)] * (2 if layout < 2 else 3))
         choices = [[[0, 0] for _ in menu] for menu in values]
-        training = [dict(case=k, init=i, sha256=f"{j:064x}") for j, (k, i) in enumerate(study.KEYS)]
+        training = [{"case": k, "init": i, "sha256": f"{j:064x}"} for j, (k, i) in enumerate(study.KEYS)]
         runs = [{**fit, "panel": "f" * 64, "choices": choices} for fit in training]
         raw = json.loads(json.dumps({**study.settings(), "panel": "f" * 64, "runs": runs, "values": values}))
         self.assertEqual(len(runs), 90)
@@ -121,6 +124,13 @@ class TwinAuditTests(unittest.TestCase):
         source[study.CASES.index("base-small-attention")] = 0.2
         source[study.CASES.index("source-labels-small-attention")] = 0.1
         self.assertIn("| 1/3 | 1/3 |", results.overview(summary))
+        # A gain on the alternate objective must not count as a gain on position.
+        fits = summary["Source on four and six sensors"]["fits"]
+        fits["alternate"][study.CASES.index("base-small-attention")] = 0.3
+        fits["original"][study.CASES.index("source-labels-small-signed")] = 0.15
+        split = results.source_breakdown(raw, summary)
+        self.assertIn("Predicted | Original | 0.00000 | 0.05000 | 0.00000 | 0/18 | 0/18", split)
+        self.assertIn("Predicted | Alternate | 0.10000 | 0.00000 | 0.00000 | 6/18 | 6/18", split)
         with self.assertRaises(ValueError):
             results.validate(raw, training + training[:1])
         raw["runs"][0]["choices"][0][0][0] = 19
