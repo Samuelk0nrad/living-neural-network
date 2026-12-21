@@ -33,8 +33,9 @@ export function specification(menu, params) {
   const model = pick("model", available, available.includes(menu.defaultModel) ? menu.defaultModel : fallback);
   const config = menu.models[model];
   const body = pick("body", config.bodies, "arm");
-  const method = pick("method", ["frozen", "slow"], "frozen");
-  const reference = pick("reference", config[method], "neutral");
+  // A fixed research file may have only named comparisons and no update mode.
+  const method = config.slow?.length && params.get("method") === "slow" ? "slow" : "frozen";
+  const reference = pick("reference", config[method], config[method][0]);
   const value = params.get("seed");
   const seed =
     value && /^\d+$/.test(value) && Number(value) <= 2147483647 ? Number(value) : (menu.defaultSeed ?? 27100);

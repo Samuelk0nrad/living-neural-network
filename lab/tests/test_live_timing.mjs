@@ -89,7 +89,7 @@ async function viewer(t, reverseAt = 101) {
   const html = readFileSync(new URL("../watch/static/live.html", import.meta.url), "utf8");
   const ui = Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [id, new Element()]));
   ui.speed.value = "1";
-  ui.example.options = [...html.matchAll(/<option value="(timing\w*|latency)"/g)].map(([, value]) => ({ value }));
+  ui.example.options = [...html.matchAll(/<option value="(timing\w*|latency|gpu)"/g)].map(([, value]) => ({ value }));
   const chart = new Proxy(
     {
       fillText(label, x) {
@@ -281,8 +281,9 @@ test("quick trials restart the pair and clear delay when disabled or leaving Tim
   ui.begin();
   assert.deepEqual(
     ui.example.options.map((o) => o.value),
-    ["latency", "timing", "timingDelay"],
+    ["gpu", "latency", "timing", "timingDelay"],
   );
+  assert.equal(ui.example.options.find((item) => item.value === "gpu").disabled, true);
   ui.example.value = "timing";
   ui.example.onchange();
   assert.deepEqual(ui.begin(), {
@@ -504,4 +505,62 @@ test("adaptive history displays the measured mix, switches comparison and export
   ui.motorDelay.onchange();
   ui.begin();
   assert.equal(ui.trialStudy.hidden, true);
+});
+
+test("Large 341 has a fixed-weight research trial and links only to matched comparisons", async (t) => {
+  const keys = ["gpu", "adaptive", "candidate"];
+  for (const id of keys) {
+    menu.models[id] = {
+      ...menu.models.variable,
+      control: true,
+      label: id === "gpu" ? "Large 341" : id,
+      frozen: id === "gpu" ? ["adaptive", "candidate"] : ["neutral", "gpu"],
+      slow: id === "gpu" ? [] : ["neutral"],
+    };
+  }
+  t.after(() => {
+    for (const id of keys) delete menu.models[id];
+  });
+  const ui = await viewer(t);
+  ui.begin();
+  assert.equal(ui.example.options.find((item) => item.value === "gpu").disabled, false);
+  ui.example.value = "gpu";
+  ui.example.onchange();
+  const trial = ui.begin({ parameters: 277818 });
+  assert.deepEqual(trial, {
+    type: "start",
+    body: "rover",
+    model: "gpu",
+    reference: "adaptive",
+    method: "frozen",
+    seed: 95000,
+  });
+  assert.equal(ui.learn.disabled, true);
+  assert.equal(ui.modelTitle.textContent, "Large 341");
+  assert.equal(ui.trialLink.href, "dashboard.html#overview?set=gpu&body=rover");
+  ui.reference.value = "candidate";
+  ui.reference.onchange();
+  assert.equal(ui.begin().reference, "candidate");
+  assert.equal(ui.trialLink.href, "dashboard.html#overview?set=gpu&body=rover&against=candidate");
+  ui.motorDelay.value = "40";
+  ui.motorDelay.onchange();
+  ui.begin();
+  assert.match(ui.trialLink.href, /delay=40&against=candidate/);
+  ui.motorDelay.value = "60";
+  ui.motorDelay.onchange();
+  ui.begin();
+  assert.equal(ui.trialStudy.hidden, true);
+  ui.model.value = "adaptive";
+  ui.reference.value = "gpu";
+  ui.model.onchange();
+  assert.equal(ui.begin().reference, "gpu");
+  assert.equal(ui.learn.disabled, false);
+  ui.learn.checked = true;
+  ui.learn.onchange();
+  assert.equal(ui.begin().reference, "neutral");
+  ui.model.value = "gpu";
+  ui.model.onchange();
+  const reentered = ui.begin();
+  assert.equal(reentered.method, "frozen");
+  assert.equal(reentered.reference, "adaptive");
 });

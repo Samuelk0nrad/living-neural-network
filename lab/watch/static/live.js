@@ -57,6 +57,7 @@ const tasks = {
 function modelGroup(key) {
   const model = menu.models[key];
   if (!model) return "Controls";
+  if (key === "gpu") return "Research · larger model";
   if (["adaptive", "selected"].includes(key)) return "Fit 341";
   if (model.effects) return "Motion differences";
   if (model.control) return "Command sizes";
@@ -107,6 +108,7 @@ let isFlat = false,
 let currentIndex = -1;
 const experiments = {
   wheel: { body: "wheel", model: "effect", reference: "original480", seed: 60000, stop: 1 },
+  gpu: { body: "rover", model: "gpu", reference: "adaptive", seed: 95000, stop: 1 },
   adaptive: { body: "rover", model: "adaptive", reference: "candidate", seed: 66000, stop: 1 },
   selected: { body: "rover", model: "selected", reference: "candidate", seed: 62000, stop: 1 },
   files: { body: "tanks", model: "candidate", reference: "immediate", seed: 58000, stop: 1 },
@@ -162,6 +164,8 @@ const modeText = () => (config.method === "slow" ? "Updating weights" : "Fixed w
 const comparisonName = () => menu.controls[config.reference] || menu.models[config.reference].label;
 
 function studyFor(id, model) {
+  if (id === "gpu" || config.reference === "gpu")
+    return !config.onset && (!config.delay || config.delay === 40) ? "gpu" : null;
   if (id === "adaptive" || config.reference === "adaptive") {
     const other = id === "adaptive" ? config.reference : id;
     return ["candidate", "selected"].includes(other) && !config.onset && (!config.delay || config.delay === 40)
@@ -190,6 +194,7 @@ function studyFor(id, model) {
 }
 
 const findings = {
+  gpu: "Large 341 has 277,818 weights. Adaptive 341 and fit 460 each have 4,058. All three choose a command every 80 ms. A single live run shows one starting condition.",
   adaptive:
     "Adaptive 341 used older rewards when they helped predict two recent outcomes. It improved average control and response to goal reversals compared with fit 460, with more drone crashes. Compare with Selected fit 341 to isolate the change in memory.",
   movement:
@@ -221,13 +226,25 @@ const findings = {
 function studyLink(study) {
   if (study === "checkpoints") return "dashboard.html#notes?file=round-6/checkpoints.md";
   if (
-    !["adaptive", "files", "sampling", "movement", "latency", "timing", "transfer", "planning", "practice"].includes(
-      study,
-    )
+    ![
+      "gpu",
+      "adaptive",
+      "files",
+      "sampling",
+      "movement",
+      "latency",
+      "timing",
+      "transfer",
+      "planning",
+      "practice",
+    ].includes(study)
   )
     return "dashboard.html#experiments?study=" + study;
   const query = new URLSearchParams({ set: study, body: config.body });
-  if (study === "adaptive") {
+  if (study === "gpu") {
+    if (config.delay === 40) query.set("delay", "40");
+    if (config.reference === "candidate" || config.model === "candidate") query.set("against", "candidate");
+  } else if (study === "adaptive") {
     if (config.delay === 40) query.set("delay", "40");
     if (config.reference === "selected" || config.model === "selected") query.set("against", "selected");
   } else if (study === "files") {
@@ -303,6 +320,7 @@ function fillOptions() {
   );
   el("seed").value = config.seed;
   el("learn").checked = config.method === "slow";
+  el("learn").disabled = !m.slow?.length;
   delayOptions();
   el("reverse").checked = false;
   el("settings").disabled = false;

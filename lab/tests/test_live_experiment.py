@@ -9,7 +9,7 @@ import numpy as np
 from lab.continual.lifetime import STEPS
 from lab.continual.results import FOLDER, STATIC, read
 from lab.transfer import TICKS
-from lab.watch.experiment import MODELS, TRANSFER, Experiment, bodies, menu
+from lab.watch.experiment import ATTENTION, MODELS, TRANSFER, Experiment, bodies, menu
 
 
 class LiveExperimentTests(unittest.TestCase):
@@ -294,9 +294,14 @@ class LiveExperimentTests(unittest.TestCase):
         json.dumps(routes, allow_nan=False)
         self.assertEqual(set(MODELS), set(routes["models"]))
         self.assertEqual(
-            {m.path for m in MODELS.values()}, {p for folder in (FOLDER, TRANSFER) for p in folder.glob("*.npz")}
+            {m.path for m in MODELS.values()},
+            {p for folder in (FOLDER, TRANSFER, ATTENTION) for p in folder.glob("*.npz")},
         )
         for key in MODELS:
+            if key == "gpu":
+                # This fixed research file has no learning mode. See test_live_gpu.
+                self.assertEqual(routes["models"][key]["slow"], [])
+                continue
             for world in bodies(key):
                 run = Experiment(model=key, body=world, method="slow", reference="frozen")
                 json.dumps(run.start(), allow_nan=False)

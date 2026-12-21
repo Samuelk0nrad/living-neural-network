@@ -65,12 +65,19 @@ class Checkpoint:
     ticks: int = TICKS
     menu_type: str = "fixed"
     reward_history: str | None = None
+    gpu_spec: dict | None = None
 
     @property
     def path(self):
         return self.folder / self.file
 
     def load(self, method, seed):
+        if self.gpu_spec is not None:
+            from ..continual.attention import gpu_files
+
+            if method != "frozen":
+                raise ValueError("This research checkpoint uses fixed weights.")
+            return ContextAgent(gpu_files.load(self.gpu_spec, self.folder), method, seed)
         net = demo.load(
             self.path,
             recurrent=self.kind == "offset",
@@ -91,6 +98,16 @@ class Checkpoint:
 
 
 TRANSFER = demo.FOLDER.with_name("round-6")
+ATTENTION = demo.FOLDER.with_name("round-7")
+# Pin the complete nomination here. Loading the viewer needs only the checkpoint,
+# independent of the development archive used by gpu_file_confirm.selected().
+GPU_SPEC = {
+    "init": 341,
+    "case": "large-original/adaptive",
+    "sha256": "78a1bee8bad33a13e3d405206b605eceb85e353dc389fd590cb247bfeddc7834",
+    "parameters": 277818,
+}
+GPU_REFERENCES = ("adaptive", "candidate")
 DEFAULT_MODEL = "candidate"
 DEFAULT_SEED = control_check.seeds(control_check.INITS[0]).start
 PLANNING_FILE = f"{transfer_check.CANDIDATE}-{planning_check.INITS[0]}.npz"
@@ -198,6 +215,23 @@ MODELS = {
         "Uses the last two prediction errors to mix reward estimates from eight and sixteen observations. This experiment earned more reward on average than fit 460, with more drone crashes.",
         file=f"ends-4-{adaptive_check.INIT}.npz",
         reward_history=adaptive_check.CHOSEN,
+    ),
+    "gpu": Checkpoint(
+        "Large 341",
+        "large-original-341.npz",
+        "centered",
+        "Research comparison. This model trained on a GPU and runs here on the CPU. Its 277,818 weights stay fixed while it adapts to recent rewards.",
+        ATTENTION,
+        "p0.001",
+        immediate=True,
+        timing=True,
+        latency=True,
+        control=True,
+        ticks=4,
+        menu_type="budget",
+        sampling="radius-square",
+        reward_history=adaptive_check.CHOSEN,
+        gpu_spec=GPU_SPEC,
     ),
     "selected": control_checkpoint(
         "candidate",
@@ -441,6 +475,8 @@ def bodies(model):
 
 
 def references(model, learn):
+    if model == "gpu":
+        return [] if learn else list(GPU_REFERENCES)
     controls = ["neutral", "random"]
     if learn:
         controls.append("frozen")
@@ -451,6 +487,7 @@ def references(model, learn):
             key
             for key in MODELS
             if key not in (model, "switch")
+            and (key != "gpu" or (model in GPU_REFERENCES and not learn))
             and MODELS[key].timing == MODELS[model].timing
             and MODELS[key].latency == MODELS[model].latency
             and MODELS[key].control == MODELS[model].control
@@ -461,6 +498,8 @@ def references(model, learn):
 
 def menu():
     available = {k: m for k, m in MODELS.items() if m.path.is_file()}
+    if not any(key in available for key in GPU_REFERENCES):
+        available.pop("gpu", None)
 
     def options(model, learn):
         return [key for key in references(model, learn) if key in CONTROLS or key in available]
@@ -611,9 +650,15 @@ class Pilot:
         }
         if isinstance(self.agent, command_scale.ScaleAgent):
             trace["adjusted"] = adjusted.tolist()
-        if isinstance(self.agent.model, adaptive_reward.CalibratedHistory):
+        if MODELS[self.model].reward_history:
             trace["longFraction"] = self.agent.model.last_mix
-            trace["gains"] = self.agent.model.last_gain[:, 0].tolist()
+            if isinstance(self.agent.model, adaptive_reward.CalibratedHistory):
+                gain = self.agent.model.last_gain
+            else:
+                # The wider model uses the same motion-only gains for both
+                # histories. Read them without repeating the reward fits.
+                gain, _ = self.agent.model._gain(self.agent.past, self.sensors)
+            trace["gains"] = gain[:, 0].tolist()
         elif isinstance(self.agent, ContextAgent):
             window = self.agent.model.reward_window
             gain = self.agent.model.adjust(self.agent.memory[-window:], self.agent.past)[-1]
