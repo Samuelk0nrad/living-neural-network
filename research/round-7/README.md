@@ -1,16 +1,41 @@
 # Round 7 · What should the model remember?
 
-**For mean reward, try Adaptive 341.** The same set of learned weights
-drives each body. The last two measured rewards help it decide how much
-older feedback to keep. Among [84 choices](checkpoint-choice.md) tested on
-the same 16 starts, three alternatives scored higher with ordinary motors
-and one improved on delayed motors. None did both. Fit 460 stays the live
-default because Adaptive 341 had more ordinary drone crashes in the
-[separate 96-start test](../round-6/adaptive-results.md).
+**Keep fit 460 as the default.** Try **Adaptive 341** for higher
+average reward. **Large 341** is particularly useful for studying
+motor delay. Each controller uses one set of weights on every body.
 
-[Watch Adaptive 341 and 460 on the rover](http://127.0.0.1:8770/live.html?body=rover&model=adaptive&reference=candidate&seed=88000&stop=1) ·
-[Compare controllers by body](http://127.0.0.1:8770/dashboard.html#research) ·
+[Watch Large 341 and Adaptive 341 on the delayed arm](http://127.0.0.1:8770/live.html?body=polar&model=gpu&reference=adaptive&seed=95000&delay=40&stop=1) ·
+[Inspect the 96-start test](http://127.0.0.1:8770/dashboard.html#overview?set=gpu&body=polar&delay=40) ·
+[Compare training runs](http://127.0.0.1:8770/dashboard.html#research?group=gpu) ·
 [Inspect a decision](http://127.0.0.1:8770/dashboard.html#model)
+
+## Which model should I try?
+
+These are the [same 96 new starts](gpu-file-results.md) on each body
+for all three saved files. Reward is the average across the seven primary
+bodies. The three failure counts cover ordinary planar drone crashes,
+cart falls and quadcopter crashes, including restarts during each visit.
+
+| Model | Weights | Ordinary | 40 ms delay | Failures |
+| --- | ---: | ---: | ---: | --- |
+| [Fixed 460](../round-6/control.md) | 4,058 | +0.0018 | −0.1359 | 1,188 / 1,004 / 968 |
+| [Adaptive 341](../round-6/adaptive-results.md) | 4,058 | +0.0671 | −0.0859 | 1,186 / 974 / 975 |
+| [Large 341](gpu-files.md) | 277,818 | +0.0713 | −0.0244 | 1,180 / 1,003 / 993 |
+
+Large 341 beat Adaptive 341 by **0.0614 under delay**. The 95% paired
+interval was +0.0477 to +0.0753. It won 94 of 96 delayed trials on the
+telescoping arm. Removing that arm reduced the mean gain to +0.0151.
+With ordinary motors the lead was +0.0043 and its interval crossed
+zero (−0.0066 to +0.0154). The larger file also lost 0.1115 on the
+reaction wheel and had 25 more ordinary quadcopter crashes than 460.
+It did not pass the requirements to replace either recommendation.
+
+The GPU file was the [one choice](gpu-files-protocol.md) from 216
+development options and [six finalists](gpu-shortlist.md). The earlier
+[84 CPU options](checkpoint-choice.md) produced no file that beat
+Adaptive 341 on both timings. Fit 341 identifies the initial seed.
+The small and large files with that number have different weights,
+training data volumes and batch sizes.
 
 ## How does it learn?
 
@@ -28,6 +53,30 @@ default because Adaptive 341 had more ordinary drone crashes in the
    name. It adjusts its immediate forecasts using recent experience.
    It leaves its learned weights unchanged. Learning permanently across
    visits is still an open problem.
+
+## How much did GPU training help?
+
+- **Capacity.** We trained [108 networks](scale.md) with up to 1,079,610
+  weights on an RTX 4080 SUPER. The most promising training recipe in
+  that comparison used 4,073 weights and allowed past movements to
+  add or cancel. The best individual file used 277,818 weights.
+- **Cost.** With [four GPU seconds](compute.md) for optimization, all
+  twelve settings came within 5% of the target. For the original
+  architecture, Medium improved on Small in five of six pairs at each
+  timing. Large and Largest lost ordinary reward relative to Small.
+- **Forecasts.** Medium reduced [two-step validation loss](unseen.md)
+  in 17 of 18 comparisons with Small. Only two improved control at both
+  timings. [Checking real choices in simulation](transfer-audit.md)
+  showed why predicting motion accurately can still mislead the planner.
+- **Time to act.** Every [timed controller](model-latency.md) ran on a
+  single CPU. None of the 216,000 warm decisions or 216 first decisions
+  exceeded 80 ms. The worst warm decision took 73.531 ms on this system.
+  Rendering and network transport are separate.
+- **Training physics.** [Changing motor directions](physics.md) during
+  a simulated life helped attention at both timings. Against the same
+  GPU model trained without the change, the mean gains were +0.0104 and
+  +0.0143. Against the CPU model the gains were larger, with several
+  other training differences.
 
 ## Where did attention help?
 
@@ -64,10 +113,15 @@ actually help it choose the next action on a new body.
   visits](streams.md) and [nested sets of generated worlds](scale-data.md)
   explain how to avoid giving the model future observations.
 - [Decision time on one CPU](latency.md) measures the full scoring cycle.
-  [The scaling study](scale-protocol.md) specifies how we test whether
-  a larger GPU-trained model uses extra examples effectively.
+  [The scaling protocol](scale-protocol.md) fixes the train and test budgets.
 - [Let each controller choose the preceding actions](reached-states.md).
   The longer history still helped on the generated worlds. The same
   models lost on the seven evaluation bodies. This narrows the problem
   to transfer and differences between the two experiments.
+- [Sensor duplication](redundancy.md) exposed a problem with how the
+  network weights the number of readings. [The derivation](channel-density.md)
+  separates this effect from changes in the underlying motion.
+- [Update size](width-evidence.md), [hidden goals](reward-evidence.md)
+  and [the choice of training loss](decision-evidence.md) motivate the
+  [next controlled comparisons](learning-protocol.md).
 - [Reproduce the experiments](reproduce.md) · [Round 6 and the live files](../round-6/README.md)

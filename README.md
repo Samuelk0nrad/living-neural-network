@@ -6,10 +6,15 @@ tests the same 4,058 weights on eleven simulated bodies. The model
 gets anonymous readings, motor commands and reward. It learns from
 generated physics and uses recent outcomes to adapt during a trial.
 
-The [latest studies](research/round-7/README.md) test how much history
-helps and when a better prediction leads to a worse decision. Compare
-[84 controller choices](http://127.0.0.1:8770/dashboard.html#research)
-or [8 and 128 past movements](http://127.0.0.1:8770/dashboard.html#research?group=length).
+The [GPU study](research/round-7/README.md) scales the same learner to
+more than a million weights. The 277,818-weight **Large 341** gained
+0.0614 over Adaptive 341 with a 40 ms motor delay on
+[96 fresh starts](research/round-7/gpu-file-results.md). With ordinary
+motors the difference was uncertain. Large 341 crashed the quadcopter
+25 more times than fit 460. The default stays 460.
+
+[Explore model size and training cost](http://127.0.0.1:8770/dashboard.html#research?group=gpu) ·
+[Compare all three files by body](http://127.0.0.1:8770/dashboard.html#overview?set=gpu&body=polar&delay=40)
 
 ## Watch the trained model live
 
@@ -25,6 +30,7 @@ orbit, pause with Space and step with →. **Check other commands**
 tries alternatives from the same state on separate simulator copies.
 Each tab runs its own experiment. Try these [viewer](research/round-5/live.md) examples.
 
+- [Compare Large 341 with Adaptive 341 on the delayed telescoping arm](http://127.0.0.1:8770/live.html?body=polar&model=gpu&reference=adaptive&seed=95000&delay=40&stop=1)
 - [Try Adaptive 341 on the rover](http://127.0.0.1:8770/live.html?body=rover&model=adaptive&reference=candidate&seed=66000&stop=1)
 - [Compare fit 341 and the default on the rover](http://127.0.0.1:8770/live.html?body=rover&model=selected&reference=candidate&seed=62000&stop=1)
 - [Follow a target swap in two connected tanks](http://127.0.0.1:8770/live.html?body=tanks&model=candidate&reference=original460&seed=56000&stop=1)
@@ -68,7 +74,7 @@ benefit from the correct reward on the ring task.
 
 [Adaptive 341](http://127.0.0.1:8770/dashboard.html#overview?set=adaptive)
 uses the same weights and estimates how much older feedback to trust.
-It earned the highest mean reward in the [latest three-way comparison](research/round-6/adaptive-results.md).
+It earned the highest mean reward in the [Round 6 three-way comparison](research/round-6/adaptive-results.md).
 It recovered the ring skill and improved after goal reversals. It had
 two more planar crashes and seven more quad crashes than 460, so 460
 remains the default. [Twelve retrained models](research/round-6/history-results.md)
@@ -82,8 +88,9 @@ quadcopter. In [48 training runs](research/round-6/branch-choice.md),
 teaching which first move won over 1.20 seconds helped under delay
 and hurt ordinary control. We kept both short predictions.
 
-The [Round 6 reproduction guide](research/round-6/reproduce.md) covers
-the current training, raw trials and tests. **Notebook** includes
+The [GPU reproduction guide](research/round-7/reproduce.md) covers
+the larger models, data generation and CPU timing. [Round 6](research/round-6/reproduce.md)
+documents the default controller, raw trials and tests. **Notebook** includes
 the previous [continual learning studies](research/round-5/README.md)
 and [return visits on the rover](http://127.0.0.1:8770/dashboard.html#model?memory=rover&visit=2).
 The [original lab](lab/README.md) and spiking network remain available.

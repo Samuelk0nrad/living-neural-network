@@ -18,8 +18,27 @@ arm, but caused more cart falls. Reading 32 movements instead of eight
 improved all six paired fits on the [generated worlds](round-7/reached-states.md)
 at each timing, and reduced the same models' average reward on the seven
 evaluation bodies in every pair. [128 past movements](round-7/horizon-results.md)
-did not close the gap. The next comparison tests [larger models and more
-generated visits](round-7/scale-protocol.md) using the same two-step learner.
+did not close the gap. The [transfer audit](round-7/transfer-audit.md)
+found that better movement forecasts did not reliably identify the
+commands that earned more reward.
+
+The [GPU study](round-7/scale.md) trained 108 networks, up to 1,079,610
+weights. At [equal GPU time](round-7/compute.md), a 49,818-weight model
+improved both timings over its smaller reference. The largest settings
+lost ordinary reward. A separate [file test](round-7/gpu-file-results.md)
+chose Large 341 on development data and measured it on 96 new starts.
+Under delay it gained 0.0614 over Adaptive 341. Its ordinary lead was
+uncertain, its reaction wheel lost 0.1115 and the quadcopter crashed
+25 more times than 460. Large 341 is a live comparison option.
+
+The [physics test](round-7/physics.md) nominated changing motor directions
+with attention. [Forecast loss](round-7/unseen.md) often improved without
+control gains. [Duplicated readings](round-7/redundancy.md) changed
+commands without changing the physical information. These motivated
+controlled tests of [training volume](round-7/volume-protocol.md),
+[sensor count](round-7/density-protocol.md), [update size and paired
+rewards](round-7/learning-protocol.md). Training on a whole menu of
+actions remains a [proposal](round-7/decision-evidence.md).
 
 **21 December 2026 · [Round 6](round-6/README.md) · transfer across eleven bodies**
 
