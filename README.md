@@ -6,6 +6,25 @@ tests the same 4,058 weights on eleven simulated bodies. The model
 gets anonymous readings, motor commands and reward. It learns from
 generated physics and uses recent outcomes to adapt during a trial.
 
+**[Round 8](research/round-8/README.md) asks what happens if the
+model learns from 21 possible commands at the same moment.** We
+trained the same predictors to compare actions and measured both
+their immediate choices and the outcome of driving for 20 seconds.
+None of the 36 candidates passed all four development comparisons.
+The [new training commands](research/round-8/reproduce.md#train-just-one-network-in-two-stages)
+also let you save a model that has seen only movement and teach it
+about goals in a separate run. On 10,752 shared decisions, adding
+goal training reduced the reward missed by 41%. In full simulated
+visits, physics pretraining helped with delayed motors when goal
+training was limited, mostly on the telescoping arm. At equal total
+updates, learning both from the start earned more average reward.
+The live default remains Fit 460.
+
+[See the training phases](http://127.0.0.1:8770/dashboard.html#model?memory=phases)
+· [Inspect all 21 actions](http://127.0.0.1:8770/dashboard.html#model?memory=alternatives&timing=late)
+· [Compare pretraining with joint learning](http://127.0.0.1:8770/dashboard.html#research?group=stagesConfirm)
+· [Try six training recipes and three stage checkpoints](research/round-8/live.md)
+
 The [GPU study](research/round-7/README.md) scales the same learner to
 more than a million weights. The 277,818-weight **Large 341** gained
 0.0614 over Adaptive 341 with a 40 ms motor delay on
@@ -16,9 +35,9 @@ motors the difference was uncertain. Large 341 crashed the quadcopter
 [Explore model size and training cost](http://127.0.0.1:8770/dashboard.html#research?group=gpu) ·
 [Compare all three files by body](http://127.0.0.1:8770/dashboard.html#overview?set=gpu&body=polar&delay=40)
 
-**Round 7 is complete.** The [handoff](research/round-7/handoff.md)
+The [Round 7 handoff](research/round-7/handoff.md)
 covers the architecture, the tests that replicated and the main limitations.
-[Try all 16 new models](research/round-7/live.md) in Live 3D. They use
+[Try the 16 earlier models](research/round-7/live.md) in Live 3D. They use
 the same development seed for each method. The menu includes a reward
 transformer and models with over a million weights.
 
@@ -36,6 +55,9 @@ orbit, pause with Space and step with →. **Check other commands**
 tries alternatives from the same state on separate simulator copies.
 Each tab runs its own experiment. Try these [viewer](research/round-5/live.md) examples.
 
+- [Watch the same network before and after goal training](http://127.0.0.1:8770/live.html?body=rover&model=r8-physics&reference=r8-world&seed=110000&stop=1)
+- [Compare all pairs against comparisons with zero drive](http://127.0.0.1:8770/live.html?body=rover&model=r8-pairs&reference=r8-zero&seed=44004&stop=1)
+- [Try the delayed arm with learned movement differences](http://127.0.0.1:8770/live.html?body=polar&model=r8-effects&reference=r8-zero&seed=44004&delay=40&stop=1)
 - [Compare smaller updates on the million-weight models](http://127.0.0.1:8770/live.html?body=polar&model=r7-wide&reference=r7-wide-base&seed=44004&delay=40&stop=1)
 - [Try the reward transformer on the rover](http://127.0.0.1:8770/live.html?body=rover&model=r7-transformer&reference=selected&seed=44004&stop=1)
 - [Compare Large 341 with Adaptive 341 on the delayed telescoping arm](http://127.0.0.1:8770/live.html?body=polar&model=gpu&reference=adaptive&seed=95000&delay=40&stop=1)
