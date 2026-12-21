@@ -31,10 +31,10 @@ def seed(init):
     return 84000 + INITS.index(init)
 
 
-def settings():
+def settings(cases=trust.CASES):
     return {
         "inits": INITS,
-        "cases": trust.CASES,
+        "cases": tuple(cases),
         "fields": audit.GROUPS,
         "cells": CELLS,
         "metrics": METRICS,
@@ -44,8 +44,8 @@ def settings():
     }
 
 
-def measure(case, init):
-    net, meta = screen.estimator(trust.base_file(init), init, case, fit.OUTPUT)
+def collect(net, init):
+    """Freeze and score one predictor on the same simulated states as its paired controls."""
     for weight in net.weights:
         weight.setflags(write=False)
     result = audit.measure(net, seed(init))
@@ -59,11 +59,16 @@ def measure(case, init):
     ):
         raise ValueError("Incomplete audit")
     return {
-        **{k: meta[k] for k in ("case", "init", "source", "weights", "parameters") if k in meta},
         "seed": result["seed"],
         "summary": [result["summary"][key] for key in METRICS],
         "rows": [[cells[cell][key] for key in METRICS] for cell in CELLS],
     }
+
+
+def measure(case, init):
+    net, meta = screen.estimator(trust.base_file(init), init, case, fit.OUTPUT)
+    identity = {k: meta[k] for k in ("case", "init", "source", "weights", "parameters") if k in meta}
+    return {**identity, **collect(net, init)}
 
 
 if __name__ == "__main__":

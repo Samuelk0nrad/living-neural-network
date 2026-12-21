@@ -21,19 +21,20 @@ def _pool(values, metric):
     return np.mean(values, axis=-1)
 
 
-def summarize(raw):
+def validate(raw, cases, reference, fields, *, same_motion):
     """Return one fit-by-cell array per metric, verifying controllers and shared outcomes."""
-    settings = json.loads(json.dumps(study.settings()))
+    cases = tuple(cases)
+    settings = json.loads(json.dumps(study.settings(cases)))
     if any(raw.get(k) != v for k, v in settings.items()) or [(r["case"], r["init"]) for r in raw["runs"]] != list(
-        product(trust.CASES, study.INITS)
+        product(cases, study.INITS)
     ):
         raise ValueError("Missing or unexpected study pairs or settings")
-    reference = {(row["case"], row["init"]): row for row in json.loads(screen.SOURCE.read_text())["runs"]}
+    source = {(row["case"], row["init"]): row for row in reference}
     arrays = {}
     for row in raw["runs"]:
         case, init = row["case"], row["init"]
-        record = reference[case, init]
-        identity = {k: record[k] for k in ("case", "init", "source", "weights", "parameters") if k in record}
+        record = source[case, init]
+        identity = {k: record[k] for k in fields if k in record}
         if {k: v for k, v in row.items() if k not in ("seed", "rows", "summary")} != identity:
             raise ValueError("Unexpected checkpoint")
         if row["seed"] != study.seed(init):
@@ -54,18 +55,23 @@ def summarize(raw):
                 raise ValueError("Cell scores disagree with whole-fit means")
         arrays[case, init] = values
     data = {}
-    for case in trust.CASES:
+    for case in cases:
         rows = np.stack([arrays[case, init] for init in study.INITS])
         data[case] = {key: rows[:, :, j] for j, key in enumerate(study.METRICS)}
         for key in CONTROLS:
-            if not np.array_equal(data[case][key], data["fixed8"][key]):
+            if (same_motion or key != "motion_rmse") and not np.array_equal(data[case][key], data[cases[0]][key]):
                 raise ValueError("Unmatched physical outcomes or changed movement predictor")
-    # All four views share the same motion and each coordinate pair shares rewards.
-    for key in CONTROLS:
-        values = data["fixed8"][key].reshape(-1, 4 if key.startswith("motion") else 2)
-        if not np.allclose(values, values[:, :1], rtol=0, atol=1e-14):
-            raise ValueError("Relabeling changed a shared control")
+            # All four views share the same motion and each coordinate pair shares rewards.
+            values = data[case][key].reshape(-1, 4 if key.startswith("motion") else 2)
+            if not np.allclose(values, values[:, :1], rtol=0, atol=1e-14):
+                raise ValueError("Relabeling changed a shared control")
     return data
+
+
+def summarize(raw):
+    reference = json.loads(screen.SOURCE.read_text())["runs"]
+    fields = ("case", "init", "source", "weights", "parameters")
+    return validate(raw, trust.CASES, reference, fields, same_motion=True)
 
 
 def scores(data, case, metric="menu_regret", **where):
