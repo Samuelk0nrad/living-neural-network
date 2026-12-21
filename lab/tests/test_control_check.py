@@ -5,14 +5,16 @@ import unittest
 
 import numpy as np
 
-from lab.continual import control_check as study
 from lab.continual import (
+    checkpoint_results,
+    checkpoint_trials,
     control_choice,
     control_results,
     control_selection,
     latency_results,
     transfer_results,
 )
+from lab.continual import control_check as study
 from lab.watch.experiment import MODELS, Experiment
 
 FOLDER = transfer_results.FOLDER
@@ -46,6 +48,8 @@ class ControlTests(unittest.TestCase):
         raw = json.loads(study.SOURCE.read_text())
         summary = control_results.summarize(raw)
         self.assertEqual(control_results.report(summary), (FOLDER / "control-results.md").read_text())
+        self.assertTrue(summary["decision"]["promote"])
+        self.assertFalse(summary["decision"]["sampling"])
         compare = summary["comparisons"]
         self.assertEqual(compare["original"]["main"]["n"], 672)
         self.assertEqual(compare["parent"]["both"]["n"], 672)
@@ -57,6 +61,29 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(len(tanks), 96)
             self.assertEqual(summary["scores"][case]["tanks_after"], float(np.mean(tanks)))
         self.assertNotIn("tanks", latency_results.NAMES)
+
+    def test_released_files_and_training_study_remain_distinct(self):
+        raw = json.loads(checkpoint_trials.SOURCE.read_text())
+        summary = checkpoint_results.summarize(raw)
+        self.assertEqual(checkpoint_results.report(summary), checkpoint_results.OUTPUT.read_text())
+        ordinary = summary["trials"]["scores"]["main"]
+        self.assertLess(ordinary["low"], 0)
+        self.assertGreater(ordinary["high"], 0)
+        self.assertGreater(summary["delayed"]["scores"]["main"]["low"], 0)
+        for name, (path, _) in checkpoint_trials.CASES.items():
+            self.assertEqual(MODELS[name].path.name, path)
+        for condition, delay in zip(checkpoint_trials.CONDITIONS, (0, 40), strict=True):
+            session = Experiment(reference="immediate", body="rover", seed=58000, delay=delay)
+            start = session.start()
+            for _ in range(start["steps"]):
+                end = session.step()
+            for side, case in (("model", "candidate"), ("reference", "immediate")):
+                saved = next(s for s in raw["runs"][0][case][condition] if s["body"] == "rover")
+                for key in ("mean", "late", "early", "crashes"):
+                    self.assertAlmostEqual(end[side][key], saved[key], places=14)
+        raw["runs"][0]["candidate"]["trials"][0]["proposals"] += 1
+        with self.assertRaises(ValueError):
+            checkpoint_results.summarize(raw)
 
     def test_reject_crossed_methods_or_lost_trial(self):
         raw = json.loads(study.SOURCE.read_text())
