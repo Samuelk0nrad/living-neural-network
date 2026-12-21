@@ -150,13 +150,13 @@ class ScaleChoiceTests(unittest.TestCase):
                 if left[1] != right[1]:
                     self.assertLess(abs(scale.dimensions(a)[2] / scale.dimensions(b)[2] - 1), 0.01)
 
-    @unittest.skipUnless(scale.SOURCE.is_file(), "The training archive is still being collected")
     def test_archived_scores_and_report(self):
         raw = json.loads(scale.SOURCE.read_text())
         times = json.loads(scale.TIMES.read_text())
         self.assertEqual(study.OUTPUT.read_text(), study.report(raw, times))
         values, rows, candidate = study.summarize(raw)
         self.assertEqual(candidate, choice.choose(rows))
+        self.assertEqual(candidate, "small-signed/adaptive")
         self.assertEqual((len(raw["training"]), len(raw["runs"]), len(times)), (108, 216, 108))
         self.assertEqual(
             [seed for i in selection.INITS for seed in latency_selection.seeds(i)], list(range(44000, 44024))

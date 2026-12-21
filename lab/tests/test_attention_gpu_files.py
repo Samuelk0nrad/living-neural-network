@@ -45,6 +45,39 @@ def development():
 
 
 class ShortlistTests(unittest.TestCase):
+    def test_published_shortlist_against_all_216_raw_results(self):
+        rows, chosen = shortlist.checked()
+        raw = json.loads(scale.SOURCE.read_text())
+        controls = json.loads(shortlist.screen.SOURCE.read_text())["runs"]
+        self.assertEqual(len(chosen), 6)
+        for init, candidate in chosen:
+            reference = next(r for r in controls if r["case"] == "adaptive" and r["init"] == init)
+            trials = [r for r in raw["runs"] if r["init"] == init]
+            self.assertEqual(len(trials), 36)
+
+            def priority(record, reference=reference):
+                delta = [
+                    np.mean([t["mean"] for t in record[timing]]) - np.mean([t["mean"] for t in reference[timing]])
+                    for timing in ("trials", "delayed")
+                ]
+
+                def crashes(run, body):
+                    return sum(t["crashes"] for t in run["trials"] if t["body"] == body)
+
+                extra = sum(crashes(record, b) > crashes(reference, b) for b in checkpoints.FAILURES)
+                return (
+                    -min(delta),
+                    extra,
+                    -sum(delta),
+                    rows[record["init"], record["case"]]["parameters"],
+                    record["case"],
+                )
+
+            self.assertEqual(min(trials, key=priority)["case"], candidate)
+            self.assertEqual(
+                rows[init, candidate]["sha256"], next(t for t in trials if t["case"] == candidate)["sha256"]
+            )
+
     def test_select_independently_for_each_seed_with_its_own_reference(self):
         raw, winners = development()
         rows, chosen = shortlist.summarize(raw)
