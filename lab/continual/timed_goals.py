@@ -58,27 +58,27 @@ class _Reversal(units.UnitBody):
         return super().step(action)
 
 
-def _visit(net, body, seed, ticks):
+def _visit(net, body, seed, ticks, *, transform=None):
     if type(ticks) is not int or ticks not in (4, 5):
         raise ValueError("Expected 4 or 5 physics ticks per command")
-    row = command_interval.visit(net, body, seed, ticks, "budget")
+    row = command_interval.visit(net, body, seed, ticks, "budget", transform=transform)
     if row["decisions"] * ticks != DURATION or row["proposals"] != 5000:
         raise ValueError("Changed duration or proposal budget")
 
 
-def _generated(net, body, seed, ticks):
+def _generated(net, body, seed, ticks, *, transform=None):
     # Batch._read is deterministic and does not advance physics or any RNG.
     body.world.ticks = 1
-    _visit(net, _Held(body), seed, ticks)
+    _visit(net, _Held(body), seed, ticks, transform=transform)
 
 
-def objectives(net, family, seed, ticks):
+def objectives(net, family, seed, ticks, *, transform=None):
     """Late center, ring, ring under center feedback, and reversed-goal scores."""
     center = ring.RingTrial(family, seed, "center")
     circle = ring.RingTrial(family, seed, "ring")
     reversal = _Reversal(family, seed)
     for body in (center, circle, reversal):
-        _generated(net, body, seed, ticks)
+        _generated(net, body, seed, ticks, transform=transform)
     scored = ring.scores(np.asarray(center.readings))
     return {
         "family": family,
@@ -100,14 +100,14 @@ def _targets(seed):
     return 0.45 * np.column_stack((np.cos(angle), np.sin(angle)))
 
 
-def moving(net, seed, ticks):
+def moving(net, seed, ticks, *, transform=None):
     """Score the same moving goal with moving feedback or center feedback."""
     targets = _targets(seed)
     scores = []
     for feedback in (True, False):
         body = planning_check.Moving(seed, feedback=feedback)
         body.targets = targets
-        _generated(net, body, seed, ticks)
+        _generated(net, body, seed, ticks, transform=transform)
         scores.append(float(np.mean(body.actual[CUT:])))
     return {"seed": seed, "score": scores[0], "cross": scores[1]}
 
@@ -127,11 +127,11 @@ class _Cable(_Held):
         return feedback
 
 
-def switched(net, name, seed, ticks):
+def switched(net, name, seed, ticks, *, transform=None):
     """Compare unchanged and flipped motor wiring over (10, 12] and (10, 20] s."""
     steady, flip = [_Cable(practice_check.body(name, seed), reverse) for reverse in (False, True)]
     for body in (steady, flip):
-        _visit(net, body, seed, ticks)
+        _visit(net, body, seed, ticks, transform=transform)
     cut, early = CUT // ticks, EARLY // ticks
     if steady.scores[:cut] != flip.scores[:cut]:
         raise ValueError("Unequal histories before a motor switch")

@@ -38,7 +38,7 @@ def proposals(seed, motors, ticks, mode, *, visit=0):
         yield np.concatenate((np.zeros((1, motors)), vectors[:n], -vectors[:n]))
 
 
-def visit(model, body, seed, ticks, mode):
+def visit(model, body, seed, ticks, mode, *, transform=None):
     """Run a full 20 s visit. Dump no state from the simulator into the model."""
     agent = ContextAgent(model, "frozen", seed)
     before = np.append(body.observation, 0.0)
@@ -47,6 +47,8 @@ def visit(model, body, seed, ticks, mode):
     rewards = []
     count = 0
     for menu in proposals(seed, body.motors, ticks, mode):
+        if transform is not None:
+            menu = transform(menu)
         command = agent.choose(before, menu, horizon=2, reward=True)
         reward = body.step(command, ticks=ticks)
         after = np.append(body.observation, reward)
