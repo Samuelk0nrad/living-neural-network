@@ -9,8 +9,8 @@ from pathlib import Path
 import numpy as np
 
 from .. import file_trials
-from ..attention import motion, scale, transfer_confirm
-from . import confirm, data, selection, study
+from ..attention import motion, scale
+from . import additional, confirm, data, selection, study
 
 HALF = motion.UPDATES // 2
 SOURCE = study.FOLDER / "data/stages.json"
@@ -30,6 +30,8 @@ LABELS = {
 
 class Protocol(confirm.Protocol):
     """Reuse the fresh experiment's starts, models and optimizer settings without changing its test."""
+
+    observers = ("original", "candidate", "world", *PARENTS)
 
     @property
     def gpu(self):
@@ -166,18 +168,6 @@ def training(protocol, folder):
     return rows
 
 
-def evaluate(protocol, folder, jobs, output, resume):
-    """Compute only the additional conditions. Original fits and visits stay in the fresh archive."""
-    fits = training(protocol, folder)
-    pairs = list(product(PARENTS, protocol.INITS))
-    work = {(k, i, j): (protocol, folder, k, i, j, resume) for k, i in pairs for j in protocol.seeds(i)}
-    records = transfer_confirm.execute(transfer_confirm.assess, work, jobs)
-    runs = [transfer_confirm.join(protocol, k, i, [records[k, i, j] for j in protocol.seeds(i)]) for k, i in pairs]
-    raw = {"numpy": np.__version__, **protocol.settings(), "training": fits, "runs": runs}
-    output.parent.mkdir(exist_ok=True, parents=True)
-    scale.save_json(output, raw)
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=("gpu", "evaluate", "audit"))
@@ -191,7 +181,15 @@ if __name__ == "__main__":
     if args.phase == "gpu":
         train(protocol, args.folder, args.resume)
     elif args.phase == "evaluate":
-        evaluate(protocol, args.folder, args.jobs, args.output or study.CACHE / "stages.json", args.resume)
+        additional.evaluate(
+            protocol,
+            args.folder,
+            args.jobs,
+            args.output or study.CACHE / "stages.json",
+            args.resume,
+            PARENTS,
+            training(protocol, args.folder),
+        )
     else:
         from . import audit
 

@@ -14,7 +14,7 @@ from .. import control_results, file_trials, motion_results
 from .. import latency_results as paired
 from ..attention import confirm_results, motion, scale, scale_choice
 from ..attention.scale_choice import table
-from . import audit, audit_results, confirm, data, stages, study
+from . import additional, audit, audit_results, confirm, data, stages, study
 
 AUDIT = stages.SOURCE.with_name("stages-decisions.json")
 DISPLAY = ("restart", "candidate", "cold", "physicszero", "zero", "control", "adaptive", "fixed8")
@@ -94,35 +94,8 @@ def summarize(raw, original, protocol, folder=None):
 
 
 def observations(raw, original, protocol, records, baseline, folder=None):
-    """Verify that the extra observers saw the same situations and the two common models agree exactly."""
     summarize(raw, original, protocol)
-    previous = audit_results.summarize(baseline, original, protocol.original)
-    cfg = audit.settings("stages", protocol)
-    if any(records.get(k) != v for k, v in json.loads(json.dumps(cfg)).items()):
-        raise ValueError("Unexpected staged decision records")
-    method, model = study.CASES[protocol.chosen]
-    files = {(r["role"] + "-" + model, r["init"]): r["sha256"] for r in raw["training"]}
-    drivers = {}
-    for run in original["runs"]:
-        case, i = run["case"], run["init"]
-        if case == "control":
-            drivers[model, i] = run
-            case = "original"
-        files[case + "-" + model, i] = run["sha256"]
-    if folder is not None:
-        for record in records["runs"]:
-            path = folder / "audit-stages" / f"{model}-{record['init']}-{record['body']}.json"
-            if json.loads(path.read_text()) != record:
-                raise ValueError("Different measurements in the staged audit cache")
-    summary = audit_results.measurements(records, cfg, files, drivers)
-    for k in audit.COMMON:
-        np.testing.assert_array_equal(previous[1][k], summary[1][k], err_msg="Different test situations")
-    for old, new in (("original", "original"), (method, "candidate")):
-        for k in audit.SCORES:
-            a = previous[1][k][..., previous[0]["observers"].index(old)]
-            b = summary[1][k][..., cfg["observers"].index(new)]
-            np.testing.assert_array_equal(a, b, err_msg="The shared observers made different decisions")
-    return summary
+    return additional.observations("stages", raw, original, protocol, records, baseline, folder)
 
 
 def examples(raw, protocol, folder=None, *, copy=False):

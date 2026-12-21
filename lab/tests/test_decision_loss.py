@@ -129,6 +129,21 @@ class DecisionLossTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             trainer.prepare([self.sample], ([0], pairs[:, :129], menus), capture=False)
 
+    def test_seven_actions_share_the_same_loss_and_total_forecast_budget(self):
+        t = self.t
+        sample = data.block(8010, 2, n=512, allocation="seven")
+        net = scale.model(398, "small-signed")
+        train = self.loss.Trainer(net, "pairs", device="cpu", dtype=t.float64, allocation="seven")
+        plan = ([0], np.arange(130)[None], np.arange(36)[None])
+        train.prepare([sample], plan, capture=False)
+        group = self.base.tensors(sample, "cpu", t.float64)
+        w, eye = self.inputs()
+        x = self.base.objective(w, [a[:130] for a in group[:3]], "signed", eye)
+        y = self.loss.menu_loss(w, [a[:36] for a in group[3:]], "signed", eye, 0.01, "pairs")
+        self.assertAlmostEqual(train.train()[0], (260 * x.item() + 252 * y.item()) / 512)
+        with self.assertRaises(ValueError):
+            train.prepare([self.sample], plan, capture=False)
+
     def test_cuda_graph_and_eager_training_agree_after_reset(self):
         if not self.t.cuda.is_available():
             self.skipTest("CUDA required for replay parity")

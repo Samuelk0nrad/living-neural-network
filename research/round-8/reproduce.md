@@ -20,6 +20,7 @@ do
 done
 "$py" -W error -m "$r.stage_results" --check
 "$py" -W error -m "$r.generated" report --check
+"$py" -W error -m "$r.coverage" report --check
 "$py" -W error -m "$r.live_files" --check
 "$py" -W error -m lab.continual.report --check
 "$py" -W error -m lab.continual.offline
@@ -85,7 +86,7 @@ uv venv --python "$py" "$out/env"
 gpu="$out/env/bin/python"
 uv pip install --python "$gpu" torch==2.13.0 numpy==2.5.5
 "$gpu" -W error -m unittest lab.tests.test_decision_data lab.tests.test_decision_loss lab.tests.test_decision_pretrain
-"$py" -W error -m unittest lab.tests.test_decision_study lab.tests.test_decision_stages
+"$py" -W error -m unittest lab.tests.test_decision_study lab.tests.test_decision_stages lab.tests.test_decision_coverage lab.tests.test_decision_generated
 ```
 
 For the development decision audit, the unchanged predictors must drive
@@ -132,6 +133,9 @@ None of these commands overwrites the published records.
 "$py" -W error -m "$r.stages" evaluate --jobs "$workers" --resume
 "$py" -W error -m "$r.stages" audit --jobs "$workers" --resume
 "$py" -W error -m "$r.generated" run --jobs "$workers" --resume
+"$gpu" -W error -m "$r.coverage" gpu --resume
+"$py" -W error -m "$r.coverage" evaluate --jobs "$workers" --resume
+"$py" -W error -m "$r.coverage" audit --jobs "$workers" --resume
 ```
 
 `--resume` reuses files in the local cache. For a different training
@@ -155,6 +159,7 @@ do
 done
 "$py" -W error -m "$r.stage_results" --check --verify "$out/fresh"
 "$py" -W error -m "$r.generated" report --check --verify "$out/fresh"
+"$py" -W error -m "$r.coverage" report --check --verify "$out/fresh"
 "$py" -W error -m "$r.live_files" --check --verify "$out/development"
 ```
 
@@ -162,7 +167,8 @@ The original archives are [development](data/development.json),
 [development choices](data/development-decisions.json),
 [fresh visits](data/fresh.json), [fresh choices](data/fresh-decisions.json),
 [additional stages](data/stages.json), [stage choices](data/stages-decisions.json)
-and [new generated worlds](data/generated.json).
-The last visit archive stores only the additional runs. Join it with
-the fresh archive using `stage_results.validate`. The reproduction checks
+[new generated worlds](data/generated.json), [coverage visits](data/coverage.json)
+and [coverage choices](data/coverage-decisions.json). The stage and
+coverage visit archives store only the additional runs. Join them with
+the fresh archive using `stage_results.validate` or `coverage.validate`. The reproduction checks
 include all failures, including failed comparisons.

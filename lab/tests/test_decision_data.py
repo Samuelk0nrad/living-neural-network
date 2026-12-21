@@ -145,3 +145,56 @@ class BranchTests(unittest.TestCase):
                     np.testing.assert_array_equal(np.bincount(indices), np.full(total, 8))
         with self.assertRaises(ValueError):
             data.positions(341, 0, 128)
+
+
+class CoverageTests(unittest.TestCase):
+    def test_exact_cost_and_shared_states_directions_and_consequences(self):
+        n = 512
+        seed = 919
+        original_step = Batch.step
+
+        def meter(world, actions):
+            nonlocal measured
+            measured += world.count
+            return original_step(world, actions)
+
+        for layout in range(len(SHAPES)):
+            small = data.positions(seed, layout, n)
+            full = data.positions(seed, layout, n, expanded=True)
+            np.testing.assert_array_equal(small > 0, full > 0)
+            self.assertTrue((full[small == 2] == 2).all())
+            np.testing.assert_array_equal((full == 2).sum(1), np.ones(n))
+            self.assertTrue(((full == 3).sum(1) <= 1).all())
+            delays = latency_training.delays(seed, layout, n, "ends")
+            for ids in np.split(np.arange(n), 4):
+                for delay in (0, 2):
+                    group = full[ids[delays[ids] == delay]]
+                    np.testing.assert_array_equal((group == 2).sum(0), np.full(8, 8))
+                    np.testing.assert_array_equal((group == 3).sum(0), np.full(8, 2))
+            with patch.object(Batch, "step", meter):
+                measured = 0
+                expanded = data.block(seed, layout, n, allocation="expanded")
+                self.assertEqual(measured, n * 91)
+                measured = 0
+                seven = data.block(seed, layout, n, allocation="seven")
+                self.assertEqual(measured, n * 56)
+            base = data.block(seed, layout, n)
+            self.assertEqual(len(seven[3]), n * 10 // 8)
+            old = small[full >= 2] == 2
+            for i, (before, large, short) in enumerate(zip(base, expanded, seven, strict=True)):
+                np.testing.assert_array_equal(before, large if i < 3 else large[old])
+                np.testing.assert_array_equal(short, large if i < 4 else large[:, [0, 1, 2, 3, 11, 12, 13]])
+            for menu in (expanded, seven):
+                which = full[full > 0] >= 2
+                np.testing.assert_array_equal(menu[3], base[0][which])
+                np.testing.assert_array_equal(menu[5][:, 0], base[2][which, 1])
+
+    def test_forecast_budget_and_ordinary_pairs_are_identical(self):
+        base, expanded, seven = (data.schedule(383, allocation=name) for name in ("standard", "expanded", "seven"))
+        for plan, width in ((seven, 7), (expanded, 21)):
+            self.assertEqual(plan[0], base[0])
+            np.testing.assert_array_equal(plan[1], base[1])
+            self.assertEqual(plan[2].shape[1] * width, 252)
+            for layout in range(len(SHAPES)):
+                rows = plan[2][np.asarray(plan[0]) == layout].ravel()
+                np.testing.assert_array_equal(np.sort(rows[:10240]), np.arange(10240))

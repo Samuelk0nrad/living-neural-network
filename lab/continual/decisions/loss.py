@@ -63,18 +63,19 @@ def objective(weights, pairs, menus, mode, eye, penalty, method):
 class Trainer(accelerated.Trainer):
     """Shuffle the two groups independently, sharing a single optimizer and CUDA graph per layout."""
 
-    def __init__(self, model, method, **kwargs):
+    def __init__(self, model, method, *, allocation="standard", **kwargs):
         if method not in data.METHODS:
             raise ValueError("Unknown decision loss")
         super().__init__(model, **kwargs)
         self.method = method
+        self.width = data.ALLOCATIONS[allocation][0]
 
     def prepare(self, examples, schedule, *, rate=0.002, capture=True):
         order, pairs, menus = schedule
         if (
             not examples
             or pairs.shape != (len(order), data.PAIR_BATCH)
-            or menus.shape != (len(order), data.MENU_BATCH)
+            or menus.shape != (len(order), data.MENU_BATCH * data.WIDTH // self.width)
             or menus.dtype.kind not in "iu"
             or not menus.size
             or menus.min() < 0
@@ -83,7 +84,7 @@ class Trainer(accelerated.Trainer):
         for group in examples:
             if len(group) != 6 or menus.max() >= len(group[3]):
                 raise ValueError("Incomplete menu data")
-            for (packed, actions, target), k in ((group[:3], 2), (group[3:], data.WIDTH)):
+            for (packed, actions, target), k in ((group[:3], 2), (group[3:], self.width)):
                 if (
                     actions.ndim != 3
                     or target.ndim != 4

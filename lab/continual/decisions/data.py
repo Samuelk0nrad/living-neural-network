@@ -19,13 +19,15 @@ PAIR_BATCH = 130
 MENU_BATCH = 12
 BRANCHES = 2 * PAIR_BATCH + WIDTH * MENU_BATCH
 COMMANDS = LENGTH + 3 * 3 + (3 * (WIDTH - 1) * 2) // 8
+ALLOCATIONS = {"standard": (WIDTH, 3), "seven": (7, 10), "expanded": (WIDTH, 10)}
 
 
-def positions(seed, layout, n):
+def positions(seed, layout, n, *, expanded=False):
     """0 skips a fork, 1 records a pair, 2 records that pair and a full menu.
 
-    Every trajectory has three pairs and at most one menu. Within each
-    family and delay, each of the eight times receives identical counts.
+    Every trajectory has three pairs. Expanded coverage gives every visit
+    a menu and every fourth visit a second one (code 3). The eight times
+    receive identical counts within each family and delay.
     """
     delays = latency_training.delays(seed, layout, n, "ends")
     rng = np.random.default_rng([seed, 8101, layout])
@@ -40,17 +42,19 @@ def positions(seed, layout, n):
             # In each column rotate the eight fork times by two distinct offsets.
             # The unshifted time is available for the extra menu.
             chosen[groups, times[:, None]] = 1
-            for ids in groups.T:
-                for offset in rng.choice(np.arange(1, FORKS), size=2, replace=False):
-                    chosen[ids, (times + offset) % FORKS] = 1
-            chosen[groups[:, : 3 * groups.shape[1] // 8], times[:, None]] = 2
+            for col, ids in enumerate(groups.T):
+                second, third = rng.choice(np.arange(1, FORKS), size=2, replace=False)
+                chosen[ids, (times + second) % FORKS] = 3 if expanded and col % 4 == 0 else 1
+                chosen[ids, (times + third) % FORKS] = 1
+            count = groups.shape[1] if expanded else 3 * groups.shape[1] // 8
+            chosen[groups[:, :count], times[:, None]] = 2
     return chosen
 
 
-def proposals(seed, layout, n):
+def proposals(seed, layout, n, *, stream=8102):
     """Draw the odd-decision live distribution independently of the trajectory and goal."""
     motors = SHAPES[layout][1]
-    rng = np.random.default_rng([seed, 8102, layout])
+    rng = np.random.default_rng([seed, stream, layout])
     vectors = rng.uniform(-1, 1, (n, WIDTH // 2, motors))
     vectors *= np.abs(vectors).max(axis=-1, keepdims=True)
     return np.concatenate((np.zeros((n, 1, motors)), vectors, -vectors), axis=1)
@@ -58,11 +62,12 @@ def proposals(seed, layout, n):
 
 def _paths(seed, layout, chosen, menu):
     """Collect both future readings for each labeled action without modifying the live path."""
-    n = len(chosen)
+    n, slots, width, motors = menu.shape
     delays = latency_training.delays(seed, layout, n, "ends")
-    sensors, motors = SHAPES[layout]
+    sensors = SHAPES[layout][0]
     end = 1 + LENGTH + FORKS * 4
-    raw = np.zeros((n, end + 2 * (WIDTH - 1), sensors))
+    raw = np.zeros((n, end + slots * 2 * (width - 1), sensors))
+    outcomes = raw[:, end:].reshape(n, slots, width - 1, 2, sensors)
     actions = np.empty((n, LENGTH, motors))
     for slot, ids in enumerate(np.split(np.arange(n), len(FAMILIES))):
         rng = np.random.default_rng([seed, 30, layout, slot])
@@ -78,15 +83,17 @@ def _paths(seed, layout, chosen, menu):
                 f = t // STRIDE
                 j = 1 + LENGTH + 4 * f
                 rows = np.flatnonzero(chosen[ids, f])
-                extra = np.flatnonzero(chosen[ids, f] == 2)
+                extra = np.flatnonzero(chosen[ids, f] >= 2)
+                slot_index = chosen[ids[extra], f] - 2
                 # Reuse the zero endpoints for both the pair and the menu.
-                requests = np.concatenate((np.zeros((len(rows), motors)), menu[ids[extra], 1:].reshape(-1, motors)))
-                branch = body.fork(np.concatenate((rows, np.repeat(extra, WIDTH - 1))))
+                commands_at_fork = menu[ids[extra], slot_index, 1:].reshape(-1, motors)
+                requests = np.concatenate((np.zeros((len(rows), motors)), commands_at_fork))
+                branch = body.fork(np.concatenate((rows, np.repeat(extra, width - 1))))
                 for step in (0, 1):
                     branch.step(requests)
                     raw[ids[rows], j + 2 + step] = branch.observation[: len(rows)]
-                    raw[ids[extra], end + step :: 2] = branch.observation[len(rows) :].reshape(
-                        len(extra), WIDTH - 1, sensors
+                    outcomes[ids[extra], slot_index, :, step] = branch.observation[len(rows) :].reshape(
+                        len(extra), width - 1, sensors
                     )
             body.step(action)
             raw[ids, t + 1] = body.observation
@@ -99,10 +106,18 @@ def _paths(seed, layout, chosen, menu):
     return raw, actions
 
 
-def block(seed, layout, n=scale_data.EPISODES):
+def block(seed, layout, n=scale_data.EPISODES, *, allocation="standard"):
     """Both groups use the same eight-step prefixes and delta/reward target format."""
-    chosen = positions(seed, layout, n)
-    menu = proposals(seed, layout, n)
+    width, count = ALLOCATIONS[allocation]
+    expanded = count == 10
+    chosen = positions(seed, layout, n, expanded=expanded)
+    menu = proposals(seed, layout, n)[:, None]
+    if expanded:
+        menu = np.concatenate((menu, proposals(seed, layout, n, stream=8104)[:, None]), axis=1)
+    if width != WIDTH:
+        # Retain exactly the first three directions and their three opposites.
+        directions = np.arange(1, width // 2 + 1)
+        menu = menu[:, :, np.r_[0, directions, directions + WIDTH // 2]]
     raw, actions = _paths(seed, layout, chosen, menu)
     readings, rewards = streams.label(seed, raw, actions, independent=False)
     sensors = readings.shape[-1]
@@ -118,27 +133,28 @@ def block(seed, layout, n=scale_data.EPISODES):
         8,
         rows=rows,
     )
-    selected = np.flatnonzero(chosen.ravel()[rows] == 2)
+    selected = np.flatnonzero(chosen.ravel()[rows] >= 2)
     ids = rows[selected] // FORKS
+    slots = chosen.ravel()[rows[selected]] - 2
     histories = paired[0][selected]
     current = histories[:, -1, actions.shape[-1] : actions.shape[-1] + sensors]
-    future = readings[ids, end:].reshape(len(ids), WIDTH - 1, 2, sensors)
-    target = np.empty((len(ids), WIDTH, 2, sensors + 1))
+    future = readings[:, end:].reshape(n, menu.shape[1], width - 1, 2, sensors)[ids, slots]
+    target = np.empty((len(ids), width, 2, sensors + 1))
     target[:, 0] = paired[2][selected, 1]
     target[:, 1:, 0, :-1] = future[:, :, 0] - current[:, None]
     target[:, 1:, 1, :-1] = future[:, :, 1] - future[:, :, 0]
-    target[:, 1:, :, -1] = rewards[ids, end - 1 :].reshape(len(ids), WIDTH - 1, 2)
-    return *paired, histories, menu[ids], target
+    target[:, 1:, :, -1] = rewards[:, end - 1 :].reshape(n, menu.shape[1], width - 1, 2)[ids, slots]
+    return *paired, histories, menu[ids, slots], target
 
 
-def dataset(init, layout):
-    parts = [block(scale_data.block_seed(init, b), layout) for b in range(BLOCKS)]
+def dataset(init, layout, *, allocation="standard"):
+    parts = [block(scale_data.block_seed(init, b), layout, allocation=allocation) for b in range(BLOCKS)]
     return tuple(np.concatenate(arrays) for arrays in zip(*parts, strict=True))
 
 
-def prepare(init):
+def prepare(init, *, allocation="standard"):
     """Generate each set once, then identify the inputs before casting to GPU precision."""
-    groups = [dataset(init, layout) for layout in range(len(SHAPES))]
+    groups = [dataset(init, layout, allocation=allocation) for layout in range(len(SHAPES))]
     digest = hashlib.sha256()
     for group in groups:
         for array in group:
@@ -154,14 +170,16 @@ def _draws(init, layout, stream, total, batch, steps):
     return order[:size].reshape(steps, batch)
 
 
-def schedule(init):
+def schedule(init, *, allocation="standard"):
     """Match the original layout sequence, drawing paired and menu rows independently."""
     order = [layout for layout, _ in scale_data.schedule(init, BLOCKS, 8, 256)]
     pairs = np.empty((len(order), PAIR_BATCH), dtype=np.int64)
-    menus = np.empty((len(order), MENU_BATCH), dtype=np.int64)
+    width, count = ALLOCATIONS[allocation]
+    batch = MENU_BATCH * WIDTH // width
+    menus = np.empty((len(order), batch), dtype=np.int64)
     visits = BLOCKS * scale_data.EPISODES
     for layout in range(len(SHAPES)):
         rows = np.flatnonzero(np.asarray(order) == layout)
         pairs[rows] = _draws(init, layout, 0, visits * 3, PAIR_BATCH, len(rows))
-        menus[rows] = _draws(init, layout, 1, visits * 3 // 8, MENU_BATCH, len(rows))
+        menus[rows] = _draws(init, layout, 1, visits * count // 8, batch, len(rows))
     return order, pairs, menus
