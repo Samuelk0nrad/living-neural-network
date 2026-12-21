@@ -20,7 +20,7 @@ HORIZON = 2
 TOLERANCE = 1e-12
 
 
-def _forks(body, proposals, *, reverse=False, record=False):
+def _forks(body, proposals, *, reverse=False, record=False, ticks=None):
     commands = np.asarray(proposals, dtype=float)
     if commands.ndim != 2 or not len(commands) or commands.shape[1] != getattr(body, "motors", 2):
         raise ValueError("Expected a nonempty matrix with one column per motor")
@@ -28,18 +28,19 @@ def _forks(body, proposals, *, reverse=False, record=False):
         raise ValueError("Every proposed command must be finite")
     rewards = np.empty((len(commands), HORIZON))
     readings = np.empty((*rewards.shape, len(body.observation))) if record else None
+    duration = {} if ticks is None else {"ticks": ticks}
     for i, proposal in enumerate(commands):
         fork = deepcopy(body)
         for t in range(HORIZON):
-            rewards[i, t] = fork.step(-proposal if reverse else proposal.copy())
+            rewards[i, t] = fork.step(-proposal if reverse else proposal.copy(), **duration)
             if record:
                 readings[i, t] = fork.observation
     return rewards, readings
 
 
-def evaluate_candidates(body, proposals, *, reverse=False) -> np.ndarray:
+def evaluate_candidates(body, proposals, *, reverse=False, ticks=None) -> np.ndarray:
     """Two actual rewards per command, each held twice on a fresh copy of the input body."""
-    return _forks(body, proposals, reverse=reverse)[0]
+    return _forks(body, proposals, reverse=reverse, ticks=ticks)[0]
 
 
 def sample_steps(draws):

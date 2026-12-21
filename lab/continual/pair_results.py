@@ -113,7 +113,8 @@ def report(rows, good):
         f"Combining short and long scores reduced the loss from wrong choices in {good} of 8 comparisons.",
         "The [rule](pair-protocol.md) was fixed at `66112cb` before testing",
         "64 new starts. This study measures the potential value of training",
-        "examples using simulator copies. No network has learned these labels.",
+        "examples using simulator copies. These measurements never enter",
+        "training. The [training test](branch-choice.md) uses separate examples.",
         "",
         "## Why compare only two commands?",
         "",
@@ -154,6 +155,9 @@ def report(rows, good):
         fields.extend([f"{r['gain']:+.5f}", f"[{r['low']:+.5f}, {r['high']:+.5f}]", f"{r['changes']}/{count}"])
         lines.append("| " + " | ".join(fields) + " |")
     lines += [
+        "",
+        "All four intervals for the seven evaluation bodies exclude zero.",
+        "All four intervals for generated worlds include zero.",
         "",
         "## Reduction in loss by body",
         "",

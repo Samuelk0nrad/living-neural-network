@@ -4,7 +4,8 @@
 Combining short and long scores reduced the loss from wrong choices in 8 of 8 comparisons.
 The [rule](pair-protocol.md) was fixed at `66112cb` before testing
 64 new starts. This study measures the potential value of training
-examples using simulator copies. No network has learned these labels.
+examples using simulator copies. These measurements never enter
+training. The [training test](branch-choice.md) uses separate examples.
 
 ## Why compare only two commands?
 
@@ -44,6 +45,9 @@ together. Changed counts how often Mixed picked a different command.
 | Generated mean | 0 ms | 341 | 0.02123 | 0.02649 | 0.02218 | 0.01919 | +0.00204 | [-0.00024, +0.00433] | 323/2048 |
 | Generated mean | 40 ms | 460 | 0.04686 | 0.04685 | 0.04408 | 0.04431 | +0.00256 | [-0.00193, +0.00704] | 578/2048 |
 | Generated mean | 40 ms | 341 | 0.04736 | 0.05357 | 0.04942 | 0.04730 | +0.00006 | [-0.00454, +0.00497] | 578/2048 |
+
+All four intervals for the seven evaluation bodies exclude zero.
+All four intervals for generated worlds include zero.
 
 ## Reduction in loss by body
 
