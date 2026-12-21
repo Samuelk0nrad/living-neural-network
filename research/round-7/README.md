@@ -1,5 +1,7 @@
 # Round 7 · What should the model remember?
 
+[Round 7 handoff and next steps](handoff.md) · [Try all 16 models in Live 3D](live.md)
+
 **Keep fit 460 as the default.** Try **Adaptive 341** for higher
 average reward. **Large 341** is particularly useful for studying
 motor delay. Each controller uses one set of weights on every body.

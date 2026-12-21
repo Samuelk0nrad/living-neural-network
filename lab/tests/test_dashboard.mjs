@@ -363,6 +363,34 @@ test("live launches carry the selected body, checkpoint and full comparison sett
   for (const body of labBodies) {
     assert.deepEqual(launch("#overview?body=" + body), { body, model: "centered", seed: "27100" });
   }
+  for (const [group, model, reference] of [
+    ["memory", "r7-transformer", "adaptive"],
+    ["length", "r7-history32", "r7-history8"],
+    ["width", "r7-wide", "r7-wide-base"],
+    ["volume", "r7-practice", "r7-large-attention"],
+    ["physics", "r7-direction", "r7-attention"],
+    ["density", "r7-sensors", "r7-signed"],
+    ["twins", "r7-goals", "r7-signed"],
+    ["gpu", "r7-signed", "adaptive"],
+    ["widthConfirm", "r7-wide", "r7-wide-base"],
+    ["physicsConfirm", "r7-direction", "r7-attention"],
+    ["scaleConfirm", "r7-signed", "adaptive"],
+    ["volumeConfirm", "r7-practice", "r7-large-attention"],
+  ]) {
+    const url = "#research?group=" + group + "&timing=late";
+    assert.deepEqual(launch(url), { model, reference, body: "rover", seed: "44004", delay: "40", stop: "1" });
+    assert.equal(view(url).includes("used different weights and starts"), group.endsWith("Confirm"));
+  }
+  assert.deepEqual(launch("#research?group=widthConfirm&first=control&ref=candidate"), {
+    body: "rover",
+    model: "r7-wide-base",
+    reference: "r7-wide",
+    seed: "44004",
+    stop: "1",
+  });
+  for (const group of ["compute", "width&first=root-medium-original", "twins&ref=source-contrast-large-attention"]) {
+    assert.doesNotMatch(view("#research?group=" + group), /href="live\.html\?/);
+  }
   assert.doesNotMatch(view("#overview?set=generated"), /href="live\.html\?/);
   for (const [mode, body, model, method, seed] of [
     ["fixed", "arm", "motion", "slow", data.decision.seed],
@@ -674,7 +702,7 @@ test("research compares paired visits, failure counts, movement history and mode
     assert.ok(larger.includes(s), s);
   }
   assert.match(view("#research?group=physics"), /\+0\.010/);
-  const history = view("#research?group=length&timing=late");
+  const history = view("#research?group=length&timing=late&first=attention-128&ref=attention-8");
   assert.ok(history.includes("−0.267"));
   assert.match(history, /Training runs won<\/dt><dd>0 \/ 6/);
   for (const [group, study] of Object.entries(groups)) {

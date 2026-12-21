@@ -89,7 +89,9 @@ async function viewer(t, reverseAt = 101) {
   const html = readFileSync(new URL("../watch/static/live.html", import.meta.url), "utf8");
   const ui = Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [id, new Element()]));
   ui.speed.value = "1";
-  ui.example.options = [...html.matchAll(/<option value="(timing\w*|latency|gpu)"/g)].map(([, value]) => ({ value }));
+  ui.example.options = [...html.matchAll(/<option value="(timing\w*|latency|gpu|r7-[\w-]+)"/g)].map(([, value]) => ({
+    value,
+  }));
   const chart = new Proxy(
     {
       fillText(label, x) {
@@ -174,7 +176,7 @@ async function viewer(t, reverseAt = 101) {
     const start = ui.socket.sent[0];
     const { ticks, steps } = menu.models[start.model];
     const referenceTicks = menu.models[start.reference]?.ticks ?? 5;
-    const pose = { x: 0, angle: 0, pos: [0, 0], hand: [0, 0], target: [0, 0] };
+    const pose = { x: 0, angle: 0, pos: [0, 0], hand: [0, 0], puck: [0, 0], target: [0, 0] };
     ui.receive({
       type: "ready",
       ticks,
@@ -190,6 +192,7 @@ async function viewer(t, reverseAt = 101) {
       sensors: 1,
       ...ready,
     });
+    assert.equal(ui.notice.hidden, true, ui.warning.textContent);
     return start;
   };
   return ui;
@@ -280,10 +283,11 @@ test("quick trials restart the pair and clear delay when disabled or leaving Tim
   const ui = await viewer(t);
   ui.begin();
   assert.deepEqual(
-    ui.example.options.map((o) => o.value),
+    ui.example.options.map((o) => o.value).filter((value) => !value.startsWith("r7-")),
     ["gpu", "latency", "timing", "timingDelay"],
   );
   assert.equal(ui.example.options.find((item) => item.value === "gpu").disabled, true);
+  assert.ok(ui.example.options.filter((item) => item.value.startsWith("r7-")).every((item) => item.disabled));
   ui.example.value = "timing";
   ui.example.onchange();
   assert.deepEqual(ui.begin(), {
@@ -563,4 +567,99 @@ test("Large 341 has a fixed-weight research trial and links only to matched comp
   const reentered = ui.begin();
   assert.equal(reentered.method, "frozen");
   assert.equal(reentered.reference, "adaptive");
+});
+
+test("Round 7 presets use real demo requests, paired research notes, and frozen controls", async (t) => {
+  const cases = [
+    ["r7-wide", "r7-wide-base", "polar", "width.md"],
+    ["r7-practice", "r7-large-attention", "rover", "volume.md"],
+    ["r7-direction", "r7-attention", "tracker", "physics.md"],
+    ["r7-signed", "adaptive", "cartpole", "scale.md"],
+    ["r7-transformer", "selected", "rover", "memory.md"],
+    ["r7-history32", "r7-history8", "arm", "horizon-results.md"],
+    ["r7-goals", "r7-signed", "tracker", "twins.md"],
+  ];
+  const ids = [...new Set([...cases.flatMap(([k, r]) => [k, r]), "candidate", "gpu"])];
+  for (const id of ids) {
+    const research = id.startsWith("r7-");
+    const [, preferred, , report] = cases.find(([key]) => key === id) ?? [id, "adaptive", "", "scale.md"];
+    menu.models[id] = {
+      ...menu.models.variable,
+      research,
+      control: true,
+      label: id + " label",
+      info: id + " description",
+      group: "Round 7 · Training changes",
+      report,
+      parameters: id === "r7-wide" ? 1075130 : 4073,
+      bodies: ["arm", "cartpole", "tracker", "rover", "polar"],
+      slow: research || id === "gpu" ? [] : ["neutral"],
+      frozen: research
+        ? [preferred, ...ids.filter((k) => k !== id && k !== preferred)]
+        : ["neutral", ...ids.filter((k) => k !== id)],
+    };
+  }
+  t.after(() => {
+    for (const id of ids) delete menu.models[id];
+  });
+  const ui = await viewer(t);
+  ui.begin();
+  const options = ui.example.options.filter((o) => o.value.startsWith("r7-"));
+  assert.deepEqual(
+    options.map((o) => o.value),
+    cases.map(([id]) => id),
+  );
+  assert.ok(options.every((o) => !o.disabled));
+  for (const [model, reference, body, report] of cases) {
+    ui.example.value = model;
+    ui.example.onchange();
+    const trial = ui.begin({ parameters: menu.models[model].parameters });
+    assert.deepEqual(trial, {
+      type: "start",
+      model,
+      reference,
+      body,
+      seed: 44004,
+      method: "frozen",
+      ...(["r7-wide", "r7-direction"].includes(model) ? { delay: 40 } : {}),
+    });
+    assert.equal(ui.learn.checked, false);
+    assert.equal(ui.learn.disabled, true);
+    assert.equal(ui.pauseEnd.checked, true);
+    assert.equal(location.searchParams.get("stop"), "1");
+    assert.equal(ui.modelLabel.textContent, model + " label");
+    assert.equal(ui.modelKey.textContent, model + " label");
+    assert.equal(ui.referenceLabel.textContent, reference + " label");
+    assert.equal(ui.memoryNote.textContent, model + " description");
+    assert.equal(ui.reference.children[0].children[0].value, reference);
+    assert.equal(ui.trialStudy.hidden, false);
+    assert.match(ui.trialFinding.textContent, /live run only/);
+    assert.equal(ui.trialLink.href, "dashboard.html#notes?file=round-7/" + report);
+    assert.ok(ui.setupInfo.textContent.includes(menu.models[model].parameters.toLocaleString("en-US")));
+  }
+  // Manually selecting a different research model uses its preferred baseline.
+  ui.model.value = "r7-wide";
+  ui.model.onchange();
+  assert.equal(ui.begin().reference, "r7-wide-base");
+  ui.reference.value = "gpu";
+  ui.reference.onchange();
+  assert.equal(ui.begin().reference, "gpu");
+  assert.equal(ui.trialLink.href, "dashboard.html#notes?file=round-7/width.md");
+  // A research ghost still needs the training report, even under a timing change.
+  ui.model.value = "adaptive";
+  ui.reference.value = "r7-wide";
+  ui.model.onchange();
+  assert.equal(ui.begin().reference, "r7-wide");
+  assert.equal(ui.learn.disabled, true);
+  assert.match(ui.comparisonInfo.textContent, /1,075,130 fixed weights/);
+  ui.motorDelay.value = "change";
+  ui.motorDelay.onchange();
+  assert.equal(ui.begin().onset, 10);
+  assert.equal(ui.trialLink.href, "dashboard.html#notes?file=round-7/width.md");
+  ui.example.value = "adaptive";
+  ui.example.onchange();
+  ui.begin();
+  assert.equal(ui.learn.disabled, false);
+  assert.equal(ui.modelLabel.textContent, "Model");
+  assert.equal(ui.trialLink.href, "dashboard.html#overview?set=adaptive&body=rover");
 });

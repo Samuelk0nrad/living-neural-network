@@ -31,14 +31,21 @@ Under delay it gained 0.0614 over Adaptive 341. Its ordinary lead was
 uncertain, its reaction wheel lost 0.1115 and the quadcopter crashed
 25 more times than 460. Large 341 is a live comparison option.
 
-The [physics test](round-7/physics.md) nominated changing motor directions
-with attention. [Forecast loss](round-7/unseen.md) often improved without
-control gains. [Duplicated readings](round-7/redundancy.md) changed
-commands without changing the physical information. These motivated
-controlled tests of [training volume](round-7/volume-protocol.md),
-[sensor count](round-7/density-protocol.md), [update size and paired
-rewards](round-7/learning-protocol.md). Training on a whole menu of
-actions remains a [proposal](round-7/decision-evidence.md).
+The [signed predictor](round-7/scale-confirm.md) beat Adaptive in all
+12 fresh pairs with delayed motors but increased ordinary failures.
+[Changing motor directions](round-7/physics-confirm.md) lost its
+development advantage when compared with matching GPU training.
+[More practice](round-7/volume-confirm.md) helped ordinary control
+but missed the required win count. [Smaller learning steps](round-7/width-confirm.md)
+helped the million-weight model less on new fits. [Extra sensor copies](round-7/density.md)
+and [alternate training goals](round-7/twins.md) did not qualify.
+The [feedback audit](round-7/twin-audit.md) revealed a loss on the
+original goal hidden by a larger improvement on the new goal.
+
+Round 7 closed with [16 live demos](round-7/live.md) from seed 341.
+The [handoff](round-7/handoff.md) records remaining problems and the
+proposal to learn from the full set of possible commands. No next round
+has started.
 
 **21 December 2026 · [Round 6](round-6/README.md) · transfer across eleven bodies**
 

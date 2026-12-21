@@ -18,28 +18,41 @@
           <label for="example">Quick trials</label
           ><select id="example" aria-label="Start a quick trial" disabled>
             <option value="">Quick trials</option>
-            <option value="gpu">Compare Large 341 and Adaptive 341 on the rover</option>
-            <option value="adaptive">Watch adaptive memory on the rover</option>
-            <option value="tanks">Fill two connected tanks and follow a target swap</option>
-            <option value="wheel">Balance an arm with a reaction wheel</option>
-            <option value="selected">Compare two 80 ms checkpoints on the rover</option>
-            <option value="files">Compare the two released models on the tanks</option>
-            <option value="sampling">Compare command sizes on the cart</option>
-            <option value="latency">Add 60 ms of motor delay to the rover after 10 seconds</option>
-            <option value="timing">Balance the cart at 80 ms vs 100 ms</option>
-            <option value="timingDelay">Compare the telescoping arm with 40 ms motor delay</option>
-            <option value="crane">Compare extra practice on the overhead crane</option>
-            <option value="immediate">Plan immediately or explore first on the rover</option>
-            <option value="transfer">Compare training on the telescoping arm</option>
-            <option value="tray">Roll a ball on a new tray</option>
-            <option value="arm">Reaching arm</option>
-            <option value="tracker">Tracking a moving target</option>
-            <option value="rover">Two models on the rover</option>
-            <option value="lab">One lifetime in three bodies</option>
-            <option value="ranking">Check the cart’s commands</option>
-            <option value="quad">Quadcopter in the obstacle room</option>
-            <option value="switch">Reverse motors after 10 seconds</option>
-            <option value="polar">Two training methods on a new arm</option>
+            <optgroup label="Saved models">
+              <option value="gpu">Large 341 vs Adaptive 341 · rover</option>
+              <option value="adaptive">Adaptive 341 vs fit 460 · rover</option>
+            </optgroup>
+            <optgroup label="Round 7 · Research demos">
+              <option value="r7-wide">Smaller training steps · delayed arm</option>
+              <option value="r7-practice">Extra training passes · rover</option>
+              <option value="r7-direction">Motor direction · delayed tracker</option>
+              <option value="r7-signed">Signed memory · cart and pole</option>
+              <option value="r7-transformer">Reward transformer · rover</option>
+              <option value="r7-history32">32 vs 8 past commands · arm</option>
+              <option value="r7-goals">Two training goals · tracker</option>
+            </optgroup>
+            <optgroup label="Earlier trials">
+              <option value="tanks">Fill two connected tanks and follow a target swap</option>
+              <option value="wheel">Balance an arm with a reaction wheel</option>
+              <option value="selected">Compare two 80 ms checkpoints on the rover</option>
+              <option value="files">Compare the two released models on the tanks</option>
+              <option value="sampling">Compare command sizes on the cart</option>
+              <option value="latency">Add 60 ms of motor delay to the rover after 10 seconds</option>
+              <option value="timing">Balance the cart at 80 ms vs 100 ms</option>
+              <option value="timingDelay">Compare the telescoping arm with 40 ms motor delay</option>
+              <option value="crane">Compare extra practice on the overhead crane</option>
+              <option value="immediate">Plan immediately or explore first on the rover</option>
+              <option value="transfer">Compare training on the telescoping arm</option>
+              <option value="tray">Roll a ball on a new tray</option>
+              <option value="arm">Reaching arm</option>
+              <option value="tracker">Tracking a moving target</option>
+              <option value="rover">Two models on the rover</option>
+              <option value="lab">One lifetime in three bodies</option>
+              <option value="ranking">Check the cart’s commands</option>
+              <option value="quad">Quadcopter in the obstacle room</option>
+              <option value="switch">Reverse motors after 10 seconds</option>
+              <option value="polar">Two training methods on a new arm</option>
+            </optgroup>
           </select>
         </div>
         <nav aria-label="Lab">
@@ -98,6 +111,7 @@
           <div class="run-options">
             <label
               class="toggle"
+              id="learnOption"
               title="Use a private copy and update the network after each command. Changing this setting restarts the trial."
               ><input type="checkbox" id="learn" /><span>Update weights</span></label
             >
@@ -164,7 +178,7 @@
             </div>
             <div id="load">Connecting to the lab…</div>
             <div class="legend">
-              <span class="key subject">Model</span>
+              <span class="key subject" id="modelKey">Model</span>
               <span class="key aim" id="targetKey">Target</span>
               <span class="key control" id="controlKey">Zero commands</span>
               <span class="gesture" id="dragHint"><i data-icon="move"></i>Drag to orbit · Scroll to zoom</span>
@@ -224,7 +238,7 @@
               <span id="round">Round 1</span>
             </div>
             <div class="scores">
-              <div><span class="key subject">Model</span><b id="modelMean">—</b></div>
+              <div><span class="key subject" id="modelLabel">Model</span><b id="modelMean">—</b></div>
               <div><span class="key control" id="referenceLabel">Zero commands</span><b id="controlMean">—</b></div>
             </div>
             <div class="delta"><span id="advantage">—</span><span id="compared">Mean reward difference</span></div>
@@ -385,6 +399,10 @@
       <p>
         The local simulator loads trained weights and starts a fresh run in this tab. The translucent ghost has its own
         body with the same starting conditions. Each follows its own commands.
+      </p>
+      <p>
+        <strong>Round 7 demos use frozen weights.</strong> Each score comes from the current simulation. Open the linked
+        study to see how results varied across training runs and starting conditions.
       </p>
       <p>
         <strong>Higher reward is better.</strong> Both scores cover the same amount of simulated time in this round,

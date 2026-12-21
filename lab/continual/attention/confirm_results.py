@@ -95,6 +95,15 @@ def decision(comparisons, failures, protocol):
     return checks, decision
 
 
+def model_label(protocol):
+    return {
+        "small-signed/adaptive": "Small signed model",
+        "direction-attention": "Attention with changing motors",
+        "repeat-large-attention": "Large attention with extra practice",
+        "inverse-largest-signed": "Wide model with smaller steps",
+    }.get(protocol.chosen, protocol.chosen.replace("-", " ").replace("/", " · ").capitalize())
+
+
 def summarize(raw, protocol, folder=None):
     rows = validate(raw, protocol, folder)
     scores, failures, comparisons = paired.compare(
@@ -102,7 +111,7 @@ def summarize(raw, protocol, folder=None):
     )
     checks, outcome = decision(comparisons, failures, protocol)
     labels = {
-        "candidate": protocol.chosen.replace("-", " ").replace("/", " · ").capitalize(),
+        "candidate": model_label(protocol),
         **({"control": "Matched GPU control"} if "control" in protocol.gpu else {}),
         "fixed8": "Fixed 8",
         "adaptive": "Adaptive 8/16",
@@ -130,7 +139,7 @@ def report(summary, protocol):
     last = p.seeds(p.INITS[-1]).stop - 1
     design = "learning" if p.study in learning.GRID else p.study
     lines = [
-        f"# Can {labels['candidate']} transfer after training from scratch?",
+        f"# Does the improvement hold after retraining? · {labels['candidate']}",
         "",
         "**Recommend the new training method.**" if result else "**The new method did not pass all transfer checks.**",
         f"Only the [development nominee]({p.study}.md), `{p.chosen}`,",

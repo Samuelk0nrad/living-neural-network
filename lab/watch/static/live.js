@@ -3,6 +3,9 @@ import {
   clamp,
   signed,
   clock,
+  modelGroups,
+  researchDemo,
+  researchTrials,
   specification,
   setMotorDelay,
   physical,
@@ -54,36 +57,24 @@ const tasks = {
   quad: "Reach the target while avoiding obstacles using four raw rotors.",
 };
 
-function modelGroup(key) {
-  const model = menu.models[key];
-  if (!model) return "Controls";
-  if (key === "gpu") return "Research · larger model";
-  if (["adaptive", "selected"].includes(key)) return "Fit 341";
-  if (model.effects) return "Motion differences";
-  if (model.control) return "Command sizes";
-  if (model.latency) return "Motor delay";
-  if (model.timing) return "Timing";
-  if (model.practice) return "Extra practice";
-  if (["immediate", "scheduled"].includes(key)) return "Planning";
-  return model.study === "round-6" ? "Training" : "Earlier models";
-}
-
-function choices(id, entries, value) {
+function choices(id, keys, value, preferred) {
   const box = el(id);
-  const options = entries.map(([key, label]) => new Option(label, key));
-  if (id === "body") box.replaceChildren(...options);
+  if (id === "body") box.replaceChildren(...keys.map((key) => new Option(menu.worlds[key], key)));
   else {
-    const groups = new Map();
-    for (const option of options) {
-      const label = modelGroup(option.value);
-      if (!groups.has(label)) {
-        const group = document.createElement("optgroup");
-        group.label = label;
-        groups.set(label, group);
+    const groups = [];
+    for (const [label, items] of modelGroups(menu, keys, preferred)) {
+      const group = document.createElement("optgroup");
+      group.label = label;
+      for (const key of items) {
+        const model = menu.models[key];
+        const option = new Option(menu.controls[key] || model.label, key);
+        if (model?.research) option.title = model.description || model.info;
+        group.append(option);
       }
-      groups.get(label).append(option);
+      groups.push(group);
     }
-    box.replaceChildren(...groups.values());
+    box.replaceChildren(...groups);
+    box.title = menu.controls[value] || menu.models[value].label;
   }
   box.value = value;
 }
@@ -107,6 +98,9 @@ let isFlat = false,
   inspectWhenPaused = false;
 let currentIndex = -1;
 const experiments = {
+  ...Object.fromEntries(
+    Object.entries(researchTrials).map(([model, trial]) => [model, { model, seed: 44004, stop: 1, ...trial }]),
+  ),
   wheel: { body: "wheel", model: "effect", reference: "original480", seed: 60000, stop: 1 },
   gpu: { body: "rover", model: "gpu", reference: "adaptive", seed: 95000, stop: 1 },
   adaptive: { body: "rover", model: "adaptive", reference: "candidate", seed: 66000, stop: 1 },
@@ -301,48 +295,51 @@ function delayOptions() {
   el("motorDelay").value = config.onset ? "change" : String(config.delay ?? 0);
 }
 
+function showStudy() {
+  const demo = researchDemo(menu, config);
+  const study = demo ? null : studyFor(config.model, menu.models[config.model]);
+  el("trialStudy").hidden = !demo && !study;
+  if (demo || study) {
+    show("trialFinding", demo?.text ?? findings[study]);
+    show("trialLink", demo ? "Open training study ↗" : "See the full study ↗");
+    el("trialLink").href = demo?.href ?? studyLink(study);
+  }
+}
+
 function fillOptions() {
   const m = menu.models[config.model];
-  choices(
-    "model",
-    Object.entries(menu.models).map(([k, v]) => [k, v.label]),
-    config.model,
-  );
-  choices(
-    "body",
-    m.bodies.map((k) => [k, menu.worlds[k]]),
-    config.body,
-  );
-  choices(
-    "reference",
-    m[config.method].map((k) => [k, menu.controls[k] || menu.models[k].label]),
-    config.reference,
-  );
+  const research = m.research || menu.models[config.reference]?.research;
+  choices("model", Object.keys(menu.models), config.model);
+  choices("body", m.bodies, config.body);
+  choices("reference", m[config.method], config.reference, m.research ? m.frozen[0] : undefined);
   el("seed").value = config.seed;
   el("learn").checked = config.method === "slow";
-  el("learn").disabled = !m.slow?.length;
+  el("learn").disabled = Boolean(research) || !m.slow?.length;
+  el("learnOption").title = el("learn").disabled
+    ? "This comparison uses frozen weights. Both models can still adapt to their recent observations."
+    : "Update a private copy after each command. Changing this setting restarts the trial.";
   delayOptions();
   el("reverse").checked = false;
   el("settings").disabled = false;
+  show("modelLabel", research ? m.label : "Model");
+  show("modelKey", research ? m.label : "Model");
   show("referenceLabel", comparisonName());
   show("controlKey", comparisonName());
   show("modelTitle", m.label);
-  show("modelDetails", m.info);
-  const study = studyFor(config.model, m);
-  el("trialStudy").hidden = !study;
-  if (study) {
-    show("trialFinding", findings[study]);
-    el("trialLink").href = studyLink(study);
-  }
+  show("modelDetails", m.description || m.info);
+  showStudy();
   el("example").disabled = false;
   el("example").value = "";
   el("pauseEnd").checked = savedParams.get("stop") === "1";
   for (const opt of el("example").options) {
     const trial = experiments[opt.value];
-    if (trial?.model)
+    if (trial?.model) {
+      const model = menu.models[trial.model];
       opt.disabled =
-        !menu.models[trial.model] ||
-        !menu.models[trial.model][trial.method || "frozen"].includes(trial.reference || "neutral");
+        !model ||
+        !model[trial.method || "frozen"].includes(trial.reference || "neutral") ||
+        !model.bodies.includes(trial.body);
+    }
   }
   replaceUrl();
 }
@@ -551,7 +548,9 @@ function instruments(info) {
     "memoryNote",
     config.method === "slow"
       ? "This copy updates its weights after each outcome. Restart to discard the changes."
-      : "Only the model’s memory changes. Its pretrained weights stay fixed.",
+      : menu.models[config.model].research
+        ? menu.models[config.model].description || menu.models[config.model].info
+        : "Only the model’s memory changes. Its pretrained weights stay fixed.",
   );
 }
 
@@ -735,6 +734,7 @@ function result(f, fromHistory = false) {
 
 function timingLabels() {
   const model = menu.models[config.model];
+  const reference = menu.models[config.reference];
   const ms = decisionMs(),
     other = referenceMs();
   const comparison =
@@ -743,7 +743,9 @@ function timingLabels() {
       random: "The comparison sends random commands without planning.",
       frozen: "The comparison starts from the same checkpoint and never updates its weights. Its memory still changes.",
     }[config.reference] ||
-    `${comparisonName()} starts with the same body and wiring. Both runs use the same weight update setting.`;
+    (reference?.research
+      ? `${comparisonName()} · ${reference.parameters.toLocaleString("en-US")} fixed weights. ${reference.description || reference.info}`
+      : `${comparisonName()} starts with the same body and wiring. Both runs use the same weight update setting.`);
   const alignment =
     ms === other
       ? `Both runs choose a command every ${ms} ms.`
@@ -766,7 +768,7 @@ function timingLabels() {
     `Seed ${config.seed} · ${menu.ticks} ticks of ${menu.tickMs} ms per command · ${1000 / ms} decisions per second. ${planning} ${next}`,
   );
   show("guideCadence", `One step advances the model by ${ms} ms.`);
-  const choices = model.timing && model.info ? model.info : planning;
+  const choices = model.timing ? model.description || model.info || planning : planning;
   show("guideProtocol", `${alignment}${delay} ${choices} The chart shows measured rewards.`);
   show("rewardWindow", `Reward per ${ms} ms`);
   el("rewardChart").setAttribute("aria-label", `Measured reward from −1 to +1 per ${ms} ms. ${alignment}${delay}`);
@@ -787,7 +789,7 @@ function beginScene(info) {
   show("lateHeading", "Mean reward · 10–20 s");
   show("modelLate", "—");
   show("controlLate", "—");
-  if (model.timing && studyFor(config.model, model)) el("trialLink").href = studyLink(studyFor(config.model, model));
+  showStudy();
   timingLabels();
   scene = info;
   latestPose = [info.scene, info.other];
@@ -1008,13 +1010,15 @@ el("seed").onchange = () => {
     restart({ seed: Number(el("seed").value) });
 };
 for (const id of ["learn", "body", "model", "reference"]) {
-  el(id).onchange = () =>
+  el(id).onchange = () => {
+    const model = menu.models[el("model").value];
     restart({
       model: el("model").value,
       body: el("body").value,
-      reference: el("reference").value,
+      reference: id === "model" && model.research ? model.frozen[0] : el("reference").value,
       method: el("learn").checked ? "slow" : "frozen",
     });
+  };
 }
 el("help").onclick = () => el("guide").showModal();
 

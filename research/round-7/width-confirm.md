@@ -1,4 +1,4 @@
-# Can Inverse largest signed transfer after training from scratch?
+# Does the improvement hold after retraining? · Wide model with smaller steps
 
 **The new method did not pass all transfer checks.**
 Only the [development nominee](width.md), `inverse-largest-signed`,
@@ -42,20 +42,20 @@ Zero commands have the same effect with or without added delay.
 
 | Timing | Model | Seven | Tray | Crane | Tanks | Wheel | Planar crashes | Cart falls | Quad crashes |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Ordinary | Inverse largest signed | +0.0730 | -0.6207 | -0.7921 | +0.6557 | -0.6324 | 1176 | 1022 | 999 |
+| Ordinary | Wide model with smaller steps | +0.0730 | -0.6207 | -0.7921 | +0.6557 | -0.6324 | 1176 | 1022 | 999 |
 | Ordinary | Matched GPU control | +0.0586 | -0.6918 | -0.8089 | +0.6693 | -0.6338 | 1185 | 1066 | 993 |
 | Ordinary | Fixed 8 | +0.0417 | -0.7914 | -0.8026 | +0.6627 | -0.5685 | 1201 | 989 | 955 |
 | Ordinary | Adaptive 8/16 | +0.0533 | -0.7999 | -0.7913 | +0.6732 | -0.5933 | 1193 | 969 | 973 |
 | Ordinary | Zero commands | -0.5653 | -0.7598 | -0.7853 | -0.1880 | -0.6204 | 864 | 1024 | 672 |
-| 40 ms delay | Inverse largest signed | +0.0057 | -0.7892 | -0.8350 | +0.6564 | -0.6490 | 1182 | 1143 | 1025 |
+| 40 ms delay | Wide model with smaller steps | +0.0057 | -0.7892 | -0.8350 | +0.6564 | -0.6490 | 1182 | 1143 | 1025 |
 | 40 ms delay | Matched GPU control | +0.0037 | -0.7983 | -0.8132 | +0.6612 | -0.6374 | 1194 | 1154 | 1012 |
 | 40 ms delay | Fixed 8 | -0.1173 | -0.8810 | -0.7381 | +0.6285 | -0.5841 | 1173 | 1088 | 986 |
 | 40 ms delay | Adaptive 8/16 | -0.1111 | -0.8838 | -0.7182 | +0.6417 | -0.6009 | 1173 | 1106 | 1010 |
-| 60 ms delay | Inverse largest signed | -0.0831 | -0.8520 | -0.8231 | +0.6356 | -0.6800 | 1211 | 1152 | 1021 |
+| 60 ms delay | Wide model with smaller steps | -0.0831 | -0.8520 | -0.8231 | +0.6356 | -0.6800 | 1211 | 1152 | 1021 |
 | 60 ms delay | Matched GPU control | -0.0881 | -0.8860 | -0.7824 | +0.6399 | -0.6729 | 1191 | 1197 | 1014 |
 | 60 ms delay | Fixed 8 | -0.2221 | -0.9227 | -0.5830 | +0.5931 | -0.6260 | 1187 | 1141 | 997 |
 | 60 ms delay | Adaptive 8/16 | -0.2174 | -0.9226 | -0.5495 | +0.6016 | -0.6693 | 1184 | 1165 | 1005 |
-| 60 ms begins halfway | Inverse largest signed | -0.0071 | -0.6819 | -0.8128 | +0.5170 | -0.9661 | 1194 | 1047 | 996 |
+| 60 ms begins halfway | Wide model with smaller steps | -0.0071 | -0.6819 | -0.8128 | +0.5170 | -0.9661 | 1194 | 1047 | 996 |
 | 60 ms begins halfway | Matched GPU control | -0.0211 | -0.7972 | -0.7953 | +0.5415 | -0.9694 | 1190 | 1098 | 998 |
 | 60 ms begins halfway | Fixed 8 | -0.1375 | -0.8950 | -0.6297 | +0.5009 | -0.8948 | 1197 | 1000 | 969 |
 | 60 ms begins halfway | Adaptive 8/16 | -0.1322 | -0.9025 | -0.6393 | +0.4904 | -0.9423 | 1195 | 1006 | 990 |
@@ -66,7 +66,7 @@ The effect of a surprise subtracts the matching unchanged second half.
 Tank targets swap halfway through all trials. The separate score after
 the swap and the other goal and motor tests use ordinary timing.
 
-## Inverse largest signed against matched gpu control
+## Wide model with smaller steps against matched gpu control
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -134,7 +134,7 @@ the swap and the other goal and motor tests use ordinary timing.
 | Effect of new delay, final 10 s | -0.1063 | -0.1060 | -0.0003 | [-0.0124, +0.0133] | 347/672 | 6/12 |
 | Tanks after target swap | +0.5388 | +0.5695 | -0.0307 | [-0.0524, -0.0070] | 37/96 | 2/12 |
 
-## Inverse largest signed against fixed 8
+## Wide model with smaller steps against fixed 8
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -202,7 +202,7 @@ the swap and the other goal and motor tests use ordinary timing.
 | Effect of new delay, final 10 s | -0.1063 | -0.2094 | +0.1030 | [+0.0905, +0.1164] | 414/672 | 12/12 |
 | Tanks after target swap | +0.5388 | +0.5613 | -0.0225 | [-0.0483, +0.0004] | 39/96 | 4/12 |
 
-## Inverse largest signed against adaptive 8/16
+## Wide model with smaller steps against adaptive 8/16
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -270,7 +270,7 @@ the swap and the other goal and motor tests use ordinary timing.
 | Effect of new delay, final 10 s | -0.1063 | -0.2224 | +0.1161 | [+0.1002, +0.1311] | 448/672 | 12/12 |
 | Tanks after target swap | +0.5388 | +0.5702 | -0.0314 | [-0.0511, -0.0141] | 42/96 | 1/12 |
 
-## Inverse largest signed against zero commands
+## Wide model with smaller steps against zero commands
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

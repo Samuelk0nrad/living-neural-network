@@ -36,7 +36,7 @@ class LargeViewerTests(unittest.TestCase):
         self.assertEqual(gpu["bodies"], gpu_file_confirm.BODIES)
         self.assertEqual(gpu["frozen"], ["adaptive", "candidate"])
         for key, model in models.items():
-            self.assertEqual("gpu" in model["frozen"], key in gpu["frozen"])
+            self.assertEqual("gpu" in model["frozen"], key in gpu["frozen"] or model.get("research", False))
             self.assertNotIn("gpu", model["slow"])
         for primary, other, method in (
             ("gpu", "adaptive", "slow"),

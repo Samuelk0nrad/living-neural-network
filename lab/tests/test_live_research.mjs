@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { modelGroups, researchDemo, researchTrials, specification } from "../watch/static/live-core.js";
+
+const groups = {
+  "Round 7 · Training changes": ["r7-wide", "r7-practice", "r7-direction", "r7-signed"],
+  "Round 7 · Model size": ["r7-small", "r7-medium", "r7-attention", "r7-large-attention", "r7-wide-base"],
+  "Round 7 · Sensors and goals": ["r7-sensors", "r7-goals", "r7-mirror"],
+  "Round 7 · Memory": ["r7-history8", "r7-history32", "r7-history128", "r7-transformer"],
+};
+const demos = Object.values(groups).flat();
+const main = ["candidate", "adaptive", "gpu", "selected"];
+const models = { older: { control: true }, timing: { timing: true } };
+for (const [group, keys] of Object.entries(groups)) {
+  for (const id of keys) {
+    models[id] = {
+      research: true,
+      group,
+      label: id,
+      parameters: 4073,
+      report: "scale.md",
+      control: true,
+      timing: true,
+      latency: true,
+      bodies: ["arm", "polar", "rover", "tracker", "cartpole", "quad"],
+      frozen: [...main, ...demos].filter((r) => r !== id),
+      slow: [],
+    };
+  }
+}
+models["r7-wide"].report = "width.md";
+models["r7-wide"].parameters = 1075130;
+models["r7-wide-base"].parameters = 1075130;
+models["r7-history128"].report = "horizon-results.md";
+for (const id of main.toReversed()) {
+  models[id] = {
+    label: id,
+    control: true,
+    timing: true,
+    latency: true,
+    bodies: ["arm", "polar"],
+    frozen: id === "gpu" ? ["adaptive", "candidate"] : ["neutral", ...demos],
+    slow: id === "gpu" ? [] : ["neutral", "frozen"],
+  };
+}
+const menu = { models, defaultModel: "candidate", defaultSeed: 56000 };
+const trial = (options) => specification(menu, new URLSearchParams(options));
+
+test("the model list puts the main files and all four research groups before older studies", () => {
+  const keys = Object.keys(models);
+  const original = keys.slice();
+  const ordered = modelGroups(menu, keys);
+  assert.deepEqual([...ordered.keys()], ["Main models", ...Object.keys(groups), "Command sizes", "Timing"]);
+  assert.deepEqual(ordered.get("Main models"), main);
+  for (const [group, members] of Object.entries(groups)) assert.deepEqual(ordered.get(group), members);
+  assert.deepEqual(keys, original);
+  assert.deepEqual([...ordered.values()].flat().sort(), keys.slice().sort());
+  assert.equal(trial({}).model, "candidate");
+});
+
+test("suggesting one research reference neither duplicates it nor changes defaults or legal links", () => {
+  for (const model of demos) {
+    const refs = models[model].frozen;
+    const preferred = refs[0];
+    const groups = modelGroups(menu, refs, preferred);
+    assert.deepEqual(groups.get("Suggested comparison"), [preferred]);
+    assert.deepEqual([...groups.values()].flat().sort(), [...refs].sort());
+    assert.equal(trial({ model, reference: model }).reference, preferred);
+    for (const reference of refs) {
+      assert.deepEqual(trial({ model, reference, body: "polar", method: "slow", delay: 60, onset: 10, seed: 44004 }), {
+        model,
+        reference,
+        body: "polar",
+        method: "frozen",
+        delay: 60,
+        onset: 10,
+        seed: 44004,
+      });
+    }
+  }
+});
+
+test("a research file on either side links to the training study without presenting a benchmark result", () => {
+  for (const reference of ["adaptive", "candidate", "selected", "gpu", "r7-small"]) {
+    const demo = researchDemo(menu, trial({ model: "r7-wide", reference }));
+    assert.equal(demo.href, "dashboard.html#notes?file=round-7/width.md");
+    assert.match(demo.text, /1,075,130 fixed weights/);
+    assert.match(demo.text, /live run only/);
+  }
+  for (const model of ["adaptive", "selected", "candidate"]) {
+    const ghost = trial({ model, reference: "r7-history128", method: "slow" });
+    assert.equal(ghost.method, "frozen");
+    assert.equal(ghost.reference, "r7-history128");
+    assert.equal(researchDemo(menu, ghost).href, "dashboard.html#notes?file=round-7/horizon-results.md");
+    assert.equal(trial({ model, reference: "neutral", method: "slow" }).method, "slow");
+    assert.equal(researchDemo(menu, trial({ model })), null);
+  }
+  assert.equal(researchDemo(menu, trial({ model: "gpu", reference: "adaptive" })), null);
+});
+
+test("the two widest quadcopter controllers distinguish elapsed time from simulated time", () => {
+  const pair = { model: "r7-wide", reference: "r7-wide-base", body: "quad" };
+  assert.match(researchDemo(menu, trial(pair)).text, /slower than real time.*80 ms/);
+  assert.doesNotMatch(researchDemo(menu, trial({ ...pair, body: "arm" })).text, /slower/);
+  assert.doesNotMatch(researchDemo(menu, trial({ ...pair, reference: "r7-small" })).text, /slower/);
+});
+
+test("the seven Round 7 presets are selectable and match the live guide", () => {
+  const guide = readFileSync(new URL("../../research/round-7/live.md", import.meta.url), "utf8");
+  const links = new Map(
+    [...guide.matchAll(/live\.html\?([^)]*)\)/g)].map(([, query]) => {
+      const params = new URLSearchParams(query);
+      return [params.get("model"), params];
+    }),
+  );
+  assert.equal(Object.keys(researchTrials).length, 7);
+  for (const [model, options] of Object.entries(researchTrials)) {
+    const params = links.get(model);
+    assert.ok(params, model);
+    assert.equal(params.get("stop"), "1");
+    assert.deepEqual(specification(menu, params), { model, ...options, seed: 44004, method: "frozen" });
+  }
+});

@@ -1521,34 +1521,49 @@ function testsPage(data, f) {
       <div class="more-notes">${launch}${link("notes?file=" + key + ".md", "Read the test design")}${key === "fresh" ? link("model?memory=rover", "Watch both paths") : key === "center-check" || key === "assignment" ? link("model?memory=centered", "Inspect the sensor weights") : ""}${openData("Save all measures")}</div></article>`;
 }
 
-const freshStudy = (title, study, reference = "control") => ({
+const freshStudy = (title, study, text, reference = "control") => ({
   title: "Fresh runs · " + title,
   first: "candidate",
   reference,
   note: study + "-confirm",
-  text: "After selecting a training method we started over with 12 new sets of weights. Each method faced the same eight starts per run. Check the report for the other four bodies, sudden changes and the decision about adoption.",
+  text,
 });
 
 const researchViews = {
-  scaleConfirm: freshStudy("GPU training", "scale", "adaptive"),
-  physicsConfirm: freshStudy("Motor changes", "physics"),
-  volumeConfirm: freshStudy("More practice", "volume"),
-  densityConfirm: freshStudy("Sensor count", "density"),
-  widthConfirm: freshStudy("Step size", "width"),
-  twinsConfirm: freshStudy("Paired goals", "twins"),
+  scaleConfirm: freshStudy(
+    "GPU training",
+    "scale",
+    "Signed memory beat Adaptive under delay in all twelve pairs. Its ordinary lead was uncertain. It caused 62 more cart falls and six more quadcopter crashes without delay.",
+    "adaptive",
+  ),
+  physicsConfirm: freshStudy(
+    "Motor changes",
+    "physics",
+    "Both GPU models improved on the CPU controls under delay. Changing motor directions during training gave no clear advantage over the same GPU model trained without that change.",
+  ),
+  volumeConfirm: freshStudy(
+    "More practice",
+    "volume",
+    "The model trained with larger batches won nine ordinary pairs and eight delayed pairs against its matching GPU control. It needed ten at both timings. It still had more crashes than Adaptive.",
+  ),
+  widthConfirm: freshStudy(
+    "Step size",
+    "width",
+    "With over a million weights, smaller updates improved on the original updates in nine ordinary pairs and six delayed pairs. The model beat Adaptive under delay in all twelve pairs but crashed the quadcopter more often.",
+  ),
   width: {
     title: "Can smaller updates help wide models?",
-    first: "root-large-original",
-    reference: "base-large-original",
+    first: "inverse-largest-signed",
+    reference: "base-largest-signed",
     note: "width",
-    text: "A wider layer receives changes through more connections. These tests adjust the step size on those weights, keeping the model and its training examples the same. Compare a square root or a full reduction with the original training.",
+    text: "Smaller updates helped the million-weight model in all six development pairs. After retraining, it beat the original updates in nine ordinary pairs and six delayed pairs out of twelve.",
   },
   twins: {
     title: "What if the same movement has two goals?",
-    first: "source-contrast-small-signed",
-    reference: "source-labels-small-signed",
+    first: "source-labels-small-signed",
+    reference: "base-small-signed",
     note: "twins",
-    text: "One set of commands and readings earns two different streams of rewards. Labels trains on both. Contrast also emphasizes how the new goal changes which action helps. Neither model receives a goal label during control.",
+    text: "The same movement can earn different rewards. Training on alternate sensors helped with the new goal on short examples and hurt the original one. On full visits the average dropped at both timings.",
   },
   files: {
     title: "Which trained file should I try?",
@@ -1573,8 +1588,8 @@ const researchViews = {
   },
   length: {
     title: "Does a longer memory help?",
-    first: "attention-128",
-    reference: "attention-8",
+    first: "signed-32",
+    reference: "signed-8",
     note: "horizon-results",
     text: "The 8, 32 and 128 step models learned from the same long visits. All still predict two steps ahead. Reading more history reduced falls on the cart but hurt the rover.",
   },
@@ -1589,12 +1604,12 @@ const researchViews = {
     first: "direction-attention",
     reference: "unchanged-attention",
     note: "physics",
-    text: "Changing the motor direction during training helped attention at both timings. Compare with unchanged attention to isolate the effect of this extra variation. The other tests changed response time or when the model receives reward.",
+    text: "Changing motor direction helped in these six development runs. On twelve fresh fits the advantage disappeared against the same GPU model. The other tests changed response time or when the model received reward.",
   },
   volume: {
     title: "More practice or more different worlds?",
-    first: "expand-small-signed",
-    reference: "repeat-small-signed",
+    first: "repeat-large-attention",
+    reference: "base-large-attention",
     note: "volume",
     text: "Repeat uses 32,768 simulated lives. Expand uses 262,144. Both train on 16.8 million action pairs. Base uses the smaller set of lives with one eighth as much practice.",
   },
@@ -1608,7 +1623,7 @@ const researchViews = {
   density: {
     title: "What happens with more sensors?",
     first: "expanded-features-signed",
-    reference: "expanded-sqrt-signed",
+    reference: "standard-sqrt-signed",
     note: "density",
     text: "Expanded training adds mixtures of existing sensors, up to 36 readings. The model can learn how much their number affects the reward estimate. Actions, targets and raw information stay the same.",
   },
@@ -1640,6 +1655,48 @@ function trainingTable(left, right) {
     ${footnote("GPU time is the median of six fits on an RTX 4080 SUPER. It excludes data generation, setup and testing." + (timing ? " Decision time is the slowest of four layouts at the 99th percentile for fit 341. A dash marks a CPU-trained reference outside this timing test." : ""))}
     ${timing ? `<div class="more-notes">${link("notes?file=round-7/model-latency.md", "All CPU timings")}</div>` : ""}
   </section>`;
+}
+
+// The same training seed represents each method here. The independent
+// tests below used separate files and starts. No model is picked by score.
+const fit341 = {
+  memory: { attention: "r7-transformer" },
+  length: { "signed-8": "r7-history8", "signed-32": "r7-history32", "signed-128": "r7-history128" },
+  gpu: {
+    "small-original/adaptive": "r7-small",
+    "medium-original/adaptive": "r7-medium",
+    "small-signed/adaptive": "r7-signed",
+    "small-attention/adaptive": "r7-attention",
+    "large-attention/adaptive": "r7-large-attention",
+    "largest-signed/adaptive": "r7-wide-base",
+  },
+  physics: { "direction-attention": "r7-direction", "unchanged-attention": "r7-attention" },
+  volume: { "repeat-large-attention": "r7-practice", "base-large-attention": "r7-large-attention" },
+  width: { "inverse-largest-signed": "r7-wide", "base-largest-signed": "r7-wide-base" },
+  density: { "expanded-features-signed": "r7-sensors", "standard-sqrt-signed": "r7-signed" },
+  twins: {
+    "opposite-contrast-small-signed": "r7-mirror",
+    "source-labels-small-signed": "r7-goals",
+    "base-small-signed": "r7-signed",
+  },
+  scaleConfirm: { candidate: "r7-signed" },
+  physicsConfirm: { candidate: "r7-direction", control: "r7-attention" },
+  volumeConfirm: { candidate: "r7-practice", control: "r7-large-attention" },
+  widthConfirm: { candidate: "r7-wide", control: "r7-wide-base" },
+};
+
+function researchDemo(group, first, ref, delay) {
+  const pair = fit341[group];
+  if (!pair || snapshot || (!pair[first] && !pair[ref])) return "";
+  const models = { ...pair, adaptive: "adaptive", fixed8: "selected" };
+  const model = models[first],
+    reference = models[ref];
+  if (!model || !reference || model === reference) return "";
+  const live = liveLink({ body: "rover", model, reference, seed: 44004, stop: 1, ...(delay ? { delay: 40 } : {}) });
+  const caption = group.endsWith("Confirm")
+    ? "Demo from training seed 341. The twelve new runs used different weights and starts."
+    : "Demo from training seed 341. This shows one of the six fits.";
+  return live + footnote(caption);
 }
 
 function researchPage(data, f) {
@@ -1691,7 +1748,7 @@ function researchPage(data, f) {
           stop: 1,
           ...(i ? { delay: 40 } : {}),
         })
-      : "";
+      : researchDemo(group, first, ref, i);
   return `${section("Model research", "Choose a test, compare two models and see where a gain came from. Each pair faces the same simulator starts and motor choices.")}
   <div class="toolbar research-tools">
    ${select("group", "Test", Object.fromEntries(Object.keys(groups).map((k) => [k, researchViews[k].title])), group)}
@@ -1724,7 +1781,7 @@ function researchPage(data, f) {
     </aside>
   </div>
   <aside class="explain"><h2>What did this test tell us?</h2><p>${esc(view.text)}</p>
-   <div class="more-notes">${link("notes?file=round-7/" + view.note + ".md", "Read the full test")}${link("model", "How two-step training works")}</div>
+   <div class="more-notes">${link("notes?file=round-7/" + view.note + ".md", "Read the full test")}${link("model", "How two-step training works")}${link("notes?file=round-7/live.md", "Browse all 3D demos")}</div>
   </aside>
   <section class="panel research-detail">
    ${figureHead("Where did the models fail?", openData("Save this test"))}
@@ -1762,9 +1819,11 @@ function researchPage(data, f) {
   <div class="more-notes">${link("notes?file=round-7/README.md", "Research notebook")}${link("overview?set=gpu", "Large 341 on 96 fresh starts")}${link("overview?set=adaptive", "Adaptive 341 on 96 fresh starts")}</div>`;
 }
 
-const latestNote = "round-7/README.md";
+const latestNote = "round-7/handoff.md";
 const notePath = (file) => (file.startsWith("round-") ? file : "round-5/" + file);
 export const notes = {
+  "round-7/handoff.md": "Round 7 · What works, what fails and what comes next",
+  "round-7/live.md": "Round 7 · Try all 16 models in Live 3D",
   "round-7/README.md": "Round 7 · What helped and what failed",
   "round-7/scale.md": "How much did a larger GPU model help?",
   "round-7/gpu-shortlist.md": "Which trained files reached the next test?",

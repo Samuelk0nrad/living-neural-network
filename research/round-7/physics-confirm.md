@@ -1,4 +1,4 @@
-# Can Direction attention transfer after training from scratch?
+# Does the improvement hold after retraining? · Attention with changing motors
 
 **The new method did not pass all transfer checks.**
 Only the [development nominee](physics.md), `direction-attention`,
@@ -42,20 +42,20 @@ Zero commands have the same effect with or without added delay.
 
 | Timing | Model | Seven | Tray | Crane | Tanks | Wheel | Planar crashes | Cart falls | Quad crashes |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Ordinary | Direction attention | +0.0682 | -0.7058 | -0.7968 | +0.6844 | -0.6016 | 1179 | 1019 | 982 |
+| Ordinary | Attention with changing motors | +0.0682 | -0.7058 | -0.7968 | +0.6844 | -0.6016 | 1179 | 1019 | 982 |
 | Ordinary | Matched GPU control | +0.0676 | -0.7101 | -0.7884 | +0.6846 | -0.6033 | 1181 | 1014 | 991 |
 | Ordinary | Fixed 8 | +0.0307 | -0.8001 | -0.8228 | +0.6696 | -0.5662 | 1204 | 990 | 941 |
 | Ordinary | Adaptive 8/16 | +0.0421 | -0.7913 | -0.8108 | +0.6672 | -0.5671 | 1189 | 994 | 975 |
 | Ordinary | Zero commands | -0.5820 | -0.7645 | -0.7513 | -0.1845 | -0.6256 | 864 | 1022 | 672 |
-| 40 ms delay | Direction attention | -0.0135 | -0.8234 | -0.8169 | +0.6597 | -0.6283 | 1179 | 1114 | 1003 |
+| 40 ms delay | Attention with changing motors | -0.0135 | -0.8234 | -0.8169 | +0.6597 | -0.6283 | 1179 | 1114 | 1003 |
 | 40 ms delay | Matched GPU control | -0.0071 | -0.8333 | -0.8150 | +0.6648 | -0.6121 | 1177 | 1119 | 1001 |
 | 40 ms delay | Fixed 8 | -0.1133 | -0.8839 | -0.6945 | +0.6333 | -0.5799 | 1191 | 1069 | 981 |
 | 40 ms delay | Adaptive 8/16 | -0.1072 | -0.8765 | -0.6920 | +0.6317 | -0.5895 | 1182 | 1099 | 986 |
-| 60 ms delay | Direction attention | -0.1314 | -0.8897 | -0.7183 | +0.6487 | -0.6697 | 1194 | 1151 | 1007 |
+| 60 ms delay | Attention with changing motors | -0.1314 | -0.8897 | -0.7183 | +0.6487 | -0.6697 | 1194 | 1151 | 1007 |
 | 60 ms delay | Matched GPU control | -0.1182 | -0.9001 | -0.7208 | +0.6518 | -0.6732 | 1207 | 1150 | 1016 |
 | 60 ms delay | Fixed 8 | -0.2269 | -0.9282 | -0.5727 | +0.5890 | -0.6402 | 1187 | 1142 | 978 |
 | 60 ms delay | Adaptive 8/16 | -0.2217 | -0.9291 | -0.5247 | +0.5952 | -0.6580 | 1186 | 1152 | 999 |
-| 60 ms begins halfway | Direction attention | -0.0610 | -0.7875 | -0.7531 | +0.5470 | -0.9547 | 1192 | 1044 | 978 |
+| 60 ms begins halfway | Attention with changing motors | -0.0610 | -0.7875 | -0.7531 | +0.5470 | -0.9547 | 1192 | 1044 | 978 |
 | 60 ms begins halfway | Matched GPU control | -0.0454 | -0.7952 | -0.7529 | +0.5512 | -0.9459 | 1189 | 1032 | 993 |
 | 60 ms begins halfway | Fixed 8 | -0.1513 | -0.8979 | -0.6099 | +0.4968 | -0.8990 | 1195 | 1000 | 951 |
 | 60 ms begins halfway | Adaptive 8/16 | -0.1474 | -0.8937 | -0.6030 | +0.4905 | -0.9340 | 1186 | 1011 | 971 |
@@ -66,7 +66,7 @@ The effect of a surprise subtracts the matching unchanged second half.
 Tank targets swap halfway through all trials. The separate score after
 the swap and the other goal and motor tests use ordinary timing.
 
-## Direction attention against matched gpu control
+## Attention with changing motors against matched gpu control
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -134,7 +134,7 @@ the swap and the other goal and motor tests use ordinary timing.
 | Effect of new delay, final 10 s | -0.1564 | -0.1434 | -0.0131 | [-0.0253, +0.0009] | 324/672 | 3/12 |
 | Tanks after target swap | +0.5772 | +0.5742 | +0.0031 | [-0.0265, +0.0315] | 51/96 | 7/12 |
 
-## Direction attention against fixed 8
+## Attention with changing motors against fixed 8
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -202,7 +202,7 @@ the swap and the other goal and motor tests use ordinary timing.
 | Effect of new delay, final 10 s | -0.1564 | -0.2064 | +0.0499 | [+0.0323, +0.0666] | 412/672 | 10/12 |
 | Tanks after target swap | +0.5772 | +0.5717 | +0.0055 | [-0.0110, +0.0248] | 45/96 | 5/12 |
 
-## Direction attention against adaptive 8/16
+## Attention with changing motors against adaptive 8/16
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -270,7 +270,7 @@ the swap and the other goal and motor tests use ordinary timing.
 | Effect of new delay, final 10 s | -0.1564 | -0.2183 | +0.0619 | [+0.0438, +0.0817] | 400/672 | 12/12 |
 | Tanks after target swap | +0.5772 | +0.5549 | +0.0223 | [+0.0017, +0.0429] | 57/96 | 8/12 |
 
-## Direction attention against zero commands
+## Attention with changing motors against zero commands
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

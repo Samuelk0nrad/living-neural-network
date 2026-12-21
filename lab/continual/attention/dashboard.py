@@ -29,7 +29,6 @@ from . import (
     scale_choice,
     screen,
     transfer_confirm,
-    trust,
     volume,
     volume_choice,
 )
@@ -154,7 +153,7 @@ def confirmation(raw, protocol):
     indexed = confirm_results.validate(raw, protocol)
     training = {row["role"]: row["parameters"] for row in raw["training"]}
     labels = {
-        "candidate": protocol.chosen.replace("-", " ").replace("/", " · ").capitalize(),
+        "candidate": confirm_results.model_label(protocol),
         "control": "Matched GPU control",
         "fixed8": "Fixed 8",
         "adaptive": "Adaptive 8/16",
@@ -188,22 +187,17 @@ def research():
         physics_choice.NAMES,
         physics_choice.PARAMETERS,
     )
-    if gpu_files.SOURCE.is_file():
-        groups["gpuFiles"] = gpu_files_group()
-    if compute.SOURCE.is_file():
-        groups["compute"] = matched_budget(full)
+    groups["gpuFiles"] = gpu_files_group()
+    groups["compute"] = matched_budget(full)
     for k, source, module in (("volume", volume.SOURCE, volume_choice), ("density", density.SOURCE, density_choice)):
-        if source.is_file():
-            groups[k] = development(module.summarize(json.loads(source.read_text())), module.NAMES, module.PARAMETERS)
+        groups[k] = development(module.summarize(json.loads(source.read_text())), module.NAMES, module.PARAMETERS)
     for k, path in learning.SOURCES.items():
-        if path.is_file():
-            groups[k] = development(
-                learning_choice.summarize(json.loads(path.read_text()), k),
-                learning_choice.names(k),
-                {case: scale.dimensions(model)[2] for case, (_, model) in learning.CASES[k].items()},
-            )
-    for k in transfer_confirm.RESERVED:
-        source = trust.FOLDER / "data" / (k + "-confirm.json")
-        if source.is_file():
-            groups[k + "Confirm"] = confirmation(json.loads(source.read_text()), transfer_confirm.nominated(k))
+        groups[k] = development(
+            learning_choice.summarize(json.loads(path.read_text()), k),
+            learning_choice.names(k),
+            {case: scale.dimensions(model)[2] for case, (_, model) in learning.CASES[k].items()},
+        )
+    for k in ("scale", "physics", "volume", "width"):
+        protocol = transfer_confirm.nominated(k)
+        groups[k + "Confirm"] = confirmation(json.loads(protocol.source.read_text()), protocol)
     return {"bodies": {b: transfer_results.NAMES[b] for b in BODIES}, "groups": groups}

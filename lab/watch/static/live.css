@@ -305,6 +305,14 @@ input[type="number"] {
 .toggle input:checked:before {
   transform: translateX(14px);
 }
+#learnOption:has(#learn:disabled),
+#learn:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+#learn:disabled {
+  background: #e2e8e5;
+}
 .run-options:has(#delayOption:not([hidden]), #latencyOption:not([hidden])) .toggle {
   height: 31px;
 }
@@ -510,6 +518,7 @@ input[type="number"] {
   align-items: center;
   gap: 7px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .subject:before {
   background: var(--green);
@@ -671,6 +680,7 @@ input[type="number"] {
   align-items: end;
 }
 .scores .key {
+  max-width: 100%;
   color: var(--muted);
   font-size: 13px;
   font-weight: 500;
@@ -881,6 +891,7 @@ button#save {
   font-size: 13px;
   margin: 8px 0 13px;
   max-width: 70ch;
+  overflow-wrap: anywhere;
 }
 .pane a {
   font-size: 14px;
@@ -1232,6 +1243,9 @@ kbd {
     font-size: 11px;
     gap: 12px;
     padding: 20px 12px 12px;
+  }
+  .legend .key {
+    line-height: 1.25;
   }
   .view,
   .readout,

@@ -1,4 +1,4 @@
-# Can Repeat large attention transfer after training from scratch?
+# Does the improvement hold after retraining? · Large attention with extra practice
 
 **The new method did not pass all transfer checks.**
 Only the [development nominee](volume.md), `repeat-large-attention`,
@@ -43,20 +43,20 @@ Zero commands have the same effect with or without added delay.
 
 | Timing | Model | Seven | Tray | Crane | Tanks | Wheel | Planar crashes | Cart falls | Quad crashes |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Ordinary | Repeat large attention | +0.0717 | -0.6984 | -0.8188 | +0.6622 | -0.5685 | 1174 | 1016 | 995 |
+| Ordinary | Large attention with extra practice | +0.0717 | -0.6984 | -0.8188 | +0.6622 | -0.5685 | 1174 | 1016 | 995 |
 | Ordinary | Matched GPU control | +0.0546 | -0.7096 | -0.8134 | +0.6688 | -0.6036 | 1187 | 1056 | 997 |
 | Ordinary | Fixed 8 | +0.0393 | -0.7988 | -0.8064 | +0.6492 | -0.5759 | 1179 | 973 | 962 |
 | Ordinary | Adaptive 8/16 | +0.0450 | -0.8044 | -0.8167 | +0.6614 | -0.5631 | 1173 | 996 | 979 |
 | Ordinary | Zero commands | -0.5771 | -0.7541 | -0.7829 | -0.1787 | -0.6103 | 864 | 1029 | 672 |
-| 40 ms delay | Repeat large attention | -0.0011 | -0.8063 | -0.8312 | +0.6465 | -0.6018 | 1192 | 1135 | 1007 |
+| 40 ms delay | Large attention with extra practice | -0.0011 | -0.8063 | -0.8312 | +0.6465 | -0.6018 | 1192 | 1135 | 1007 |
 | 40 ms delay | Matched GPU control | -0.0025 | -0.7980 | -0.7388 | +0.6548 | -0.6109 | 1184 | 1158 | 1011 |
 | 40 ms delay | Fixed 8 | -0.1161 | -0.8710 | -0.6982 | +0.6258 | -0.5688 | 1175 | 1081 | 986 |
 | 40 ms delay | Adaptive 8/16 | -0.1082 | -0.8784 | -0.6890 | +0.6336 | -0.5977 | 1185 | 1117 | 1006 |
-| 60 ms delay | Repeat large attention | -0.0842 | -0.8795 | -0.7762 | +0.6235 | -0.6648 | 1194 | 1156 | 1027 |
+| 60 ms delay | Large attention with extra practice | -0.0842 | -0.8795 | -0.7762 | +0.6235 | -0.6648 | 1194 | 1156 | 1027 |
 | 60 ms delay | Matched GPU control | -0.1078 | -0.8958 | -0.6852 | +0.6380 | -0.6492 | 1213 | 1166 | 1014 |
 | 60 ms delay | Fixed 8 | -0.2265 | -0.9153 | -0.5577 | +0.5821 | -0.6303 | 1185 | 1140 | 992 |
 | 60 ms delay | Adaptive 8/16 | -0.2108 | -0.9152 | -0.5476 | +0.5931 | -0.6449 | 1185 | 1136 | 1010 |
-| 60 ms begins halfway | Repeat large attention | -0.0196 | -0.8015 | -0.8046 | +0.5282 | -0.9258 | 1178 | 1037 | 988 |
+| 60 ms begins halfway | Large attention with extra practice | -0.0196 | -0.8015 | -0.8046 | +0.5282 | -0.9258 | 1178 | 1037 | 988 |
 | 60 ms begins halfway | Matched GPU control | -0.0333 | -0.8127 | -0.6945 | +0.5363 | -0.9393 | 1209 | 1059 | 991 |
 | 60 ms begins halfway | Fixed 8 | -0.1394 | -0.8926 | -0.6092 | +0.4926 | -0.9048 | 1182 | 982 | 957 |
 | 60 ms begins halfway | Adaptive 8/16 | -0.1387 | -0.8988 | -0.5632 | +0.5023 | -0.9196 | 1182 | 997 | 988 |
@@ -67,7 +67,7 @@ The effect of a surprise subtracts the matching unchanged second half.
 Tank targets swap halfway through all trials. The separate score after
 the swap and the other goal and motor tests use ordinary timing.
 
-## Repeat large attention against matched gpu control
+## Large attention with extra practice against matched gpu control
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -135,7 +135,7 @@ the swap and the other goal and motor tests use ordinary timing.
 | Effect of new delay, final 10 s | -0.1231 | -0.1190 | -0.0041 | [-0.0189, +0.0104] | 301/672 | 5/12 |
 | Tanks after target swap | +0.5620 | +0.5660 | -0.0040 | [-0.0346, +0.0228] | 49/96 | 5/12 |
 
-## Repeat large attention against fixed 8
+## Large attention with extra practice against fixed 8
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -203,7 +203,7 @@ the swap and the other goal and motor tests use ordinary timing.
 | Effect of new delay, final 10 s | -0.1231 | -0.2092 | +0.0862 | [+0.0725, +0.1018] | 398/672 | 12/12 |
 | Tanks after target swap | +0.5620 | +0.5638 | -0.0018 | [-0.0376, +0.0224] | 52/96 | 9/12 |
 
-## Repeat large attention against adaptive 8/16
+## Large attention with extra practice against adaptive 8/16
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -271,7 +271,7 @@ the swap and the other goal and motor tests use ordinary timing.
 | Effect of new delay, final 10 s | -0.1231 | -0.2173 | +0.0942 | [+0.0795, +0.1092] | 424/672 | 12/12 |
 | Tanks after target swap | +0.5620 | +0.5788 | -0.0168 | [-0.0565, +0.0114] | 49/96 | 5/12 |
 
-## Repeat large attention against zero commands
+## Large attention with extra practice against zero commands
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

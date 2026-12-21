@@ -7,7 +7,7 @@ while that command was held. View state and the comparison never enter the agent
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -28,6 +28,7 @@ from ..continual import (
     timing_check,
     transfer_check,
 )
+from ..continual.attention import live_files
 from ..continual.context import ContextAgent
 from ..continual.crane import Crane
 from ..continual.gated import RecurrentAgent
@@ -66,18 +67,28 @@ class Checkpoint:
     menu_type: str = "fixed"
     reward_history: str | None = None
     gpu_spec: dict | None = None
+    research_id: str | None = None
 
     @property
     def path(self):
         return self.folder / self.file
 
-    def load(self, method, seed):
-        if self.gpu_spec is not None:
-            from ..continual.attention import gpu_files
+    def installed(self):
+        return self.path.is_file() and (
+            self.research_id != "r7-transformer" or (self.folder / live_files.BASE_FILE).is_file()
+        )
 
+    def load(self, method, seed):
+        if self.research_id is not None or self.gpu_spec is not None:
             if method != "frozen":
                 raise ValueError("This research checkpoint uses fixed weights.")
-            return ContextAgent(gpu_files.load(self.gpu_spec, self.folder), method, seed)
+            if self.research_id is not None:
+                net = live_files.load(self.research_id, self.folder)
+            else:
+                from ..continual.attention import gpu_files
+
+                net = gpu_files.load(self.gpu_spec, self.folder)
+            return ContextAgent(net, method, seed)
         net = demo.load(
             self.path,
             recurrent=self.kind == "offset",
@@ -108,6 +119,7 @@ GPU_SPEC = {
     "parameters": 277818,
 }
 GPU_REFERENCES = ("adaptive", "candidate")
+RESEARCH_REFERENCES = (*GPU_REFERENCES, "selected")
 DEFAULT_MODEL = "candidate"
 DEFAULT_SEED = control_check.seeds(control_check.INITS[0]).start
 PLANNING_FILE = f"{transfer_check.CANDIDATE}-{planning_check.INITS[0]}.npz"
@@ -190,6 +202,25 @@ def latency_checkpoint(case, label, description):
     )
 
 
+# All Round 7 comparisons keep the same clock, candidate menu and controller.
+LARGE = Checkpoint(
+    "Large 341",
+    "large-original-341.npz",
+    "centered",
+    "Research comparison. This model trained on a GPU and runs here on the CPU. Its 277,818 weights stay fixed while it adapts to recent rewards.",
+    ATTENTION,
+    "p0.001",
+    immediate=True,
+    timing=True,
+    latency=True,
+    control=True,
+    ticks=4,
+    menu_type="budget",
+    sampling="radius-square",
+    reward_history=adaptive_check.CHOSEN,
+    gpu_spec=GPU_SPEC,
+)
+
 # Paths are a closed list. Clients select an identifier, never a file.
 MODELS = {
     "immediate": Checkpoint(
@@ -216,23 +247,19 @@ MODELS = {
         file=f"ends-4-{adaptive_check.INIT}.npz",
         reward_history=adaptive_check.CHOSEN,
     ),
-    "gpu": Checkpoint(
-        "Large 341",
-        "large-original-341.npz",
-        "centered",
-        "Research comparison. This model trained on a GPU and runs here on the CPU. Its 277,818 weights stay fixed while it adapts to recent rewards.",
-        ATTENTION,
-        "p0.001",
-        immediate=True,
-        timing=True,
-        latency=True,
-        control=True,
-        ticks=4,
-        menu_type="budget",
-        sampling="radius-square",
-        reward_history=adaptive_check.CHOSEN,
-        gpu_spec=GPU_SPEC,
-    ),
+    "gpu": LARGE,
+    **{
+        key: replace(
+            LARGE,
+            label=spec["label"],
+            file=spec["file"],
+            description=spec["description"],
+            reward_history=adaptive_check.CHOSEN if spec["adaptive"] else None,
+            gpu_spec=None,
+            research_id=key,
+        )
+        for key, spec in live_files.SPECS.items()
+    },
     "selected": control_checkpoint(
         "candidate",
         "Selected fit · 341",
@@ -477,6 +504,12 @@ def bodies(model):
 def references(model, learn):
     if model == "gpu":
         return [] if learn else list(GPU_REFERENCES)
+    if model in live_files.SPECS:
+        if learn:
+            return []
+        preferred = live_files.SPECS[model]["reference"]
+        keys = dict.fromkeys((preferred, *RESEARCH_REFERENCES, "gpu", *live_files.SPECS))
+        return [key for key in keys if key != model]
     controls = ["neutral", "random"]
     if learn:
         controls.append("frozen")
@@ -488,6 +521,7 @@ def references(model, learn):
             for key in MODELS
             if key not in (model, "switch")
             and (key != "gpu" or (model in GPU_REFERENCES and not learn))
+            and (key not in live_files.SPECS or (model in RESEARCH_REFERENCES and not learn))
             and MODELS[key].timing == MODELS[model].timing
             and MODELS[key].latency == MODELS[model].latency
             and MODELS[key].control == MODELS[model].control
@@ -497,12 +531,22 @@ def references(model, learn):
 
 
 def menu():
-    available = {k: m for k, m in MODELS.items() if m.path.is_file()}
+    available = {k: m for k, m in MODELS.items() if m.installed()}
     if not any(key in available for key in GPU_REFERENCES):
         available.pop("gpu", None)
+    # Never advertise a frozen trial without an installed comparison.
+    for key in live_files.SPECS:
+        if key in available and not any(k in available for k in references(key, False)):
+            del available[key]
 
     def options(model, learn):
         return [key for key in references(model, learn) if key in CONTROLS or key in available]
+
+    def research_info(key):
+        if key not in live_files.SPECS:
+            return {}
+        spec = live_files.SPECS[key]
+        return {"research": True, **{field: spec[field] for field in ("group", "report", "parameters")}}
 
     return {
         "type": "hello",
@@ -532,6 +576,7 @@ def menu():
                 "info": m.description,
                 "bodies": bodies(k),
                 "kind": m.kind,
+                **research_info(k),
                 "frozen": options(k, False),
                 "slow": options(k, True),
             }
@@ -650,15 +695,16 @@ class Pilot:
         }
         if isinstance(self.agent, command_scale.ScaleAgent):
             trace["adjusted"] = adjusted.tolist()
-        if MODELS[self.model].reward_history:
+        checkpoint = MODELS[self.model]
+        if checkpoint.reward_history:
             trace["longFraction"] = self.agent.model.last_mix
-            if isinstance(self.agent.model, adaptive_reward.CalibratedHistory):
-                gain = self.agent.model.last_gain
-            else:
-                # The wider model uses the same motion-only gains for both
-                # histories. Read them without repeating the reward fits.
-                gain, _ = self.agent.model._gain(self.agent.past, self.sensors)
+        if checkpoint.research_id is not None or checkpoint.gpu_spec is not None:
+            # The learned sensor gains use local motion even for the longer
+            # histories. Leave the predictor's reward weighting untouched.
+            gain, _ = self.agent.model._gain(self.agent.past, self.sensors)
             trace["gains"] = gain[:, 0].tolist()
+        elif isinstance(self.agent.model, adaptive_reward.CalibratedHistory):
+            trace["gains"] = self.agent.model.last_gain[:, 0].tolist()
         elif isinstance(self.agent, ContextAgent):
             window = self.agent.model.reward_window
             gain = self.agent.model.adjust(self.agent.memory[-window:], self.agent.past)[-1]
@@ -827,6 +873,8 @@ class Experiment:
             raise ValueError("Choose a supported checkpoint and body.")
         if method not in ("frozen", "slow") or reference not in references(model, method == "slow"):
             raise ValueError("Choose a supported update rule and comparison.")
+        if any(key in MODELS and not MODELS[key].installed() for key in (model, reference)):
+            raise ValueError("A checkpoint is no longer installed. Reload the viewer to choose another.")
         allowed = (0, 40, 60) if MODELS[model].latency else (0, 40) if MODELS[model].timing else (0,)
         if type(delay) is not int or delay not in allowed:
             raise ValueError("Unsupported motor delay for this controller.")

@@ -295,11 +295,11 @@ class LiveExperimentTests(unittest.TestCase):
         self.assertEqual(set(MODELS), set(routes["models"]))
         self.assertEqual(
             {m.path for m in MODELS.values()},
-            {p for folder in (FOLDER, TRANSFER, ATTENTION) for p in folder.glob("*.npz")},
+            {p for folder in (FOLDER, TRANSFER) for p in folder.glob("*.npz")} | set(ATTENTION.rglob("*.npz")),
         )
         for key in MODELS:
-            if key == "gpu":
-                # This fixed research file has no learning mode. See test_live_gpu.
+            if key == "gpu" or key.startswith("r7-"):
+                # Frozen files have dedicated checks in test_live_gpu and test_live_research.
                 self.assertEqual(routes["models"][key]["slow"], [])
                 continue
             for world in bodies(key):

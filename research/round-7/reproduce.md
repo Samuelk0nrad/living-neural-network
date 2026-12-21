@@ -15,34 +15,17 @@ r=lab.continual.attention
 out=lab/.cache/r7
 mkdir -p "$out"
 # Check saved analyses, without an optimizer or a simulation run.
-for report in choice recovery_results command_results reached_results motion_choice motion_command_results horizon_results checkpoint_choice latency transfer_audit_results redundancy_results scale_choice gpu_files_shortlist gpu_files_choice model_latency_results physics_choice unseen_results
+for report in choice recovery_results command_results reached_results motion_choice motion_command_results horizon_results checkpoint_choice latency transfer_audit_results redundancy_results scale_choice gpu_files_shortlist gpu_files_choice model_latency_results physics_choice unseen_results compute_results gpu_file_results volume_choice density_choice twin_audit_results live_files
 do
   "$py" -W error -m "$r.$report" --check || exit 1
 done
-for report in compute_results gpu_file_results volume_choice density_choice twin_audit_results
-do
-  case "$report" in
-    compute_results) file=compute ;;
-    gpu_file_results) file=gpu-file-results ;;
-    volume_choice) file=volume ;;
-    density_choice) file=density ;;
-    twin_audit_results) file=twin-audit ;;
-  esac
-  if test -f "research/round-7/$file.md"
-  then "$py" -W error -m "$r.$report" --check || exit 1
-  fi
-done
 for study in width twins
 do
-  if test -f "research/round-7/$study.md"
-  then "$py" -W error -m "$r.learning_choice" "$study" --check || exit 1
-  fi
+  "$py" -W error -m "$r.learning_choice" "$study" --check || exit 1
 done
-for study in scale physics volume density width twins
+for study in scale physics volume width
 do
-  if test -f "research/round-7/$study-confirm.md"
-  then "$py" -W error -m "$r.confirm_results" "$study" --check || exit 1
-  fi
+  "$py" -W error -m "$r.confirm_results" "$study" --check || exit 1
 done
 "$py" -W error -m "$r.drives" --report-only --output research/round-7/data/drives.json
 "$py" -W error -m lab.continual.report --check
@@ -55,6 +38,34 @@ The offline file `lab/.cache/living-lab.html` includes the measurements
 and notebook. For the live service use the [viewer instructions](../round-6/README.md).
 The [recorded drive test](drives.md) documents how to run with the
 original archive. The recordings were reused from earlier research.
+
+## Verify the live models
+
+The [16 packaged model files](live.md) use training seed 341. The
+`live_files --check` step above verifies both the training and
+evaluation records, hashes, numeric arrays and runtime settings. The
+reward transformer uses the existing Round 6 predictor plus its
+own learned weights. The [live guide](live.md) lists one example
+per file. Start a viewer with `uv run --locked -m lab.watch --live-3d`.
+In a second terminal at the repository root, run
+
+```sh
+.venv/bin/python -W error -m lab.continual.attention.live_check --port 8770
+```
+
+Use the port of the running viewer. The check opens a separate local
+connection, runs each pair for 250 decisions and checks 4,000 steps
+with 16,000 poses per side. It checks full, early and late mean reward
+to absolute tolerance 1e-14, failure counts, the proposal budget and
+the last command inspection against the archived run or live outcome.
+It leaves any sessions open in other tabs alone.
+
+The original training cache is optional. With that cache available,
+`"$py" -m "$r.live_files" --check --verify "$out"` also checks that
+each demo is byte-identical to the source file. To restore a missing
+packaged file from the original cache, use
+`"$py" -m "$r.live_files" --copy "$out"`. It accepts only the recorded
+hashes. Fresh training on other hardware can produce different weights.
 
 ## Generate reference networks
 
@@ -236,7 +247,8 @@ peak memory belong to the machine and run that produced them.
 
 ## Confirm a preselected training method
 
-Use only a study with a published nominee. The runner reads the
+Only `scale`, `physics`, `volume` and `width` had a qualifying
+nominee. Neither `density` nor `twins` qualified. The runner reads the
 selection from the archive and stops if nothing qualified. Each
 uses fresh training seeds, eight test starts per fit and twelve
 independent fits. The two CPU controls share their weights. The

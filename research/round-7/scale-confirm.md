@@ -1,4 +1,4 @@
-# Can Small signed · adaptive transfer after training from scratch?
+# Does the improvement hold after retraining? · Small signed model
 
 **The new method did not pass all transfer checks.**
 Only the [development nominee](scale.md), `small-signed/adaptive`,
@@ -39,17 +39,17 @@ Zero commands have the same effect with or without added delay.
 
 | Timing | Model | Seven | Tray | Crane | Tanks | Wheel | Planar crashes | Cart falls | Quad crashes |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Ordinary | Small signed · adaptive | +0.0702 | -0.6691 | -0.8126 | +0.6744 | -0.6436 | 1186 | 1021 | 988 |
+| Ordinary | Small signed model | +0.0702 | -0.6691 | -0.8126 | +0.6744 | -0.6436 | 1186 | 1021 | 988 |
 | Ordinary | Fixed 8 | +0.0445 | -0.8254 | -0.7680 | +0.6554 | -0.5863 | 1197 | 982 | 947 |
 | Ordinary | Adaptive 8/16 | +0.0610 | -0.8266 | -0.7640 | +0.6684 | -0.5948 | 1182 | 959 | 982 |
 | Ordinary | Zero commands | -0.5677 | -0.7548 | -0.7832 | -0.1851 | -0.6195 | 864 | 1035 | 672 |
-| 40 ms delay | Small signed · adaptive | +0.0014 | -0.8028 | -0.7639 | +0.6678 | -0.6366 | 1173 | 1135 | 1017 |
+| 40 ms delay | Small signed model | +0.0014 | -0.8028 | -0.7639 | +0.6678 | -0.6366 | 1173 | 1135 | 1017 |
 | 40 ms delay | Fixed 8 | -0.1123 | -0.8697 | -0.6620 | +0.6300 | -0.5859 | 1171 | 1079 | 993 |
 | 40 ms delay | Adaptive 8/16 | -0.1059 | -0.8749 | -0.6572 | +0.6290 | -0.6089 | 1177 | 1082 | 1012 |
-| 60 ms delay | Small signed · adaptive | -0.1017 | -0.8713 | -0.6687 | +0.6569 | -0.6840 | 1189 | 1165 | 1022 |
+| 60 ms delay | Small signed model | -0.1017 | -0.8713 | -0.6687 | +0.6569 | -0.6840 | 1189 | 1165 | 1022 |
 | 60 ms delay | Fixed 8 | -0.2155 | -0.9168 | -0.5777 | +0.5823 | -0.6315 | 1181 | 1132 | 997 |
 | 60 ms delay | Adaptive 8/16 | -0.2177 | -0.9184 | -0.5716 | +0.5738 | -0.6538 | 1182 | 1145 | 1027 |
-| 60 ms begins halfway | Small signed · adaptive | -0.0291 | -0.7691 | -0.7249 | +0.5590 | -0.9651 | 1200 | 1037 | 989 |
+| 60 ms begins halfway | Small signed model | -0.0291 | -0.7691 | -0.7249 | +0.5590 | -0.9651 | 1200 | 1037 | 989 |
 | 60 ms begins halfway | Fixed 8 | -0.1473 | -0.9146 | -0.6382 | +0.4716 | -0.9218 | 1186 | 987 | 960 |
 | 60 ms begins halfway | Adaptive 8/16 | -0.1362 | -0.9204 | -0.5725 | +0.4820 | -0.9436 | 1190 | 971 | 984 |
 
@@ -59,7 +59,7 @@ The effect of a surprise subtracts the matching unchanged second half.
 Tank targets swap halfway through all trials. The separate score after
 the swap and the other goal and motor tests use ordinary timing.
 
-## Small signed · adaptive against fixed 8
+## Small signed model against fixed 8
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -127,7 +127,7 @@ the swap and the other goal and motor tests use ordinary timing.
 | Effect of new delay, final 10 s | -0.1244 | -0.2180 | +0.0936 | [+0.0784, +0.1073] | 426/672 | 12/12 |
 | Tanks after target swap | +0.5756 | +0.5506 | +0.0250 | [+0.0017, +0.0473] | 58/96 | 9/12 |
 
-## Small signed · adaptive against adaptive 8/16
+## Small signed model against adaptive 8/16
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -195,7 +195,7 @@ the swap and the other goal and motor tests use ordinary timing.
 | Effect of new delay, final 10 s | -0.1244 | -0.2221 | +0.0977 | [+0.0778, +0.1163] | 440/672 | 12/12 |
 | Tanks after target swap | +0.5756 | +0.5646 | +0.0109 | [-0.0146, +0.0358] | 54/96 | 7/12 |
 
-## Small signed · adaptive against zero commands
+## Small signed model against zero commands
 
 | Measure | New | Reference | Change | 95% interval | Paired wins | Fits ahead |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

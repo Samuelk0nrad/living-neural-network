@@ -22,6 +22,69 @@ export function setMotorDelay(trial, model, delay, onset) {
   }
 }
 
+// These compare saved weights on one development start. No recorded scores
+// or confirmation starts are needed to open a demo.
+export const researchTrials = {
+  "r7-wide": { body: "polar", reference: "r7-wide-base", delay: 40 },
+  "r7-practice": { body: "rover", reference: "r7-large-attention" },
+  "r7-direction": { body: "tracker", reference: "r7-attention", delay: 40 },
+  "r7-signed": { body: "cartpole", reference: "adaptive" },
+  "r7-transformer": { body: "rover", reference: "selected" },
+  "r7-history32": { body: "arm", reference: "r7-history8" },
+  "r7-goals": { body: "tracker", reference: "r7-signed" },
+};
+
+export function researchDemo(menu, trial) {
+  // A research file can also drive the ghost in a standard trial. Link to
+  // its training report before looking for a published fixed-file comparison.
+  const model = [trial.model, trial.reference].map((id) => menu.models[id]).find((m) => m?.research);
+  if (!model) return null;
+  const report = /^[a-z0-9-]+\.md$/.test(model.report) ? model.report : "README.md";
+  const weights = model.parameters?.toLocaleString("en-US");
+  const heavy =
+    trial.body === "quad" && [trial.model, trial.reference].every((id) => menu.models[id]?.parameters >= 1_000_000);
+  return {
+    href: "dashboard.html#notes?file=round-7/" + report,
+    text:
+      `${model.label}${weights ? " · " + weights + " fixed weights" : ""}. Scores show this live run only. The study compares multiple training runs.` +
+      (heavy ? " This pair can play slower than real time. Each step still advances 80 ms in the simulator." : ""),
+  };
+}
+
+const mainModels = ["candidate", "adaptive", "gpu", "selected"];
+
+function modelGroup(key, model) {
+  if (!model) return "Controls";
+  if (mainModels.includes(key)) return "Main models";
+  if (model.research) return model.group || "Round 7 · Research";
+  if (model.effects) return "Motion differences";
+  if (model.control) return "Command sizes";
+  if (model.latency) return "Motor delay";
+  if (model.timing) return "Timing";
+  if (model.practice) return "Extra practice";
+  if (["immediate", "scheduled"].includes(key)) return "Planning";
+  return model.study === "round-6" ? "Training" : "Earlier models";
+}
+
+export function modelGroups(menu, keys, preferred) {
+  // Keep the backend's order within each study and preserve the original
+  // option lists. Only the displayed order changes.
+  function priority(key) {
+    if (key === preferred) return -2;
+    if (!menu.models[key]) return -1;
+    const main = mainModels.indexOf(key);
+    if (main !== -1) return main;
+    return mainModels.length + (menu.models[key].research ? 0 : 1);
+  }
+  const groups = new Map();
+  for (const key of [...keys].sort((a, b) => priority(a) - priority(b))) {
+    const label = key === preferred ? "Suggested comparison" : modelGroup(key, menu.models[key]);
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(key);
+  }
+  return groups;
+}
+
 export function specification(menu, params) {
   function pick(name, options, fallback) {
     const value = params.get(name);
@@ -32,9 +95,11 @@ export function specification(menu, params) {
   const fallback = available.includes("centered") ? "centered" : available[0];
   const model = pick("model", available, available.includes(menu.defaultModel) ? menu.defaultModel : fallback);
   const config = menu.models[model];
-  const body = pick("body", config.bodies, "arm");
+  const body = pick("body", config.bodies, config.bodies.includes("arm") ? "arm" : config.bodies[0]);
   // A fixed research file may have only named comparisons and no update mode.
-  const method = config.slow?.length && params.get("method") === "slow" ? "slow" : "frozen";
+  const other = params.get("reference");
+  const fixed = config.research || (config.frozen.includes(other) && menu.models[other]?.research);
+  const method = !fixed && config.slow?.length && params.get("method") === "slow" ? "slow" : "frozen";
   const reference = pick("reference", config[method], config[method][0]);
   const value = params.get("seed");
   const seed =
