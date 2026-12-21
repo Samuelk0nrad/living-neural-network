@@ -121,7 +121,7 @@ def prepare(init):
     return data, hashes
 
 
-def fit(init, case, folder, data, hashes):
+def fit(init, case, folder, data, hashes, *, updates=motion.UPDATES):
     import torch
 
     from . import accelerated
@@ -132,12 +132,14 @@ def fit(init, case, folder, data, hashes):
     plan = list(scale_data.schedule(init, blocks, passes, batch))
     if len(plan) != motion.UPDATES or any(len(i) != batch for _, i in plan):
         raise ValueError("Unequal update budget")
+    if not 0 < updates <= len(plan) or updates % 8:
+        raise ValueError("Choose complete blocks of the original schedule")
     net = model(init, case)
     torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
     start = perf_counter()
     trainer = accelerated.Trainer(net)
-    trainer.prepare(examples, plan, rate=RATE)
+    trainer.prepare(examples, plan[:updates], rate=RATE)
     torch.cuda.synchronize()
     ready = perf_counter()
     trace = trainer.train()
@@ -174,9 +176,9 @@ def fit(init, case, folder, data, hashes):
     return row
 
 
-def verify_row(r, init, case, path=None):
+def verify_row(r, init, case, path=None, *, updates=motion.UPDATES):
     if (
-        (r["case"], r["init"], r["updates"], r["parameters"]) != (case, init, motion.UPDATES, dimensions(case)[2])
+        (r["case"], r["init"], r["updates"], r["parameters"]) != (case, init, updates, dimensions(case)[2])
         or len(r["losses"]) != 8
         or not np.isfinite(r["losses"]).all()
         or min(r["losses"]) < 0
@@ -186,10 +188,10 @@ def verify_row(r, init, case, path=None):
         raise ValueError("Different weights")
 
 
-def measure(init, case, rule, folder, resume):
+def measure(init, case, rule, folder, resume, updates=motion.UPDATES):
     path = motion.checkpoint(folder, case, init)
     row = json.loads(path.with_suffix(".json").read_text())
-    verify_row(row, init, case, path)
+    verify_row(row, init, case, path, updates=updates)
     key = case + "/" + rule
     target = path.with_suffix("." + rule + ".json")
     if resume and target.is_file():
