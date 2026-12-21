@@ -95,3 +95,23 @@ so its ranking is only a diagnostic. Check that the driving visits
 and original decisions match the fresh test. Retain the intermediate
 and final weights of the first designated fit (800) as a reproducible
 example, regardless of score. It has no special status as a controller.
+
+## Check where movement and choice transfer
+
+Added during development, before the fresh fits. The first two completed
+development seeds showed that error in reward differences could fall
+while selection got worse. To separate learning on familiar kinds of
+physics from transfer to the eleven new bodies, rerun the [generated
+command diagnostic](../round-7/command-audit-protocol.md) using the
+fresh fits and world seeds 112000–112011. These choices do not take part
+in training, selection or the decision rule. No task-specific information
+is supplied to a model.
+
+Reuse both histories, both lengths, both delays and all four goal and
+coordinate views. This gives 1,024 new situations per training seed
+and four ways of scoring each. Comparisons use twelve paired training
+seeds. The multiple views of a situation are dependent. Report
+movement, reward differences, winner rates and regret. Include the
+pretrained motion checkpoint, the second-stage comparisons and the
+fresh controls. A smaller loss than the zero-effect predictor here
+cannot establish that another body or physical system would work.
