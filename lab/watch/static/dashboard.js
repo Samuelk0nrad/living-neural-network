@@ -1657,6 +1657,8 @@ export const notes = {
   "round-7/transfer-audit-protocol.md": "Where does an advantage disappear?",
   "round-7/gpu-files-protocol.md": "How to select a GPU-trained file",
   "round-7/compute-protocol.md": "How to match GPU training time",
+  "round-7/tick-feedback.md": "Scoring each physics tick",
+  "round-7/physics-protocol.md": "Do broader simulated dynamics transfer?",
   "round-7/scale-protocol.md": "How to test larger models on the GPU",
   "round-7/reproduce.md": "Reproduce Round 7",
   "round-6/README.md": "Round 6 · Findings and next steps",

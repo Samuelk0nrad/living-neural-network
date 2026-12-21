@@ -25,11 +25,31 @@ def labelled(init, layout, n, length=LENGTH, *, independent=False):
     contain the full recorded path first, then the flattened fork outcomes.
     Independent goals retain the centered/shifted mixture for every episode.
     """
+    if type(independent) is not bool:
+        raise ValueError("Expected a boolean goal flag")
+    raw, actions, _ = trajectories(init, layout, n, length)
+    return goals(init, raw, actions, independent=independent)
+
+
+def goals(init, raw, actions, *, independent):
+    n, length, motors = actions.shape
+    sensors = raw.shape[-1]
+    forks = length // STRIDE
+    shifted = shifted_examples(lambda x, u, r, h: r, init)
+    scores = shifted(raw, actions, np.empty((n, raw.shape[1] - 1)), None)
+    if not independent:
+        rng = np.random.default_rng([init, 940, sensors, motors])
+        raw, scores = diverse_training._relabel(rng, "future", raw, scores, trajectory_length=length)
+    return raw[:, : length + 1], actions, raw[:, length + 1 :].reshape(n, forks, 4, sensors), scores
+
+
+def trajectories(init, layout, n, length, *, factory=Batch, log_ticks=False):
+    """Preserve the exact four endpoints at each fork with optional intermediate readings for scoring."""
     layout = _integer(layout, "layout", 0)
     n = _integer(n, "n")
     length = _integer(length, "length")
-    if layout >= len(SHAPES) or length % STRIDE or type(independent) is not bool:
-        raise ValueError("Expected a training layout, complete four-command blocks and a boolean goal flag")
+    if layout >= len(SHAPES) or length % STRIDE:
+        raise ValueError("Expected a training layout, complete four-command blocks and an episode count")
     delays = latency_training.delays(init, layout, n, "ends")
     sensors, motors = SHAPES[layout]
     count = n // len(FAMILIES)
@@ -39,12 +59,11 @@ def labelled(init, layout, n, length=LENGTH, *, independent=False):
     path = raw[:, : length + 1]
     branches = raw[:, length + 1 :].reshape(n, forks, 4, sensors)
     actions = np.empty((n, length, motors))
+    ticks = np.empty((n, length + 4 * forks, 4, sensors)) if log_ticks else None
     for slot, family in enumerate(FAMILIES):
         rows = slice(count * slot, count * (slot + 1))
         rng = np.random.default_rng([init, 30, layout, slot])
-        body = Batch(
-            rng, count, family=family, sensors=sensors, motors=motors, ticks=4, delay_ticks=delays[rows]
-        )
+        body = factory(rng, count, family=family, sensors=sensors, motors=motors, ticks=4, delay_ticks=delays[rows])
         commands = rng.uniform(-1, 1, (length, count, motors))
         actions[rows] = commands.swapaxes(0, 1)
         path[rows, 0] = body.observation
@@ -56,22 +75,26 @@ def labelled(init, layout, n, length=LENGTH, *, independent=False):
                 other = deepcopy(body)
             body.step(command)
             path[rows, t + 1] = body.observation
+            if ticks is not None:
+                ticks[rows, t] = body.frames
             if fork:
                 held = deepcopy(body)
                 held.step(command)
                 end = branches[rows, t // STRIDE]
                 end[:, 0], end[:, 1] = body.observation, held.observation
+                if ticks is not None:
+                    j = length + 4 * (t // STRIDE)
+                    ticks[rows, j], ticks[rows, j + 1] = body.frames, held.frames
                 other.step(zero)
+                if ticks is not None:
+                    ticks[rows, j + 2] = other.frames
                 end[:, 2] = other.observation
                 other.step(zero)
                 end[:, 3] = other.observation
+                if ticks is not None:
+                    ticks[rows, j + 3] = other.frames
 
-    shifted = shifted_examples(lambda x, u, r, h: r, init)
-    scores = shifted(raw, actions, np.empty((n, raw.shape[1] - 1)), None)
-    if not independent:
-        rng = np.random.default_rng([init, 940, sensors, motors])
-        raw, scores = diverse_training._relabel(rng, "future", raw, scores, trajectory_length=length)
-    return raw[:, : length + 1], actions, raw[:, length + 1 :].reshape(n, forks, 4, sensors), scores
+    return raw, actions, ticks
 
 
 def _past(out, before, after, commands, rewards):
