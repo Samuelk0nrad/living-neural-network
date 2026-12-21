@@ -1653,6 +1653,7 @@ export const notes = {
   "round-7/command-audit-protocol.md": "How to measure the effect of a command",
   "round-7/reached-states.md": "Testing decisions on live histories",
   "round-7/reached-protocol.md": "How to test states the model reaches",
+  "round-7/transfer-audit.md": "What made decisions worse on the new bodies?",
   "round-7/transfer-audit-protocol.md": "Where does an advantage disappear?",
   "round-7/gpu-files-protocol.md": "How to select a GPU-trained file",
   "round-7/compute-protocol.md": "How to match GPU training time",
