@@ -1,0 +1,144 @@
+"""Exercise the independent scoring path using fabricated scores, never the reserved simulator."""
+
+import hashlib
+import json
+from itertools import product
+from unittest import TestCase
+
+from lab.continual import motor_switch, ring
+from lab.continual.attention import confirm_results, scale, trust, volume
+from lab.continual.attention import transfer_confirm as confirm
+
+
+def fake(protocol):
+    training = []
+    runs = []
+    keys = {}
+    for role, init in product((*protocol.gpu, "cpu"), protocol.INITS):
+        digest = hashlib.sha256(f"{role}-{init}".encode()).hexdigest()
+        keys[role, init] = digest
+        row = {"role": role, "init": init, "sha256": digest, "updates": 8192, "case": "cpu", "parameters": 4058}
+        if role != "cpu":
+            model = protocol.gpu[role][1]
+            data = keys["candidate", init] if protocol.chosen.startswith("repeat-") else digest
+            row.update(case=model, parameters=scale.dimensions(model)[2], data=data, losses=[1.0] * 8)
+            if protocol.study == "volume":
+                variant = protocol.gpu[role][0]
+                prefix = (
+                    data
+                    if protocol.chosen.startswith("repeat-")
+                    else hashlib.sha256(f"control-{init}".encode()).hexdigest()
+                )
+                row.update(prefix=prefix, schedule=volume.spec(variant + "-" + model)[2])
+        training.append(row)
+    for k, i in product(protocol.CASES, protocol.INITS):
+        chunks = []
+        for j in protocol.seeds(i):
+            score = 0.1 if k == "candidate" else 0
+            key = "cpu" if k in trust.REFERENCE else k
+            row = {"case": k, "init": i, "recipe": protocol.CASES[k], "sha256": keys.get((key, i)), "seed": j}
+            for timing in protocol.conditions(k):
+                row[timing] = [
+                    {
+                        "body": b,
+                        "seed": j,
+                        "mean": score,
+                        "early": score,
+                        "late": score,
+                        "crashes": 0,
+                        "proposals": 0 if k == "neutral" else 5000,
+                        "decisions": 200 if k == "neutral" else 250,
+                    }
+                    for b in protocol.BODIES
+                ]
+            if k in protocol.PRIMARY:
+                row["goals"] = [
+                    {"family": f, "seed": j, "center": 0, "ring": 0, "cross": 0, "reversal": 0} for f in ring.FAMILIES
+                ]
+                row["switches"] = [
+                    {"body": b, "seed": j, "early": 0, "late": 0, "steady_early": score, "steady_late": score}
+                    for b in motor_switch.BODIES
+                ]
+                row["moving"] = [{"seed": j, "score": 0, "cross": 0}]
+            chunks.append(row)
+        runs.append(confirm.join(protocol, k, i, chunks))
+    return json.loads(json.dumps({**protocol.settings(), "training": training, "runs": runs}))
+
+
+class TestConfirm(TestCase):
+    def test_reserved_starts_and_preexisting_baseline(self):
+        for study, case in (
+            ("scale", "replay-original/adaptive"),
+            ("physics", "unchanged-signed"),
+            ("volume", "base-small-signed"),
+            ("volume", "expand-largest-signed"),
+            ("other", "bad"),
+        ):
+            with self.assertRaises(ValueError):
+                confirm.Protocol(study, case)
+        for study, case in (
+            ("scale", "large-original/fixed8"),
+            ("physics", "response-signed"),
+            ("volume", "expand-small-original"),
+        ):
+            p = confirm.Protocol(study, case)
+            first, start, _ = confirm.RESERVED[study]
+            self.assertEqual(p.INITS, tuple(range(first, first + 12)))
+            self.assertEqual([j for i in p.INITS for j in p.seeds(i)], list(range(start, start + 96)))
+            with self.assertRaises(ValueError):
+                p.seeds(first - 1)
+
+    def test_all_references_and_interventions(self):
+        p = confirm.Protocol("physics", "all-attention")
+        data = fake(p)
+        result = confirm_results.summarize(data, p)
+        self.assertEqual(set(result["checks"]), {"fixed8", "adaptive", "control"})
+        self.assertTrue(result["decision"]["promote"])
+        self.assertIn("12/12", confirm_results.report(result, p))
+        diff = result["comparisons"]["control"]["main"]
+        self.assertEqual((diff["wins"], diff["n"]), (672, 672))
+        # One ordinary failure or one consistent loss can block an otherwise clear win.
+        target = next(t for t in data["runs"][0]["trials"] if t["body"] == "quad")
+        target["crashes"] = 1
+        for row in data["runs"]:
+            if row["case"] == "control":
+                for t in row["moving"]:
+                    t["score"] = 0.25
+        result = confirm_results.summarize(data, p)
+        self.assertFalse(result["decision"]["promote"])
+        self.assertEqual(result["decision"]["increased"], ["quad"])
+        self.assertIn("moving", result["checks"]["control"]["losses"])
+        self.assertNotIn("moving", result["checks"]["fixed8"]["losses"])
+
+    def test_timing_and_identity_checks(self):
+        p = confirm.Protocol("scale", "small-signed/adaptive")
+        data = fake(p)
+        for d, k, new in (
+            (data, "chosen", "fresh-original/fixed8"),
+            (data, "resampling", 7316),
+            (data["runs"][0], "sha256", "1" * 64),
+            (data["training"][0], "updates", 0),
+            (data["runs"][1]["delayed"][0], "seed", 42000),
+            (data["runs"][0]["change"][0], "early", 0.0),
+            (data["runs"][2]["switches"][0], "steady_late", 0.0),
+        ):
+            old = d[k]
+            d[k] = new
+            with self.assertRaises(ValueError):
+                confirm_results.validate(data, p)
+            d[k] = old
+        self.assertTrue(confirm_results.summarize(data, p)["decision"]["promote"])
+
+    def test_repeated_worlds_and_control_share_the_same_data(self):
+        p = confirm.Protocol("volume", "repeat-large-original")
+        raw = fake(p)
+        confirm_results.validate(raw, p)
+        extra = confirm.Protocol("volume", "expand-large-original")
+        large = fake(extra)
+        confirm_results.validate(large, extra)
+        large["training"][0]["prefix"] = "b" * 64
+        with self.assertRaises(ValueError):
+            confirm_results.validate(large, extra)
+        raw["training"][12]["data"] = "a" * 64
+        with self.assertRaises(ValueError):
+            confirm_results.validate(raw, p)

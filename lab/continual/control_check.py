@@ -74,12 +74,14 @@ def assess(
     init, case, recipe, draws, scenarios, mechanisms, make, path, *, interventions, configure=selection.configure
 ):
     """Run the same action, feedback and delay tests for paired training studies."""
-    _, ticks, variant, mode = recipe
-    net = choices = None
-    if path is not None:
-        base = demo.load(path, centered=True)
-        net = configure(base, variant)
-        choices = partial(control_selection.transform, mode=mode)
+    net = configure(demo.load(path, centered=True), recipe[2]) if path is not None else None
+    return assess_model(init, case, recipe, draws, scenarios, mechanisms, make, net, interventions=interventions)
+
+
+def assess_model(init, case, recipe, draws, scenarios, mechanisms, make, net, *, interventions):
+    """Keep the simulator and every intervention identical for other predictor shapes."""
+    _, ticks, _, mode = recipe
+    choices = partial(control_selection.transform, mode=mode) if net is not None else None
     row = {"init": init, "case": case, "recipe": recipe}
     for key in scenarios:
         row[key] = [
