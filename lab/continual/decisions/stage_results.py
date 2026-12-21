@@ -60,6 +60,8 @@ def validate(raw, original, protocol, folder=None):
         metadata["data_seed"] = seed
         if (
             row["role"] != role
+            or "reward_input" in row
+            or "weighting" in row
             or row["data"] != expected
             or row["sha256"] in used
             or not re.fullmatch("[0-9a-f]{64}", row["sha256"])

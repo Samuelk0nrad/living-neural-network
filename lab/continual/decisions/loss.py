@@ -7,17 +7,24 @@ from ..attention import accelerated
 from . import data
 
 
-def comparison(predicted, measured, method):
+def comparison(predicted, measured, method, weighting=None):
     """Both inputs are [prefix, action] means over the two predicted or measured rewards."""
     if predicted.ndim != 2 or measured.shape != predicted.shape or predicted.shape[1] < 2:
         raise ValueError("Expected matched action scores within each prefix")
+    if weighting is not None and method != "pairs":
+        raise ValueError("Spread weighting requires the All pairs objective")
     width = predicted.shape[1]
     error = predicted - measured
     if method == "zero":
         return (error[:, 1:] - error[:, :1]).square().mean() / 4
     if method in ("pairs", "effects"):
         # Sum of squared pair differences = width times the sum of squared deviations.
-        return (error - error.mean(dim=1, keepdim=True)).square().mean() * (width / (2 * (width - 1)))
+        squared = (error - error.mean(dim=1, keepdim=True)).square()
+        if weighting is not None:
+            floor, scale = weighting
+            spread = measured.std(dim=1, keepdim=True, correction=0)
+            squared = squared * (scale / spread.clamp_min(floor))
+        return squared.mean() * (width / (2 * (width - 1)))
     if method == "soft":
         t = data.TEMPERATURE
         p = (measured / t).log_softmax(dim=1)
@@ -52,7 +59,7 @@ def detached_readings(batch, readings):
 READOUTS = {"joint": None, "detached": detached_readings, "measured": measured_readings}
 
 
-def menu_loss(weights, batch, mode, eye, penalty, method, readout=None):
+def menu_loss(weights, batch, mode, eye, penalty, method, readout=None, weighting=None):
     """Absolute motion and reward still train on every command, including zero."""
     packed, actions, target = batch
     sensors = target.shape[-1] - 1
@@ -65,13 +72,13 @@ def menu_loss(weights, batch, mode, eye, penalty, method, readout=None):
     if method == "effects":
         motion = 0.5 * (motion + _motion(residual - residual.mean(dim=1, keepdim=True)))
     measured = target[..., -1]
-    decision = comparison(predicted.mean(dim=2), measured.mean(dim=2), method)
+    decision = comparison(predicted.mean(dim=2), measured.mean(dim=2), method, weighting)
     return motion + 0.5 * (predicted - measured).square().mean() + 30 * decision
 
 
-def objective(weights, pairs, menus, mode, eye, penalty, method, readout=None):
+def objective(weights, pairs, menus, mode, eye, penalty, method, readout=None, weighting=None):
     ordinary = accelerated.objective(weights, pairs, mode, eye, penalty=penalty, readout=readout)
-    alternatives = menu_loss(weights, menus, mode, eye, penalty, method, readout)
+    alternatives = menu_loss(weights, menus, mode, eye, penalty, method, readout, weighting)
     n = pairs[1].shape[0] * pairs[1].shape[1]
     m = menus[1].shape[0] * menus[1].shape[1]
     return (n * ordinary + m * alternatives) / (n + m)
@@ -80,12 +87,13 @@ def objective(weights, pairs, menus, mode, eye, penalty, method, readout=None):
 class Trainer(accelerated.Trainer):
     """Shuffle the two groups independently, sharing a single optimizer and CUDA graph per layout."""
 
-    def __init__(self, model, method, *, allocation="standard", reward_input="joint", **kwargs):
+    def __init__(self, model, method, *, allocation="standard", reward_input="joint", weighting=None, **kwargs):
         if method not in data.METHODS:
             raise ValueError("Unknown decision loss")
         if reward_input not in READOUTS:
             raise ValueError("Unknown input to the reward objective")
         self.readout = READOUTS[reward_input]
+        self.weighting = weighting
         super().__init__(model, **kwargs)
         self.method = method
         self.width = data.ALLOCATIONS[allocation][0]
@@ -130,4 +138,6 @@ class Trainer(accelerated.Trainer):
 
     def batch_loss(self, layout):
         pairs, menus = self.batches(layout)
-        return objective(self.weights(), pairs, menus, self.mode, self.eye, self.penalty, self.method, self.readout)
+        return objective(
+            self.weights(), pairs, menus, self.mode, self.eye, self.penalty, self.method, self.readout, self.weighting
+        )

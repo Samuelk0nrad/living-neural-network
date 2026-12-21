@@ -137,7 +137,7 @@ def fit_phase(init, model, directory, examples, plan, digest, meta, *, prior=Non
             # Motion-only training never calls the comparison loss.
             if method == "motion":
                 return PhysicsTrainer(net, "zero")
-            return Trainer(net, method, reward_input=meta.get("reward_input", "joint"))
+            return Trainer(net, method, reward_input=meta.get("reward_input", "joint"), weighting=meta.get("weighting"))
 
         row = scale.train_scheduled(
             init,
@@ -151,7 +151,11 @@ def fit_phase(init, model, directory, examples, plan, digest, meta, *, prior=Non
             factory=lambda seed, case: starting_model(seed, case, prior),
         )
     scale.verify_row(row, init, model, target, updates=HALF)
-    if row["data"] != digest or any(k not in row or row[k] != v for k, v in meta.items()):
+    if (
+        row["data"] != digest
+        or any(k not in row or row[k] != v for k, v in meta.items())
+        or any(k in row and k not in meta for k in ("reward_input", "weighting"))
+    ):
         raise ValueError("Different phase, goal, data, schedule or parent checkpoint")
     if method == "motion":
         physics_check(scale.load(target, model, "fixed8"), init, model)

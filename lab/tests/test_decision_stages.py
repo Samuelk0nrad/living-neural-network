@@ -91,6 +91,8 @@ class TestStageControls(TestCase):
         for role, field, replacement in (
             ("world", "method", "soft"),
             ("physics", "parent", "f" * 64),
+            ("physics", "weighting", [0.02, 0.045]),
+            ("physics", "reward_input", "measured"),
             ("physicszero", "parent", None),
             ("restart", "parent", "e" * 64),
             ("cold", "phase", 1),

@@ -3,20 +3,18 @@
 import hashlib
 import json
 import re
-from itertools import product
 
 import numpy as np
 
-from .. import file_trials, motion_results
-from .. import latency_results as paired
-from ..attention import confirm_results, motion, scale, scale_choice
+from .. import motion_results
+from ..attention import motion, scale, scale_choice
 from ..attention.scale_choice import table
 from . import (
     additional,
     audit,
     audit_results,
     confirm,
-    data,
+    post,
     selection,
     stage_results,
     stages,
@@ -29,20 +27,9 @@ ROLES = ("detached", "measured")
 LABELS = {"physics": "Physics first", "detached": "Detached", "measured": "Measured"}
 
 
-class Protocol(stages.Protocol):
+class Protocol(post.Protocol):
+    phase, roles = "scoring", ROLES
     observers = ("original", "candidate", *LABELS)
-
-    @property
-    def gpu(self):
-        method, model = study.CASES[self.chosen]
-        return {**super().gpu, **{k: (f"{k}-{method}", model, "adaptive") for k in ROLES}}
-
-    @property
-    def previous(self):
-        return stages.Protocol(self.study, self.chosen, self.eligible)
-
-    def settings(self):
-        return {**super().settings(), "study": "scoring", "new_visits": ROLES, "parent": "world"}
 
 
 def nominated():
@@ -50,29 +37,7 @@ def nominated():
 
 
 def train(p, folder, resume):
-    study.gpu()
-    method, model = study.CASES[p.chosen]
-    for i in p.INITS:
-        examples, digest = data.prepare(i)
-        plan = stages.split(data.schedule(i))[1]
-        prior = motion.checkpoint(folder / "world", model, i)
-        stages.physics_check(scale.load(prior, model, "fixed8"), i, model)
-        meta = stages.metadata("physics", method, stages.fingerprint(plan), file_trials.fingerprint(prior))
-        for role in ROLES:
-            print(f"{role} {i} ({method})", flush=True)
-            stages.fit_phase(
-                i,
-                model,
-                folder / role,
-                examples,
-                plan,
-                digest,
-                {**meta, "data_seed": i, "reward_input": role},
-                prior=prior,
-                resume=resume,
-            )
-        del examples
-        movements(folder, model, i)
+    post.train(p, folder, resume, lambda role, *_: {"reward_input": role})
 
 
 def movements(folder, model, i):
@@ -95,46 +60,23 @@ def training(p, folder):
 
 
 def validate(raw, staged, base, p, folder=None):
-    """Use Physics first as the reference for every aspect except the input to reward training."""
-    if any(raw.get(k) != v for k, v in json.loads(json.dumps(p.settings())).items()):
-        raise ValueError("Unexpected scoring settings")
-    stage_results.validate(staged, base, p.previous, folder)
-    if folder is not None and training(p, folder) != raw["training"]:
-        raise ValueError("Scoring records differ from local training")
-    scale_choice.costs(raw, [r["time"] for r in raw["training"]])
-    prior = {r["init"]: r for r in staged["training"] if r["role"] == "physics"}
-    seen = {r["sha256"] for r in [*base["training"], *staged["training"]]}
+    indexed = post.validate(raw, staged, base, p, training, folder)
     hashes = {}
-    for (role, i), fit, row in zip(product(ROLES, p.INITS), raw["training"], raw["runs"], strict=True):
-        scale.verify_row(fit, i, p.gpu[role][1], updates=stages.HALF)
+    for fit in raw["training"]:
         if (
-            fit["role"] != role
-            or fit.get("reward_input") != role
-            or any(fit.get(k) != prior[i][k] for k in ("data", "data_seed", "method", "schedule", "parent", "phase"))
-            or fit["sha256"] in seen
-            or not re.fullmatch("[0-9a-f]{64}", fit["sha256"])
+            fit.get("reward_input") != fit["role"]
+            or "weighting" in fit
             or not re.fullmatch("[0-9a-f]{64}", fit.get("motion", ""))
-            or hashes.setdefault(i, fit["motion"]) != fit["motion"]
-            or (row["case"], row["init"], tuple(row["recipe"]), row["sha256"])
-            != (role, i, p.CASES[role], fit["sha256"])
+            or hashes.setdefault(fit["init"], fit["motion"]) != fit["motion"]
         ):
-            raise ValueError("Expected matched motion, parent, example order and distinct scoring treatments")
-        seen.add(fit["sha256"])
-        if folder is not None:
-            confirm_results._verify_visits(p, folder, role, i, row)
+            raise ValueError("Expected matched motion and distinct scoring treatments")
     if len(set(hashes.values())) != len(p.INITS):
         raise ValueError("Reused motion weights across independent seeds")
-    return paired.indexed({**raw, "runs": [*base["runs"], *staged["runs"], *raw["runs"]]}, protocol=p)
+    return indexed
 
 
 def observations(raw, staged, base, p, records, before, baseline, folder=None):
-    previous = additional.observations("stages", staged, base, p.previous, before, baseline)
-    obs = additional.observations(
-        "scoring", {"training": [*staged["training"], *raw["training"]]}, base, p, records, baseline, folder
-    )
-    for k in audit.SCORES:
-        a, b = (x[1][k][..., x[0]["observers"].index("physics")] for x in (previous, obs))
-        np.testing.assert_array_equal(a, b, err_msg="Different Physics first decisions")
+    obs = post.observations(raw, staged, base, p, records, before, baseline, folder)
     a, b = (obs[1]["motion_mse"][..., p.observers.index(k)] for k in ROLES)
     np.testing.assert_array_equal(a, b, err_msg="Different movement at evaluation")
     return obs
