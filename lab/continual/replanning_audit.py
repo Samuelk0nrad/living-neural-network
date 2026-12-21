@@ -30,6 +30,9 @@ SOURCE = file_trials.FOLDER / "data/replanning.json"
 PRIMARY = 460
 SECOND = 341
 TAIL_OFFSET = 1_000_000
+AVERAGED_STARTS = tuple(range(70000, 70016))
+EXTRA_OFFSETS = tuple(i * TAIL_OFFSET for i in (2, 3, 4))
+AVERAGED_SOURCE = SOURCE.with_name("averaged.json")
 
 
 def load(init):
@@ -105,17 +108,21 @@ def winner(values, original):
     return original if original in tied else int(tied[0])
 
 
-def sample(models, seed, snapshot, t, draws, independent, rewards):
+def sample(models, seed, snapshot, t, draws, independent, rewards, extra=()):
     saved, state, chosen = snapshot
     menu = draws[t]
     held = candidates.evaluate_candidates(saved, menu, ticks=TICKS)
-    initial = []
-    for j, command in enumerate(menu):
-        path, _ = rollout(models[0], seed, saved, state, command, draws[t + 1 : t + WINDOW])
-        if path[0] != held[j, 0]:
-            raise ValueError("The first reward changed with a future command")
-        initial.append(path)
-    initial = np.asarray(initial)
+
+    def simulate(sequence):
+        paths = []
+        for j, command in enumerate(menu):
+            path, _ = rollout(models[0], seed, saved, state, command, sequence[t + 1 : t + WINDOW])
+            if path[0] != held[j, 0]:
+                raise ValueError("The first reward changed with a future command")
+            paths.append(path)
+        return np.asarray(paths)
+
+    initial = simulate(draws)
     if not np.array_equal(initial[chosen], rewards[t : t + WINDOW]):
         raise ValueError("Replanning from the recorded state did not reproduce the original visit")
     choices = {"live": chosen, "short": winner(held.mean(axis=1), chosen)}
@@ -124,6 +131,13 @@ def sample(models, seed, snapshot, t, draws, independent, rewards):
         means = initial[:, :h].mean(axis=1)
         choices[str(h)] = winner(means, chosen)
         source[str(h)] = means.tolist()
+    if extra:
+        if len(extra) != len(EXTRA_OFFSETS):
+            raise ValueError("Expected three additional menu sequences")
+        scores = [simulate(future).mean(axis=1).tolist() for future in extra]
+        source["extra"] = scores
+        averaged = np.mean([source[str(WINDOW)], *scores], axis=0)
+        choices["average"] = winner(averaged, chosen)
     checks = {}
     for init, model in zip((PRIMARY, SECOND), models, strict=True):
         outcomes = checks[str(init)] = {}
@@ -145,8 +159,8 @@ def sample(models, seed, snapshot, t, draws, independent, rewards):
     }
 
 
-def trial(name, seed):
-    if name not in NAMES or seed not in STARTS:
+def trial(name, seed, averaged=False):
+    if name not in NAMES or seed not in (AVERAGED_STARTS if averaged else STARTS):
         raise ValueError("Use the designated development bodies and starts")
     models = load(PRIMARY), load(SECOND)
     body = world(name, seed)
@@ -157,7 +171,8 @@ def trial(name, seed):
     else:
         observed = float(rewards.mean())
     independent = menus(seed + TAIL_OFFSET, body.motors)
-    samples = [sample(models, seed, states[t], t, draws, independent, rewards) for t in STEPS]
+    extra = [menus(seed + offset, body.motors) for offset in EXTRA_OFFSETS] if averaged else []
+    samples = [sample(models, seed, states[t], t, draws, independent, rewards, extra) for t in STEPS]
     return {"body": name, "seed": seed, "recorded": observed, "samples": samples}
 
 
@@ -174,17 +189,21 @@ def reference():
 
 
 if __name__ == "__main__":
-    args = arguments(__doc__).parse_args()
+    parser = arguments(__doc__)
+    parser.add_argument("--averaged", action="store_true", help="Test four menu sequences on fresh snapshots")
+    args = parser.parse_args()
+    starts = AVERAGED_STARTS if args.averaged else STARTS
     run(
         args,
-        list(product(NAMES, STARTS)),
+        list(product(NAMES, starts, (args.averaged,))),
         trial,
         bodies=NAMES,
-        starts=STARTS,
+        starts=starts,
         steps=STEPS,
         horizons=HORIZONS,
         ticks=TICKS,
         primary=PRIMARY,
         second=SECOND,
         tail_offset=TAIL_OFFSET,
+        **({"extra_offsets": EXTRA_OFFSETS} if args.averaged else {}),
     )

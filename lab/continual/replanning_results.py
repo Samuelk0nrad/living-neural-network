@@ -10,6 +10,7 @@ from . import replanning_audit as study
 from . import ring, screen, transfer_check, transfer_results
 
 OUTPUT = transfer_results.FOLDER / "replanning.md"
+AVERAGED_OUTPUT = OUTPUT.with_name("averaged.md")
 NAMES = {
     **transfer_results.NAMES,
     "main": "Seven-body mean",
@@ -23,19 +24,25 @@ LENGTHS = {str(n) for n in study.HORIZONS}
 MODELS = (str(study.PRIMARY), str(study.SECOND))
 
 
-def validate_sample(row, step):
+def validate_sample(row, step, averaged=False):
     count = 19 + 2 * (step % 2)
     choices = row["choices"]
     if (
         row["step"] != step + 1
         or type(row["down"]) is not bool
-        or set(choices) != LENGTHS | {"short", "live"}
-        or set(row["source"]) != LENGTHS
+        or set(choices) != LENGTHS | {"short", "live"} | ({"average"} if averaged else set())
+        or set(row["source"]) != LENGTHS | ({"extra"} if averaged else set())
         or set(row["checks"]) != set(MODELS)
         or any(type(j) is not int or not 0 <= j < count for j in choices.values())
     ):
         raise ValueError("Unexpected action menu or continuation design")
-    for k, values in {"short": row["held"], **row["source"]}.items():
+    values_by_choice = {"short": row["held"], **row["source"]}
+    if averaged:
+        extra = np.asarray(values_by_choice.pop("extra"))
+        if extra.shape != (len(study.EXTRA_OFFSETS), count) or not np.isfinite(extra).all():
+            raise ValueError("Invalid extra menus")
+        values_by_choice["average"] = np.mean([values_by_choice[str(study.WINDOW)], *extra], axis=0)
+    for k, values in values_by_choice.items():
         v = np.asarray(values)
         if v.shape != (count,) or not np.isfinite(v).all() or study.winner(v, choices["live"]) != choices[k]:
             raise ValueError("Selected action does not match the recorded outcomes")
@@ -47,25 +54,27 @@ def validate_sample(row, step):
                 raise ValueError("Invalid independent measurement")
 
 
-def rows(raw):
+def rows(raw, averaged=False):
+    starts = study.AVERAGED_STARTS if averaged else study.STARTS
     if (
         tuple(raw["bodies"]) != study.NAMES
-        or tuple(raw["starts"]) != study.STARTS
+        or tuple(raw["starts"]) != starts
+        or tuple(raw.get("extra_offsets", ())) != (study.EXTRA_OFFSETS if averaged else ())
         or tuple(raw["steps"]) != study.STEPS
         or tuple(raw["horizons"]) != study.HORIZONS
         or (raw["ticks"], raw["primary"], raw["second"], raw["tail_offset"])
         != (study.TICKS, study.PRIMARY, study.SECOND, study.TAIL_OFFSET)
-        or [(r["body"], r["seed"]) for r in raw["runs"]] != list(product(study.NAMES, study.STARTS))
+        or [(r["body"], r["seed"]) for r in raw["runs"]] != list(product(study.NAMES, starts))
     ):
         raise ValueError("Unexpected replanning study")
-    source = study.reference()
+    source = None if averaged else study.reference()
     groups = {name: [] for name in study.NAMES}
     for r in raw["runs"]:
         name = r["body"]
-        if r["recorded"] != source[name, r["seed"]]:
+        if not np.isfinite(r["recorded"]) or (source is not None and r["recorded"] != source[name, r["seed"]]):
             raise ValueError("Original visit changed")
         for sample, step in zip(r["samples"], study.STEPS, strict=True):
-            validate_sample(sample, step)
+            validate_sample(sample, step, averaged)
             groups[name].append(sample)
     for name in transfer_check.FAILURES:
         groups["active_" + name] = [s for s in groups[name] if not s["down"]]
@@ -203,15 +212,142 @@ def report(scores, promising):
     return "\n".join(lines) + "\n"
 
 
+def averaged_comparison(samples, model):
+    """Reuse the same fifth sequence for every action. Compare outcomes within each snapshot."""
+    key = str(study.WINDOW)
+
+    def outcomes(row, choice):
+        return row["checks"][model][str(row["choices"][choice])]
+
+    def difference(choice, metric):
+        return np.asarray([outcomes(r, "average")[metric] - outcomes(r, choice)[metric] for r in samples])
+
+    return {
+        "n": len(samples),
+        **{k: difference(k, key) for k in ("live", "short", key)},
+        "changed": sum(r["choices"]["average"] != r["choices"][key] for r in samples),
+        "events": int(difference("live", "crashes").sum()),
+    }
+
+
+def averaged_summary(raw):
+    groups = rows(raw, averaged=True)
+    scores = {model: {k: averaged_comparison(v, model) for k, v in groups.items()} for model in MODELS}
+    promising = all(
+        scores[model][group][key].mean() > 0
+        for model, group, key in product(MODELS, ("main", "generated"), ("live", "short", str(study.WINDOW)))
+    )
+    return scores, promising
+
+
+def by_start(delta):
+    """Groups contain whole bodies, then the same ordered starts and snapshots."""
+    return delta.reshape(-1, len(study.AVERAGED_STARTS), len(study.STEPS)).mean(axis=(0, 2))
+
+
+def averaged_report(scores, promising):
+    key = str(study.WINDOW)
+    a, b = [scores[model] for model in MODELS]
+    lines = [
+        "# Can four possible futures teach us more than one?",
+        "",
+        "**Test whether the network can learn this signal.**" if promising else "**Keep the current two-step target.**",
+        "We tested the [rule agreed before scoring](averaged-protocol.md)",
+        "at `9359c50` on 16 new development starts per body. We did not",
+        "train a new network. The simulator lets us measure consequences",
+        "which the controller cannot see when it actually chooses a command.",
+        "",
+        "Fit 460 made a full visit. At eight recorded moments we tested every",
+        "first command on copies of the world. The controller replanned from",
+        "each copy's measurements every 80 ms. We selected the best first",
+        "command over 1.20 seconds, averaging across four different sequences",
+        "of possible future commands. The first menu was always identical.",
+        "",
+        "## Did the choice hold up on a fifth sequence?",
+        "",
+        "Each column subtracts an alternative from the **four-sequence**",
+        "choice. Positive is better. Live is the command the controller sent.",
+        "Short is the best measured 160 ms return from holding a command twice.",
+        "One is the best measured 1.20 second return on the original sequence.",
+        "Changed counts different first commands compared with One.",
+        "After that command, fit 460 or 341 takes over on the same new menus.",
+        "",
+        "| Body | Changed | 460 vs live | vs short | vs one | 341 vs live | vs short | vs one |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for k in ("main", *screen.BODIES, "generated", *ring.FAMILIES):
+        fields = [NAMES[k], f"{a[k]['changed']}/{a[k]['n']}"]
+        fields.extend(f"{row[metric].mean():+.5f}" for row in (a[k], b[k]) for metric in ("live", "short", key))
+        lines.append("| " + " | ".join(fields) + " |")
+    lines += [
+        "",
+        "## How stable are the differences?",
+        "",
+        "The decision uses the signs of the twelve mean differences above,",
+        "six for each group. As a sensitivity check, these 95% intervals",
+        "resample 16 starting seeds together across all bodies in a group",
+        "and retain all eight snapshots of each visit. They describe only",
+        "these two frozen controllers and four training families.",
+        "",
+        "| Group | Replans | Relative to live | Relative to short | Relative to one |",
+        "| --- | ---: | ---: | ---: | ---: |",
+    ]
+    draws = np.random.default_rng(70000).integers(len(study.AVERAGED_STARTS), size=(10000, len(study.AVERAGED_STARTS)))
+    for k, model in product(("main", "generated"), MODELS):
+        fields = [NAMES[k], model]
+        for metric in ("live", "short", key):
+            values = by_start(scores[model][k][metric])
+            lo, hi = np.quantile(values[draws].mean(axis=1), [0.025, 0.975])
+            fields.append(f"[{lo:+.5f}, {hi:+.5f}]")
+        lines.append("| " + " | ".join(fields) + " |")
+    lines += [
+        "",
+        "## Falls and crashes",
+        "",
+        "Reward changes compare with live outside any reset countdown.",
+        "Event changes count all sampled windows. Negative is fewer events.",
+        "",
+        "| Body | Active states | 460 reward | 341 reward | 460 events | 341 events |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for k in transfer_check.FAILURES:
+        active = "active_" + k
+        lines.append(
+            f"| {NAMES[k]} | {a[active]['n']} | {a[active]['live'].mean():+.5f} | {b[active]['live'].mean():+.5f} | "
+            f"{a[k]['events']:+d} | {b[k]['events']:+d} |"
+        )
+    lines += [
+        "",
+        "Four sequences beat all three alternatives on the seven-body",
+        "mean with either model replanning. On the generated families,",
+        "the advantage over short switched from +0.00619 with 460 to",
+        "−0.00331 with 341. Both intervals include zero. That misses one",
+        "of twelve checks. Keep the [two-step forecast](two-step.md) and",
+        "[test changing its examples](experience-protocol.md) first.",
+        "",
+        "These outcomes are from simulator copies with immediate motors and",
+        "the original goals. No simulated outcome entered a live choice.",
+        "",
+        "[First study](replanning.md) · [Raw measurements](./data/averaged.json) ·",
+        "[Simulator](../../lab/continual/replanning_audit.py) ·",
+        "[Analysis](../../lab/continual/replanning_results.py) · [Reproduce](reproduce.md)",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    scores, promising = summarize(json.loads(study.SOURCE.read_text()))
-    content = report(scores, promising)
-    if args.check:
-        if OUTPUT.read_text() != content:
-            raise SystemExit("Regenerate the replanning report")
-    else:
-        OUTPUT.write_text(content)
-    print("Promising", promising)
+    for source, output, analyze, describe in (
+        (study.SOURCE, OUTPUT, summarize, report),
+        (study.AVERAGED_SOURCE, AVERAGED_OUTPUT, averaged_summary, averaged_report),
+    ):
+        scores, promising = analyze(json.loads(source.read_text()))
+        content = describe(scores, promising)
+        if args.check:
+            if output.read_text() != content:
+                raise SystemExit(f"Regenerate {output.name}")
+        else:
+            output.write_text(content)
+        print(output.name, "promising", promising)
