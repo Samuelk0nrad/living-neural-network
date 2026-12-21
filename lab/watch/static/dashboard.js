@@ -1516,21 +1516,76 @@ const researchViews = {
     note: "horizon-results",
     text: "The 8, 32 and 128 step models learned from the same long visits. All still predict two steps ahead. Reading more history reduced falls on the cart but hurt the rover.",
   },
+  gpuFiles: {
+    title: "Which GPU-trained file held up?",
+    reference: "adaptive-341",
+    note: "gpu-files",
+    text: "One controller per training seed advanced from the GPU test. The six finalists and two controls faced the same 16 starts on seven bodies. The 277,818-weight model had a small lead with ordinary motors and a larger lead under delay. It also crashed the quadcopter more often.",
+  },
+  physics: {
+    title: "Does changing the training physics help?",
+    first: "direction-attention",
+    reference: "unchanged-attention",
+    note: "physics",
+    text: "Changing the motor direction during training helped attention at both timings. Compare with unchanged attention to isolate the effect of this extra variation. The other tests changed response time or when the model receives reward.",
+  },
+  volume: {
+    title: "More practice or more different worlds?",
+    first: "expand-small-signed",
+    reference: "repeat-small-signed",
+    note: "volume",
+    text: "Repeat uses 32,768 simulated lives. Expand uses 262,144. Both train on 16.8 million action pairs. Base uses the smaller set of lives with one eighth as much practice.",
+  },
+  compute: {
+    title: "What fits into four GPU seconds?",
+    first: "small-signed/adaptive",
+    reference: "large-signed/adaptive",
+    note: "compute",
+    text: "All models learn from the same pool of 32,768 simulated lives. The larger ones can finish fewer updates in four seconds. This test measures speed and control together.",
+  },
+  density: {
+    title: "What happens with more sensors?",
+    first: "expanded-features-signed",
+    reference: "expanded-sqrt-signed",
+    note: "density",
+    text: "Expanded training adds mixtures of existing sensors, up to 36 readings. The model can learn how much their number affects the reward estimate. Actions, targets and raw information stay the same.",
+  },
   gpu: {
     title: "Does a larger model help?",
     first: "small-signed/adaptive",
     reference: "adaptive",
     note: "scale",
-    text: "Each model had 8,192 updates. Replay repeats the first 4,096 visits. Fresh uses 32,768 once. Small through largest use the same 32,768 visits eight times. The final part of each name shows how rewards are used.",
+    text: "Each model had 8,192 updates. Replay repeats the first 4,096 visits. Fresh uses 32,768 once. Small through largest use the same 32,768 visits eight times. The best training recipe used 4,073 weights. Larger networks often predicted the training worlds more accurately, but these gains rarely carried over to control.",
   },
 };
+
+function trainingTable(left, right) {
+  if (!left.cost || !right.cost) return "";
+  const time = (v, unit) => (Number.isFinite(v) ? num(v, 2, false) + " " + unit : "—");
+  const pair = (label, f) => [label, f(left), f(right)];
+  const timing = Object.hasOwn(left.cost, "p99");
+  const rows = [
+    pair("Weights", (r) => count(r.weights)),
+    pair("Generated lives", (r) => count(r.cost.episodes)),
+    pair("Action pairs per update", (r) => count(r.cost.batch)),
+    pair("Training updates", (r) => count(r.cost.updates)),
+    pair("GPU training time", (r) => time(r.cost.gpu, "s")),
+  ];
+  if (timing) rows.push(pair("CPU decision time · p99", (r) => time(r.cost.p99, "ms")));
+  return `<section class="panel research-detail">
+    ${figureHead("Training and decision time")}
+    ${table(["Measure", left.label, right.label], rows, "Model training cost and controller timing")}
+    ${footnote("GPU time is the median of six fits on an RTX 4080 SUPER. It excludes data generation, setup and testing." + (timing ? " Decision time is the slowest of four layouts at the 99th percentile for fit 341. A dash marks a CPU-trained reference outside this timing test." : ""))}
+    ${timing ? `<div class="more-notes">${link("notes?file=round-7/model-latency.md", "All CPU timings")}</div>` : ""}
+  </section>`;
+}
 
 function researchPage(data, f) {
   const { groups, bodies: labels } = data.research;
   const group = valid(f.group, Object.keys(groups), "files");
   const { rows, starts } = groups[group];
-  const view = researchViews[group],
-    files = group === "files";
+  const view = { first: Object.keys(rows)[0], ...researchViews[group] },
+    files = group === "files" || group === "gpuFiles";
   const choices = Object.fromEntries(entries(rows).map(([k, r]) => [k, r.label]));
   const first = valid(f.first, Object.keys(rows), view.first);
   const alternatives = Object.keys(rows).filter((k) => k !== first);
@@ -1605,6 +1660,7 @@ function researchPage(data, f) {
      "Crashes and falls by mechanism",
    )}
   </section>
+  ${trainingTable(left, right)}
   <section class="panel research-detail">
    ${figureHead("Scores for every body")}
    ${table(
@@ -1631,6 +1687,12 @@ const latestNote = "round-7/README.md";
 const notePath = (file) => (file.startsWith("round-") ? file : "round-5/" + file);
 export const notes = {
   "round-7/README.md": "Round 7 · What helped and what failed",
+  "round-7/scale.md": "How much did a larger GPU model help?",
+  "round-7/gpu-shortlist.md": "Which trained files reached the next test?",
+  "round-7/physics.md": "Letting motor direction change during training",
+  "round-7/model-latency.md": "Did all the GPU-trained models run in time?",
+  "round-7/unseen.md": "Does lower prediction error lead to better control?",
+  "round-7/gpu-files.md": "Comparing the six finalists on identical starts",
   "round-7/checkpoint-choice.md": "Comparing 84 live controller options",
   "round-7/memory.md": "Which rewards should the model trust?",
   "round-7/motion.md": "Learning how a command moves the body",

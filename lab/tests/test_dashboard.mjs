@@ -655,6 +655,16 @@ test("research compares paired visits, failure counts, movement history and mode
   assert.equal(view("#research?group=unknown&timing=bad&first=__proto__&ref=constructor"), exact);
   assert.equal(view("#research?group=files&first=adaptive-341&ref=adaptive-341"), exact);
   assert.equal(Object.keys(groups.files.rows).length, 84);
+  assert.equal(Object.keys(groups.gpu.rows).length, 38);
+  assert.equal(Object.keys(groups.physics.rows).length, 20);
+  assert.equal(Object.keys(groups.gpuFiles.rows).length, 8);
+  assert.equal(groups.gpuFiles.candidate, "large-original/adaptive-341");
+  assert.match(view("#research?group=gpuFiles&timing=late"), /\+0\.088/);
+  const larger = view("#research?group=gpu&first=largest-signed%2Fadaptive&ref=small-signed%2Fadaptive");
+  for (const s of ["69.38 ms", "1,075,130", "32,768", "14.76 s", "8,192", "CPU decision time · p99"]) {
+    assert.ok(larger.includes(s), s);
+  }
+  assert.match(view("#research?group=physics"), /\+0\.010/);
   const history = view("#research?group=length&timing=late");
   assert.ok(history.includes("−0.267"));
   assert.match(history, /Training runs won<\/dt><dd>0 \/ 6/);
@@ -666,13 +676,13 @@ test("research compares paired visits, failure counts, movement history and mode
       for (const [idx, time] of ["now", "late"].entries()) {
         assert.equal(row.bodies[idx].length, 7);
         assert.equal(row.failures[idx].length, 3);
-        assert.equal(row.pairs[idx].length, group === "files" ? 16 : 6);
+        assert.equal(row.pairs[idx].length, ["files", "gpuFiles"].includes(group) ? 16 : 6);
         const mean = (xs) => xs.reduce((s, n) => s + n, 0) / xs.length;
         assert.ok(Math.abs(mean(row.bodies[idx]) - mean(row.pairs[idx])) < 1e-8);
         const page = view(`#research?group=${group}&first=${f}&timing=${time}`);
         assert.ok(page.includes('value="' + k + '" selected'));
         assert.ok(page.includes("Planar crashes"));
-        assert.ok(page.includes("After reversal") === (group !== "files"));
+        assert.ok(page.includes("After reversal") === !["files", "gpuFiles"].includes(group));
       }
     }
   }

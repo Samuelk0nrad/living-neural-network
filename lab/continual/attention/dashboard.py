@@ -9,11 +9,24 @@ from . import (
     checkpoint_choice,
     checkpoints,
     choice,
+    compute,
+    compute_results,
+    density,
+    density_choice,
+    gpu_files,
+    gpu_files_choice,
     horizon,
     horizon_results,
+    model_latency_results,
     motion,
     motion_choice,
+    physics_choice,
+    physics_study,
+    scale,
+    scale_choice,
     screen,
+    volume,
+    volume_choice,
 )
 
 BODIES = checkpoints.BODIES
@@ -64,6 +77,73 @@ def development(summary, labels, parameters):
     return {"rows": result, "candidate": candidate, "starts": 24}
 
 
+def gpu(full):
+    """Keep live decision cost separate from pretraining throughput and forecast error."""
+    times = scale_choice.costs(full, json.loads(scale.TIMES.read_text()))
+    speed = {
+        row["case"]: max(layout["us"]["controller"]["p99"] for layout in row["layouts"].values()) / 1000
+        for row in json.loads(model_latency_results.SUMMARY.read_text())["runs"]
+        if row["study"] == "scale"
+    }
+    parameters = {k: scale.dimensions(case)[2] for k, (case, _) in scale.COMBINATIONS.items()}
+    result = development(scale_choice.summarize(full), scale_choice.NAMES, parameters)
+    for k, row in result["rows"].items():
+        if k not in scale.COMBINATIONS:
+            row["cost"] = {"episodes": 4096, "batch": 32, "updates": 8192, "gpu": None, "p99": None}
+            continue
+        model, _ = scale.COMBINATIONS[k]
+        blocks, _, batch, _ = scale.REGIMES[scale.CASES[model][0]]
+        row["cost"] = {
+            "episodes": 4096 * blocks,
+            "batch": batch,
+            "updates": 8192,
+            "gpu": float(np.median([r["train_s"] for r in times[model]])),
+            "p99": speed[k],
+        }
+    return result
+
+
+def gpu_files_group():
+    raw = json.loads(gpu_files.SOURCE.read_text())
+    rows = gpu_files_choice.summarize(raw)
+    ranked = gpu_files_choice.rank(rows)
+    scores = {}
+    for i, k in (*ranked, *gpu_files.CONTROLS):
+        x = rows[i, k]
+        trials = np.array(
+            [
+                [np.mean([t["mean"] for t in r[condition]]) for condition in checkpoints.TIMINGS]
+                for r in raw["runs"]
+                if (r["init"], r["case"]) == (i, k)
+            ]
+        ).T
+        scores[f"{k}-{i}"] = record(
+            gpu_files_choice.label((i, k)), x["bodies"], trials, x["failures"], parameters=x["parameters"]
+        )
+    selected = gpu_files_choice.nominee(rows)
+    return {
+        "rows": scores,
+        "candidate": None if selected is None else f"{selected[1]}-{selected[0]}",
+        "starts": len(gpu_files.SEEDS),
+    }
+
+
+def matched_budget(full):
+    scores, _, steps, seconds = compute_results.summarize(
+        json.loads(compute.SOURCE.read_text()), full, json.loads(scale.TIMES.read_text())
+    )
+    widths = {v: scale.dimensions(k)[-1] for k, v in compute_results.KEYS.items()}
+    result = development((scores, None), scale_choice.NAMES, widths)
+    for k, v in compute_results.KEYS.items():
+        result["rows"][v]["cost"] = {
+            "episodes": 32768,
+            "batch": 256,
+            "updates": steps[k],
+            "gpu": float(np.median(seconds[k])),
+        }
+    return result
+
+
 def research():
     groups = {"files": files()}
     for key, source, module in (
@@ -75,4 +155,18 @@ def research():
         groups[key] = development(
             module.summarize(raw), module.NAMES, {r["case"]: r["parameters"] for r in raw["runs"]}
         )
+    full = json.loads(scale.SOURCE.read_text())
+    groups["gpu"] = gpu(full)
+    groups["physics"] = development(
+        physics_choice.summarize(json.loads(physics_study.SOURCE.read_text())),
+        physics_choice.NAMES,
+        physics_choice.PARAMETERS,
+    )
+    if gpu_files.SOURCE.is_file():
+        groups["gpuFiles"] = gpu_files_group()
+    if compute.SOURCE.is_file():
+        groups["compute"] = matched_budget(full)
+    for k, source, module in (("volume", volume.SOURCE, volume_choice), ("density", density.SOURCE, density_choice)):
+        if source.is_file():
+            groups[k] = development(module.summarize(json.loads(source.read_text())), module.NAMES, module.PARAMETERS)
     return {"bodies": {b: transfer_results.NAMES[b] for b in BODIES}, "groups": groups}
