@@ -89,8 +89,9 @@ class TwinDataTests(unittest.TestCase):
         changed = raw.copy()
         changed[:, 1 + LENGTH + 2] += 10
         for variant in ("opposite", "source"):
-            with patch.object(scale_data, "EPISODES", n), patch.object(
-                streams, "trajectories", side_effect=[(raw, actions, None), (changed, actions, None)]
+            with (
+                patch.object(scale_data, "EPISODES", n),
+                patch.object(streams, "trajectories", side_effect=[(raw, actions, None), (changed, actions, None)]),
             ):
                 initial = twin_data.dataset(seed, layout, 1, variant)
                 revised = twin_data.dataset(seed, layout, 1, variant)
@@ -110,8 +111,9 @@ class TwinDataTests(unittest.TestCase):
         changed = raw.copy()
         changed[i, [4, LENGTH + 1]] += 10  # Step four is also the first held endpoint.
         for variant in ("opposite", "source"):
-            with patch.object(scale_data, "EPISODES", n), patch.object(
-                streams, "trajectories", side_effect=[(raw, actions, None), (changed, actions, None)]
+            with (
+                patch.object(scale_data, "EPISODES", n),
+                patch.object(streams, "trajectories", side_effect=[(raw, actions, None), (changed, actions, None)]),
             ):
                 initial = twin_data.dataset(seed, layout, 1, variant)[-1]
                 revised = twin_data.dataset(seed, layout, 1, variant)[-1]

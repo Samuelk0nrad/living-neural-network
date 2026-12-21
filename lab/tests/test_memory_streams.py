@@ -20,9 +20,7 @@ class MemoryStreamTests(unittest.TestCase):
     def test_round_six_raw_and_packed_bytes_for_every_layout(self):
         for layout in range(len(SHAPES)):
             delays = latency_training.delays(340, layout, 16, "ends")
-            reference = reached_branches.labelled(
-                340, layout, 16, 8, variant="future", ticks=4, delay_ticks=delays
-            )
+            reference = reached_branches.labelled(340, layout, 16, 8, variant="future", ticks=4, delay_ticks=delays)
             sample = streams.labelled(340, layout, 16)
             self.assert_identical(sample, reference)
             for h in (1, 8, 18, 40):
@@ -36,9 +34,7 @@ class MemoryStreamTests(unittest.TestCase):
         for length in (4, 12, 32, 64, 128):
             shorter = streams.labelled(341, 3, 8, length, independent=True)
             rewards = np.concatenate((scores[:, :length], scores[:, 256 : 256 + length]), axis=1)
-            self.assert_identical(
-                shorter, (obs[:, : length + 1], actions[:, :length], ends[:, : length // 4], rewards)
-            )
+            self.assert_identical(shorter, (obs[:, : length + 1], actions[:, :length], ends[:, : length // 4], rewards))
 
     def test_long_branches_replay_one_tick_at_a_time_including_queued_commands(self):
         init, layout, count, length = 342, 2, 8, 256
@@ -81,7 +77,7 @@ class MemoryStreamTests(unittest.TestCase):
             goal = rng.uniform(-0.55, 0.55, (n, 1, k))
             goal[rng.permutation(n)[: round(n / 3)]] = 0
 
-            def score(readings, target):
+            def score(readings, target, k=k):
                 return 2 / (1 + np.sum((readings[:, 1:, :k] - target) ** 2, axis=-1) / 0.6**2) - 1
 
             np.testing.assert_array_equal(rewards, score(raw, goal))

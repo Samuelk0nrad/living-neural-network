@@ -81,6 +81,7 @@ def panel(seed):
 
 def choose(net, visit):
     """Choose from predicted readings first. Then rescore the real branches offline."""
+
     def pick(adjustment, endpoints):
         scores = transfer_audit.score(net, adjustment, endpoints)
         if not np.isfinite(scores).all():
