@@ -97,7 +97,9 @@ def archive(folder, destination, results):
         times.append({**timing, "case": case})
     raw = {
         "numpy": np.__version__,
-        **settings(),
+        # The archive validator checks the on-disk JSON schema. Canonicalize
+        # the tuple-valued configuration before validating an in-memory run.
+        **json.loads(json.dumps(settings())),
         "training": training,
         "times": times,
         "runs": [results[k] for k in KEYS],

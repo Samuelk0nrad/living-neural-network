@@ -4,6 +4,8 @@ import hashlib
 import json
 from copy import deepcopy
 from itertools import product
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -42,6 +44,27 @@ def fresh(protocol):
 
 
 class SelectionTests(TestCase):
+    def test_archive_validates_the_serialized_design_before_writing(self):
+        sample = panel()
+        key = case, i = study.KEYS[0]
+        model = study.CASES[case][1]
+        record = {**sample["training"][0], "case": model}
+        timing = {**sample["times"][0], "case": model}
+        with (
+            TemporaryDirectory() as root,
+            patch.object(study, "KEYS", (key,)),
+            patch.object(study.physics_study, "read_fit", return_value=record),
+        ):
+            target = study.path(Path(root), case, i)
+            target.parent.mkdir()
+            target.with_suffix(".times.json").write_text(json.dumps(timing))
+            output = Path(root) / "development.json"
+            study.archive(Path(root), output, {key: sample["runs"][0]})
+            saved = json.loads(output.read_text())
+            self.assertEqual(saved["cases"], sample["cases"])
+            for name in ("training", "runs", "times"):
+                self.assertEqual(saved[name], sample[name][:1])
+
     def test_ranking_treats_failed_comparisons_and_individual_failures_separately(self):
         def contrasts():
             return {
