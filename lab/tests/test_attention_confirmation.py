@@ -8,6 +8,7 @@ from unittest import TestCase
 from lab.continual import motor_switch, ring
 from lab.continual.attention import (
     confirm_results,
+    dashboard,
     density,
     learning,
     scale,
@@ -132,6 +133,16 @@ class TestConfirm(TestCase):
         p = confirm.Protocol("physics", "all-attention")
         data = fake(p)
         result = confirm_results.summarize(data, p)
+        plot = dashboard.confirmation(data, p)
+        self.assertEqual(plot["starts"], 96)
+        self.assertEqual(set(plot["rows"]), set(p.PRIMARY))
+        for case in p.PRIMARY:
+            row = plot["rows"][case]
+            self.assertEqual(len(row["pairs"]), 2)
+            for timing in row["pairs"]:
+                self.assertEqual(len(timing), 12)
+                self.assertAlmostEqual(timing[0], 0.1 if case == "candidate" else 0)
+            self.assertEqual(row["failures"], [[0] * 3, [0] * 3])
         self.assertEqual(set(result["checks"]), {"fixed8", "adaptive", "control"})
         self.assertTrue(result["decision"]["promote"])
         self.assertIn("12/12", confirm_results.report(result, p))

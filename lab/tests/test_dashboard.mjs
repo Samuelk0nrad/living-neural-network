@@ -676,12 +676,17 @@ test("research compares paired visits, failure counts, movement history and mode
       for (const [idx, time] of ["now", "late"].entries()) {
         assert.equal(row.bodies[idx].length, 7);
         assert.equal(row.failures[idx].length, 3);
-        assert.equal(row.pairs[idx].length, ["files", "gpuFiles"].includes(group) ? 16 : 6);
+        assert.equal(row.pairs[idx].length, ["files", "gpuFiles"].includes(group) ? 16 : group.endsWith("Confirm") ? 12 : 6);
         const mean = (xs) => xs.reduce((s, n) => s + n, 0) / xs.length;
         assert.ok(Math.abs(mean(row.bodies[idx]) - mean(row.pairs[idx])) < 1e-8);
         const page = view(`#research?group=${group}&first=${f}&timing=${time}`);
         assert.ok(page.includes('value="' + k + '" selected'));
         assert.ok(page.includes("Planar crashes"));
+        if (group.endsWith("Confirm")) {
+          assert.match(page, /Twelve new training runs/);
+          assert.equal(study.starts, 96);
+          assert.doesNotMatch(page, /These six runs/);
+        }
         assert.ok(page.includes("After reversal") === !["files", "gpuFiles"].includes(group));
       }
     }

@@ -4,19 +4,22 @@ import json
 
 import numpy as np
 
-from .. import transfer_results
+from .. import latency_results, transfer_results
 from . import (
     checkpoint_choice,
     checkpoints,
     choice,
     compute,
     compute_results,
+    confirm_results,
     density,
     density_choice,
     gpu_files,
     gpu_files_choice,
     horizon,
     horizon_results,
+    learning,
+    learning_choice,
     model_latency_results,
     motion,
     motion_choice,
@@ -25,6 +28,8 @@ from . import (
     scale,
     scale_choice,
     screen,
+    transfer_confirm,
+    trust,
     volume,
     volume_choice,
 )
@@ -144,6 +149,27 @@ def matched_budget(full):
     return result
 
 
+def confirmation(raw, protocol):
+    """Keep the twelve independent fits as the unit of comparison."""
+    indexed = confirm_results.validate(raw, protocol)
+    training = {row["role"]: row["parameters"] for row in raw["training"]}
+    labels = {
+        "candidate": protocol.chosen.replace("-", " ").replace("/", " · ").capitalize(),
+        "control": "Matched GPU control",
+        "fixed8": "Fixed 8",
+        "adaptive": "Adaptive 8/16",
+    }
+    rows = {}
+    for k in protocol.PRIMARY:
+        values, failures = latency_results.measurements(indexed, k, protocol=protocol)
+        means = np.array([[values[p + b].mean() for b in BODIES] for p in ("", "delayed_")])
+        pairs = np.stack([values[metric].mean(1) for metric in ("main", "delayed")])
+        counts = np.array([[failures[p + k] for k in checkpoints.FAILURES] for p in ("", "delayed_")])
+        goals = [float(values[field].mean()) for field in ("feedback", "reversal", "moving")]
+        rows[k] = record(labels[k], means, pairs, counts, parameters=training.get(k, training["cpu"]), goals=goals)
+    return {"rows": rows, "starts": len(protocol.INITS) * protocol.LIVES, "candidate": "candidate"}
+
+
 def research():
     groups = {"files": files()}
     for key, source, module in (
@@ -169,4 +195,15 @@ def research():
     for k, source, module in (("volume", volume.SOURCE, volume_choice), ("density", density.SOURCE, density_choice)):
         if source.is_file():
             groups[k] = development(module.summarize(json.loads(source.read_text())), module.NAMES, module.PARAMETERS)
+    for k, path in learning.SOURCES.items():
+        if path.is_file():
+            groups[k] = development(
+                learning_choice.summarize(json.loads(path.read_text()), k),
+                learning_choice.names(k),
+                {case: scale.dimensions(model)[2] for case, (_, model) in learning.CASES[k].items()},
+            )
+    for k in transfer_confirm.RESERVED:
+        source = trust.FOLDER / "data" / (k + "-confirm.json")
+        if source.is_file():
+            groups[k + "Confirm"] = confirmation(json.loads(source.read_text()), transfer_confirm.nominated(k))
     return {"bodies": {b: transfer_results.NAMES[b] for b in BODIES}, "groups": groups}

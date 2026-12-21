@@ -1487,7 +1487,35 @@ function testsPage(data, f) {
       <div class="more-notes">${launch}${link("notes?file=" + key + ".md", "Read the test design")}${key === "fresh" ? link("model?memory=rover", "Watch both paths") : key === "center-check" || key === "assignment" ? link("model?memory=centered", "Inspect the sensor weights") : ""}${openData("Save all measures")}</div></article>`;
 }
 
+const freshStudy = (title, study, reference = "control") => ({
+  title: "Fresh runs · " + title,
+  first: "candidate",
+  reference,
+  note: study + "-confirm",
+  text: "After selecting a training method we started over with 12 new sets of weights. Each method faced the same eight starts per run. Check the report for the other four bodies, sudden changes and the decision about adoption.",
+});
+
 const researchViews = {
+  scaleConfirm: freshStudy("GPU training", "scale", "adaptive"),
+  physicsConfirm: freshStudy("Motor changes", "physics"),
+  volumeConfirm: freshStudy("More practice", "volume"),
+  densityConfirm: freshStudy("Sensor count", "density"),
+  widthConfirm: freshStudy("Step size", "width"),
+  twinsConfirm: freshStudy("Paired goals", "twins"),
+  width: {
+    title: "Can smaller updates help wide models?",
+    first: "root-large-original",
+    reference: "base-large-original",
+    note: "width",
+    text: "A wider layer receives changes through more connections. These tests adjust the step size on those weights, keeping the model and its training examples the same. Compare a square root or a full reduction with the original training.",
+  },
+  twins: {
+    title: "What if the same movement has two goals?",
+    first: "source-contrast-small-signed",
+    reference: "source-labels-small-signed",
+    note: "twins",
+    text: "One set of commands and readings earns two different streams of rewards. Labels trains on both. Contrast also emphasizes how the new goal changes which action helps. Neither model receives a goal label during control.",
+  },
   files: {
     title: "Which trained file should I try?",
     first: "adaptive-341",
@@ -1606,7 +1634,12 @@ function researchPage(data, f) {
     value: left.bodies[i][j] - right.bodies[i][j],
   }));
   const failures = ["Planar crashes", "Cart falls", "Quad crashes"];
-  const context = files ? "16 shared starts per body" : "Six training runs with four starts each";
+  const fresh = !files && a.length === 12;
+  const context = files
+    ? "16 shared starts per body"
+    : fresh
+      ? "Twelve new training runs with eight new starts each"
+      : "Six training runs with four starts each";
   const comparisons = (name, v, w) => [esc(name), num(v), num(w), delta(v - w)];
   const watches = { "adaptive-341": "adaptive", "fixed8-460": "candidate", "fixed8-341": "selected" };
   const play =
@@ -1640,7 +1673,7 @@ function researchPage(data, f) {
         <div><dt>${files ? "Starts won" : "Training runs won"}</dt><dd>${wins} / ${a.length}</dd></div>
         <div><dt>Bodies ahead</dt><dd>${changes.filter((r) => r.value > 0).length} / ${changes.length}</dd></div>
       </dl>
-      ${footnote(files ? "Each result describes one saved file on these starts." : "Each point compares independently trained weights on the same starts. These six runs helped choose what to try next.")}
+      ${footnote(files ? "Each result describes one saved file on these starts." : fresh ? "Each win compares two freshly trained controllers on the same eight starts. These runs were held back from model selection." : "Each point compares independently trained weights on the same starts. These six runs helped choose what to try next.")}
       ${play}
     </aside>
   </div>
@@ -1693,6 +1726,11 @@ export const notes = {
   "round-7/model-latency.md": "Did all the GPU-trained models run in time?",
   "round-7/unseen.md": "Does lower prediction error lead to better control?",
   "round-7/gpu-files.md": "Comparing the six finalists on identical starts",
+  "round-7/learning-protocol.md": "How to compare step sizes and paired goals",
+  "round-7/reward-evidence.md": "Which readings does the training reward depend on?",
+  "round-7/decision-evidence.md": "Research on learning how to choose actions",
+  "round-7/width-evidence.md": "How much does one update change a wide network?",
+  "round-7/twin-audit-protocol.md": "Does past feedback identify the current goal?",
   "round-7/checkpoint-choice.md": "Comparing 84 live controller options",
   "round-7/memory.md": "Which rewards should the model trust?",
   "round-7/motion.md": "Learning how a command moves the body",
