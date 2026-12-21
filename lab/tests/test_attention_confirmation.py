@@ -6,7 +6,14 @@ from itertools import product
 from unittest import TestCase
 
 from lab.continual import motor_switch, ring
-from lab.continual.attention import confirm_results, density, scale, trust, volume
+from lab.continual.attention import (
+    confirm_results,
+    density,
+    learning,
+    scale,
+    trust,
+    volume,
+)
 from lab.continual.attention import transfer_confirm as confirm
 
 
@@ -29,6 +36,12 @@ def fake(protocol):
             else:
                 count = scale.dimensions(model)[2]
             row.update(case=model, parameters=count, data=data, losses=[1.0] * 8)
+            if protocol.study in learning.GRID:
+                row.update(learning.options(protocol.gpu[role][0]))
+                if protocol.study == "width":
+                    row["data"] = keys["candidate", init]
+                elif role == "candidate":
+                    row["original_data"] = hashlib.sha256(f"control-{init}".encode()).hexdigest()
             if protocol.study == "volume":
                 variant = protocol.gpu[role][0]
                 prefix = (
@@ -79,6 +92,8 @@ class TestConfirm(TestCase):
             ("physics", "unchanged-signed"),
             ("volume", "base-small-signed"),
             ("volume", "expand-largest-signed"),
+            ("width", "base-large-attention"),
+            ("twins", "source-contrast-largest-signed"),
             ("other", "bad"),
         ):
             with self.assertRaises(ValueError):
@@ -87,6 +102,8 @@ class TestConfirm(TestCase):
             ("scale", "large-original/fixed8"),
             ("physics", "response-signed"),
             ("volume", "expand-small-original"),
+            ("width", "root-largest-signed"),
+            ("twins", "opposite-contrast-small-original"),
         ):
             p = confirm.Protocol(study, case)
             first, start, _ = confirm.RESERVED[study]
@@ -94,6 +111,22 @@ class TestConfirm(TestCase):
             self.assertEqual([j for i in p.INITS for j in p.seeds(i)], list(range(start, start + 96)))
             with self.assertRaises(ValueError):
                 p.seeds(first - 1)
+
+    def test_confirm_matched_step_and_label_changes(self):
+        for study, key in (("width", "root-medium-signed"), ("twins", "source-labels-large-attention")):
+            p = confirm.Protocol(study, key)
+            data = fake(p)
+            result = confirm_results.summarize(data, p)
+            self.assertTrue(result["decision"]["promote"])
+            self.assertIn("learning-protocol.md", confirm_results.report(result, p))
+            self.assertEqual(p.gpu["candidate"][1:], p.gpu["control"][1:])
+            data["training"][12]["data"] = "9" * 64
+            with self.assertRaises(ValueError):
+                confirm_results.validate(data, p)
+            data = fake(p)
+            data["training"][0]["twins"] = "other"
+            with self.assertRaises(ValueError):
+                confirm_results.validate(data, p)
 
     def test_all_references_and_interventions(self):
         p = confirm.Protocol("physics", "all-attention")

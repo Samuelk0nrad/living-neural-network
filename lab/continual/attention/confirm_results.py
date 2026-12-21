@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .. import control_results, motion_results
 from .. import latency_results as paired
-from . import density, motion, scale, transfer_confirm, trust, volume
+from . import density, learning, motion, scale, transfer_confirm, trust, volume
 
 
 def validate(raw, protocol, folder=None):
@@ -20,8 +20,10 @@ def validate(raw, protocol, folder=None):
     hashes = {}
     datasets = set()
     datasets_by_init = {}
-    same_data = (protocol.study == "volume" and protocol.chosen.startswith("repeat-")) or (
-        protocol.study == "density" and protocol.chosen.startswith("standard-")
+    same_data = (
+        protocol.study == "width"
+        or (protocol.study == "volume" and protocol.chosen.startswith("repeat-"))
+        or (protocol.study == "density" and protocol.chosen.startswith("standard-"))
     )
     for (role, i), fit in zip(product((*protocol.gpu, "cpu"), protocol.INITS), raw["training"], strict=True):
         if (fit["role"], fit["init"]) != (role, i) or not re.fullmatch("[0-9a-f]{64}", fit["sha256"]):
@@ -36,6 +38,9 @@ def validate(raw, protocol, folder=None):
                 scale.verify_row(fit, i, protocol.gpu[role][1])
             if not re.fullmatch("[0-9a-f]{64}", fit["data"]):
                 raise ValueError("Invalid training data")
+            if protocol.study in learning.GRID:
+                original = datasets_by_init.setdefault(i, fit.get("original_data", fit["data"]))
+                learning.verify(fit, protocol.gpu[role][0], original)
             if protocol.study == "volume":
                 variant, model, _ = protocol.gpu[role]
                 key = variant + "-" + model
@@ -108,12 +113,13 @@ def report(summary, protocol):
     parameters = density.PARAMETERS[p.chosen] if p.study == "density" else scale.dimensions(p.gpu["candidate"][1])[2]
     first = p.seeds(p.INITS[0]).start
     last = p.seeds(p.INITS[-1]).stop - 1
+    design = "learning" if p.study in learning.GRID else p.study
     lines = [
         f"# Can {labels['candidate']} transfer after training from scratch?",
         "",
         "**Recommend the new training method.**" if result else "**The new method did not pass all transfer checks.**",
         f"Only the [development nominee]({p.study}.md), `{p.chosen}`,",
-        f"entered this [confirmation]({p.study}-protocol.md). Each new model has",
+        f"entered this [confirmation]({design}-protocol.md). Each new model has",
         f"{parameters:,} weights. Training seeds {p.INITS[0]}–{p.INITS[-1]} and simulation",
         f"starts {first}–{last} were reserved for this test. Each fit controlled",
         "the same eight starts per body as its references. The CPU references",
@@ -121,7 +127,15 @@ def report(summary, protocol):
         "give a separate performance check. We selected no live file here.",
         "",
     ]
-    if p.study == "physics":
+    if p.study == "width":
+        lines += ["The matched GPU reference differs only in the size of the Adam steps.", ""]
+    elif p.study == "twins":
+        lines += [
+            "The matched GPU reference sees exactly the same motion and original",
+            "rewards, with a single label stream and the original loss.",
+            "",
+        ]
+    elif p.study == "physics":
         lines += ["The matched GPU reference differs only in the simulated training data.", ""]
     elif p.study == "density":
         lines += [

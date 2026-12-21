@@ -21,7 +21,7 @@ from .. import (
     ring,
 )
 from ..command_interval import DURATION
-from . import density, density_data, motion, physics_study, scale, trust
+from . import density, density_data, learning, motion, physics_study, scale, trust
 
 # First training seed, first start, paired resampling seed.
 RESERVED = {
@@ -29,6 +29,8 @@ RESERVED = {
     "physics": (680, 96000, 7316),
     "volume": (700, 98000, 7319),
     "density": (720, 100000, 7322),
+    "width": (740, 102000, 7325),
+    "twins": (760, 104000, 7328),
 }
 
 
@@ -46,6 +48,9 @@ class Protocol:
         if self.study == "scale":
             if self.chosen not in scale.COMBINATIONS or self.chosen in scale.ANCHORS:
                 raise ValueError("Invalid scale nominee")
+        elif self.study in learning.GRID:
+            if self.chosen not in learning.MATCHES[self.study]:
+                raise ValueError("Invalid training intervention")
         elif self.study == "density":
             if self.chosen not in density.CASES or density.baseline(self.chosen):
                 raise ValueError("Invalid sensor density nominee")
@@ -67,6 +72,9 @@ class Protocol:
 
     @property
     def gpu(self):
+        if self.study in learning.GRID:
+            variant, model = learning.CASES[self.study][self.chosen]
+            return {"candidate": (variant, model, "adaptive"), "control": ("base", model, "adaptive")}
         if self.study == "scale":
             model, rule = scale.COMBINATIONS[self.chosen]
             return {"candidate": ("unchanged", model, rule)}
@@ -150,6 +158,10 @@ def nominated(study):
         from . import density_choice
 
         choice = density_choice.summarize(json.loads(density.SOURCE.read_text()))[-1]
+    elif study in learning.GRID:
+        from . import learning_choice
+
+        choice = learning_choice.summarize(json.loads(learning.SOURCES[study].read_text()), study)[-1]
     else:
         raise ValueError("Unknown study")
     if choice is None:
@@ -184,6 +196,14 @@ def gpu_fit(protocol, folder):
     torch.set_num_threads(1)
     torch.set_float32_matmul_precision("highest")
     for init in protocol.INITS:
+        if protocol.study in learning.GRID:
+            variant, model, _ = protocol.gpu["candidate"]
+            data, hashes = learning.prepare(init, learning.source(variant))
+            scale.fit(init, model, folder / "candidate", data, hashes, **learning.options(variant))
+            original = [row[:3] for row in data]
+            scale.fit(init, model, folder / "control", original, {8: hashes.get("original", hashes[8])})
+            del original, data
+            continue
         if protocol.study == "volume":
             from . import volume
 
