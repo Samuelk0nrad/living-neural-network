@@ -33,21 +33,26 @@ def coefficient(short, long, target):
     return float(np.clip((target - short) @ difference / size, 0, 1)) if size > 0 else 0.0
 
 
-def adjusted(model, memory, past, fit):
-    """Keep the original eight-step motion features throughout the comparison."""
-    n, k = model.window, model.held
-    if not k:
-        return fit(memory[-n:], past)
-    short = model.history
-    if memory[: -(short + k), -1].sum() == 0:
-        return fit(memory[-short:], past)
+def mixing_weight(model, memory, past, fit):
+    """None means we cannot yet compare the two histories on real outcomes."""
+    n, k, short = model.window, model.held, model.history
+    if not k or memory[: -(short + k), -1].sum() == 0:
+        return None
     # The latest k sensor readings are the test inputs. Their reward labels
     # are used to estimate one scalar only after we have predicted them.
     prefix = memory[:-k]
     queries = memory[-k:, :-2]
     predictions = [model.score(queries, fit(prefix[-w:], past)) for w in (short, n)]
-    weight = coefficient(*predictions, memory[-k:, -2])
-    if weight == 0:
+    return coefficient(*predictions, memory[-k:, -2])
+
+
+def adjusted(model, memory, past, fit):
+    """Keep the original eight-step motion features throughout the comparison."""
+    short, n = model.history, model.window
+    model.last_mix = weight = mixing_weight(model, memory, past, fit)
+    if not model.held:
+        return fit(memory[-n:], past)
+    if weight is None or weight == 0:
         return fit(memory[-short:], past)
     if weight == 1:
         return fit(memory[-n:], past)
@@ -60,7 +65,10 @@ class CalibratedHistory(context_learning.CalibratedProbe):
     """Same calibrated regression. Its final coefficients can use longer observed histories."""
 
     def adjust(self, memory, past=None):
-        return adjusted(self, memory, past, super().adjust)
+        result = adjusted(self, memory, past, super().adjust)
+        # Expose the values used in this decision without repeating any solves.
+        self.last_gain = result[-1]
+        return result
 
 
 def configure(base, case):

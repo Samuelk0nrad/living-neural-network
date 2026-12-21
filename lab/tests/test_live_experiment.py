@@ -9,10 +9,28 @@ import numpy as np
 from lab.continual.lifetime import STEPS
 from lab.continual.results import FOLDER, STATIC, read
 from lab.transfer import TICKS
-from lab.watch.experiment import MODELS, Experiment, bodies, menu
+from lab.watch.experiment import MODELS, TRANSFER, Experiment, bodies, menu
 
 
 class LiveExperimentTests(unittest.TestCase):
+    def test_planning_example_uses_real_predecision_state_and_isolated_branches(self):
+        from lab.continual.decision_example import current
+        from lab.continual.results import compact
+
+        d = current()
+        self.assertEqual(compact(d), json.loads(STATIC.read_text())["planning_decision"])
+        run = Experiment(model=d["model"], seed=d["seed"], body=d["body"], reference="parent")
+        for _ in range(d["step"]):
+            frame = run.step()["model"]
+        self.assertEqual(frame["readings"], d["readings"])
+        self.assertEqual(frame["scores"], np.sum(d["forecasts"], axis=1).tolist())
+        self.assertEqual(frame["chosen"], d["chosen"])
+        self.assertEqual(frame["reward"], d["observed"])
+        self.assertEqual(frame["gains"], d["gains"])
+        audit = run.inspect(d["step"])
+        self.assertEqual(audit["outcomes"], d["alternatives"])
+        self.assertEqual(audit["proposals"], d["proposals"])
+
     def test_decisions_match_published_candidates_and_all_gains(self):
         for model, record in (("centered", "centered-decision"), ("motion", "decision"), ("wire", "wire-decision")):
             expected = read(record)
@@ -47,7 +65,7 @@ class LiveExperimentTests(unittest.TestCase):
             if trial["seed"] != 27100:
                 continue
             with self.subTest(trial["body"]):
-                run = Experiment(body=trial["body"], seed=trial["seed"])
+                run = Experiment(model="centered", body=trial["body"], seed=trial["seed"])
                 json.dumps(run.start(), allow_nan=False)
                 for _ in range(STEPS):
                     frame = run.step()
@@ -132,6 +150,7 @@ class LiveExperimentTests(unittest.TestCase):
             ("delayed_rover", "learned"),
             ("delayed_arm", "switch"),
             ("polar", "path"),
+            ("tray", "transfer"),
         ]:
             with self.subTest(body=body):
                 a = Experiment(body=body, model=model, method="slow", reference="frozen")
@@ -156,7 +175,7 @@ class LiveExperimentTests(unittest.TestCase):
 
     def test_audit_history_is_scoped_to_one_window_and_resumes_a_body(self):
         for body in ("arm", "lab"):
-            sim = Experiment(body=body)
+            sim = Experiment(body=body, model="immediate", seed=48000)
             for _ in range(STEPS):
                 sim.step()
             for step in range(30):
@@ -233,11 +252,50 @@ class LiveExperimentTests(unittest.TestCase):
             seen,
         )
 
+    def test_default_and_original_study_match_independently_recorded_visits(self):
+        options = menu()
+        self.assertEqual(options["defaultModel"], "candidate")
+        self.assertEqual(options["defaultSeed"], 56000)
+        self.assertEqual(MODELS["immediate"].path, MODELS["scheduled"].path)
+        self.assertEqual(MODELS["immediate"].calibration, MODELS["scheduled"].calibration)
+        follow = json.loads((TRANSFER / "data/planning-check.json").read_text())["runs"][0]
+        primary = json.loads((TRANSFER / "data/confirmation.json").read_text())["runs"]
+        original = {r["case"]: r for r in primary if r["init"] == 360}
+        for name in ("polar", "tray", "rover"):
+            for experiment, cases, records in (
+                (
+                    Experiment(body=name, model="immediate", seed=48000, reference="scheduled"),
+                    ("immediate", "scheduled"),
+                    follow["scores"],
+                ),
+                (
+                    Experiment(body=name, model="transfer", reference="baseline", seed=46000),
+                    ("transfer", "centered"),
+                    original,
+                ),
+            ):
+                frames = [experiment.step() for _ in range(STEPS)]
+                for key, case in zip(("model", "reference"), cases, strict=True):
+                    with self.subTest(body=name, case=case):
+                        expected = next(
+                            r for r in records[case]["trials"] if r["body"] == name and r["seed"] == experiment.seed
+                        )
+                        for field in ("early", "mean", "crashes"):
+                            self.assertEqual(frames[-1][key][field], expected[field])
+                        if case == "immediate":
+                            self.assertTrue(all(f[key]["count"] == 25 and not f[key]["explore"] for f in frames))
+                            chosen = frames[0][key]["chosen"]
+                            self.assertEqual(experiment.inspect(1)["outcomes"][chosen][0], frames[0][key]["reward"])
+                        else:
+                            self.assertTrue(all(f[key]["explore"] for f in frames[:8]))
+
     def test_all_contracts_are_bounded_and_json_safe(self):
         routes = menu()
         json.dumps(routes, allow_nan=False)
         self.assertEqual(set(MODELS), set(routes["models"]))
-        self.assertEqual({m.file for m in MODELS.values()}, {p.name for p in FOLDER.glob("*.npz")})
+        self.assertEqual(
+            {m.path for m in MODELS.values()}, {p for folder in (FOLDER, TRANSFER) for p in folder.glob("*.npz")}
+        )
         for key in MODELS:
             for world in bodies(key):
                 run = Experiment(model=key, body=world, method="slow", reference="frozen")
@@ -254,7 +312,9 @@ class LiveExperimentTests(unittest.TestCase):
             {"model": "switch", "body": "quad"},
             {"body": "other"},
             {"method": "train"},
-            {"reference": "centered"},
+            {"reference": "candidate"},
+            {"model": "transfer", "reference": "transfer"},
+            {"model": "centered", "reference": "centered"},
             {"model": "motion", "reference": "switch"},
         ):
             with self.subTest(options=options), self.assertRaises(ValueError):

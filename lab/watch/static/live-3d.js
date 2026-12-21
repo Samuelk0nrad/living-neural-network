@@ -1,6 +1,20 @@
 import * as T from "./vendor/three.bundle.min.js";
-import { group, mesh, hoop, cylinder, box, ball, plain, buildBody } from "./live-bodies.js";
-import { clamp, physical, position, target } from "./live-core.js";
+import { group, mesh, hoop, cylinder, box, ball, plain, buildBody, orientTray } from "./live-bodies.js";
+import {
+  clamp,
+  craneDescription,
+  craneFrame,
+  physical,
+  position,
+  tankBase,
+  tankDescription,
+  tankRadius,
+  tankX,
+  target,
+  trayDescription,
+  trayHeight,
+  wheelDescription,
+} from "./live-core.js";
 
 const TAU = Math.PI * 2;
 const vector = (...v) => new T.Vector3(...v);
@@ -11,8 +25,13 @@ const presets = {
   cartpole: { radius: 2.28, focus: [0, 0, 0.57], direction: [0.3, -4.2, 1.3], step: 0.25, marker: 0.07 },
   raw_drone: { radius: 2.55, focus: [0, 0, 1.42], direction: [0.28, -3.3, 1.06], step: 0.5, marker: 0.14 },
   quad: { radius: 5.7, focus: [0, 0, 1.32], direction: [0.9, -1.62, 1.38], step: 1, marker: 0.22 },
+  tanks: { radius: 0.87, focus: [0, 0, 0.61], direction: [0, -4, 0.75], step: 0.2 },
 };
 presets.polar = presets.arm;
+
+// Both hanging mechanisms reserve horizontal padding beyond the longest swing.
+// Retain more vertical margin for the readouts above and below the scene.
+const swingRange = (cfg, aspect) => Math.max(cfg.halfHeight * 3.48, (cfg.radius * 3.15) / aspect);
 
 function line(root, points, color, opacity = 1, closed = false) {
   const shape = new T.BufferGeometry().setFromPoints(points.map((p) => vector(...p)));
@@ -185,10 +204,19 @@ function obstacles(root, kind, s) {
 }
 
 function beacon(root, kind, r) {
-  const goal = group(root);
+  const tray = kind === "tray";
+  const wheel = kind === "wheel";
+  const vertical = kind === "crane" || wheel;
+  const frame = tray ? group(root) : root;
+  const goal = group(frame);
   const orange = plain(0xffad5c),
     hot = plain(0xffdd9b);
   const ground = group(goal);
+  if (vertical) ground.rotation.x = Math.PI / 2;
+  if (wheel) {
+    ground.name = "upright";
+    ball(ground, orange, 0.085 * r);
+  }
   const air = kind === "quad" || kind === "raw_drone";
   if (kind !== "cartpole") {
     hoop(ground, orange, r, 0.054 * r);
@@ -201,12 +229,13 @@ function beacon(root, kind, r) {
     }
   }
   const lamp = group(goal);
+  lamp.visible = !tray && !wheel;
   ball(lamp, orange, r * (air ? 0.69 : 0.39));
   ball(lamp, plain(0xff9426, 0.18), r * (air ? 1 : 0.6));
   if (air) hoop(lamp, hot, r * 1.15, r * 0.037).rotation.x = Math.PI / 2;
   const pin = cylinder(goal, plain(0xffb464, 0.52), r * 0.023, 1);
   const tether = line(
-    root,
+    frame,
     [
       [0, 0, 0],
       [0, 0, 0],
@@ -226,27 +255,39 @@ function beacon(root, kind, r) {
     gapSize: r * 0.4,
   });
   return (p) => {
-    const goalAt = target(kind, p);
+    if (tray) orientTray(frame, p);
+    const goalAt = tray ? p.target : target(kind, p);
     const [x, y, h] = goalAt;
     goal.position.set(x, y, 0);
-    ground.position.z = 0.008;
-    lamp.position.z = air || kind === "cartpole" ? h : r * 0.89;
+    ground.position.z = vertical ? h : 0.008;
+    lamp.position.z = air || vertical || kind === "cartpole" ? h : r * 0.89;
     pin.position.z = lamp.position.z / 2;
     pin.scale.z = lamp.position.z;
-    pin.visible = kind !== "cartpole";
-    const start = position(kind, p);
+    pin.visible = !tray && !vertical && kind !== "cartpole";
+    // On the wheel the dashed guide shows upright, even during a full turn.
+    const start = tray ? [...p.ball, ground.position.z] : wheel ? p.pivot : position(kind, p);
     if (kind === "arm" || kind === "polar") start[2] = 0.078;
     const vertex = tether.geometry.attributes.position;
     vertex.setXYZ(0, ...start);
-    vertex.setXYZ(1, x, y, lamp.position.z);
+    const endZ = tray ? ground.position.z : lamp.position.z;
+    vertex.setXYZ(1, x, y, endZ);
     vertex.needsUpdate = true;
-    distances.setX(1, Math.hypot(start[0] - x, start[1] - y, start[2] - lamp.position.z));
+    distances.setX(1, Math.hypot(start[0] - x, start[1] - y, start[2] - endZ));
     distances.needsUpdate = true;
     tether.visible = !p.down;
   };
 }
 
-function pathTrace(parent, name, color) {
+function pathTrace(parent, name, color, tank) {
+  if (name === "tanks" && tank === undefined) {
+    const obj = group(parent);
+    const levels = [0, 1].map((i) => pathTrace(obj, name, color, i));
+    return {
+      obj,
+      record: (p) => levels.forEach((trace) => trace.record(p)),
+      clear: () => levels.forEach((trace) => trace.clear()),
+    };
+  }
   const size = 251,
     history = new Float32Array(size * 3);
   const points = new T.BufferGeometry();
@@ -270,11 +311,24 @@ function pathTrace(parent, name, color) {
   function record(p) {
     if (down && !p.down) clear();
     down = !!p.down;
-    const a = position(name, p);
-    if (["arm", "polar"].includes(physical(name))) a[2] = 0.024;
-    history.copyWithin(0, 3);
-    history.set(a, history.length - 3);
     length = Math.min(size, length + 1);
+    if (name === "tanks") {
+      // Height history scrolls left on the face of each vessel. Rightmost
+      // sample is the current tick. The two levels aren't an XY trajectory.
+      const r = tankRadius(p.areas[tank]);
+      const start = size - length;
+      vertices.setXY(start, tankX(tank) + 0.72 * r * ((2 * start) / (size - 1) - 1), -r - 0.024);
+      for (let i = start; i < size - 1; i++) vertices.setZ(i, vertices.getZ(i + 1));
+      vertices.setZ(size - 1, tankBase + p.levels[tank]);
+    } else {
+      // Historical positions move with the plate. A world-space trail would
+      // disappear through the deck whenever the pitch or roll changes.
+      const a = name === "tray" ? [...p.ball, 0.005] : position(name, p);
+      if (name === "tray") orientTray(obj, p);
+      if (["arm", "polar"].includes(physical(name))) a[2] = 0.024;
+      history.copyWithin(0, 3);
+      history.set(a, history.length - 3);
+    }
     vertices.needsUpdate = true;
     points.setDrawRange(size - length, length);
   }
@@ -335,15 +389,64 @@ export class Stage {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2, 2048 / Math.max(w, h)));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    if (this.camera.isOrthographicCamera) this.tankProjection();
+    else this.camera.updateProjectionMatrix();
     if (this.current && this.mode !== "manual") this.cameraView(this.mode);
     this.dirty = true;
   }
 
   setup(initial) {
     release(this.world);
+    if (this.describe) this.canvas.removeAttribute("aria-description");
     this.kind = physical(initial.name);
+    this.describe = { tray: trayDescription, crane: craneDescription, tanks: tankDescription, wheel: wheelDescription }[
+      this.kind
+    ];
+    // Keep the graduations at exactly the same scale on both vessels.
+    const { aspect } = this.camera;
+    if (this.kind === "tanks" && !this.camera.isOrthographicCamera) {
+      this.perspective = this.camera;
+      this.camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 150);
+      this.camera.up.set(0, 0, 1);
+      this.camera.aspect = aspect;
+      this.controls.object = this.camera;
+    } else if (this.kind !== "tanks" && this.camera.isOrthographicCamera) {
+      this.camera = this.controls.object = this.perspective;
+      this.camera.aspect = aspect;
+      this.camera.updateProjectionMatrix();
+    }
     this.cfg = presets[this.kind];
+    if (this.kind === "tray") {
+      const { edge, radius } = initial.scene;
+      this.cfg = {
+        radius: 1.66 * edge,
+        focus: [0, 0, trayHeight(edge)],
+        direction: [1.32, -2.62, 3.55],
+        step: 0.25,
+        marker: 1.45 * radius,
+      };
+    } else if (this.kind === "wheel") {
+      const { pivot, length, radius } = initial.scene;
+      const center = (pivot[2] + length + 1.65 * radius) / 2;
+      this.cfg = {
+        radius: length + radius + 0.2,
+        halfHeight: center + 0.1,
+        focus: [0, 0, center],
+        direction: [0.52, -4, 0.62],
+        step: 0.2,
+        marker: 1.14 * radius,
+      };
+    } else if (this.kind === "crane") {
+      const { halfWidth, halfHeight, center } = craneFrame(initial.scene, initial.other);
+      this.cfg = {
+        radius: halfWidth,
+        halfHeight,
+        focus: [0, 0, center],
+        direction: [0.63, -4.8, 1.05],
+        step: 0.25,
+        marker: 0.106,
+      };
+    }
     const radius = this.cfg.radius;
     const fill = new T.HemisphereLight(0xe4f6ff, 0xa7beb8, 1.76);
     fill.position.set(0, 0, 1);
@@ -371,10 +474,10 @@ export class Stage {
     this.other = group(this.world);
     this.modelPose = buildBody(this.world, this.kind, initial.scene);
     this.ghostPose = buildBody(this.other, this.kind, initial.scene, true);
-    this.marker = beacon(this.world, this.kind, this.cfg.marker);
-    // Reaching a beacon early gives that quad a different next destination.
+    this.marker = this.kind === "tanks" ? null : beacon(this.world, this.kind, this.cfg.marker);
+    // A quad can reach a beacon early. A second crane can have a different rod length.
     this.otherTarget = null;
-    if (this.kind === "quad") {
+    if (this.kind === "quad" || this.kind === "crane") {
       this.otherTarget = group(this.other);
       ball(this.otherTarget, plain(0xb3bde5, 0.7), this.cfg.marker * 0.69);
       hoop(this.otherTarget, plain(0xd0d8ff, 0.8), this.cfg.marker * 1.15, this.cfg.marker * 0.04).rotation.x =
@@ -382,10 +485,30 @@ export class Stage {
     }
     this.trace = pathTrace(this.world, this.kind, new T.Color(0x60ffd4));
     this.ghostTrace = pathTrace(this.other, this.kind, new T.Color(0xc9d2fa));
+    if (this.kind === "tray") {
+      this.ghostTrace.obj.material.depthTest = false;
+      this.ghostTrace.obj.material.opacity = 0.63;
+    }
     this.controls.minDistance = radius * 0.24;
     this.controls.maxDistance = radius * 7;
     this.setPose(initial.scene, initial.other);
     this.cameraView(this.kind === "quad" ? "follow" : "auto");
+  }
+
+  tankProjection() {
+    const { aspect } = this.camera;
+    const halfHeight = Math.max(0.82, this.cfg.radius / aspect) * (this.mode === "orbit" ? 1.22 : 1);
+    const halfWidth = halfHeight * aspect;
+    Object.assign(this.camera, { left: -halfWidth, right: halfWidth, top: halfHeight, bottom: -halfHeight });
+    this.camera.updateProjectionMatrix();
+  }
+
+  followPoint() {
+    if (this.kind === "tanks") {
+      const [a, b] = this.current.levels;
+      return vector(0, 0, tankBase + (a + b) / 2);
+    }
+    return vector(...position(this.kind, this.current));
   }
 
   cameraView(mode) {
@@ -394,7 +517,8 @@ export class Stage {
     this.tracking = mode === "follow";
     if (mode === "manual") return;
     this.controls.reset();
-    if (mode === "auto") {
+    if (this.kind === "tanks") this.tankProjection();
+    else if (mode === "auto") {
       this.fit(true);
       this.controls.update();
       this.dirty = true;
@@ -402,11 +526,17 @@ export class Stage {
     }
     const { focus, direction, radius } = this.cfg;
     let look = vector(...focus);
-    if (this.tracking) look = vector(...position(this.kind, this.current));
-    const orientation = mode === "top" ? [0, -0.001, 1] : mode === "side" ? [0, -1, 0.14] : direction;
+    if (this.tracking) look = this.followPoint();
+    let orientation = direction;
+    if (mode === "top") orientation = [0, -0.001, 1];
+    else if (mode === "side") orientation = [0, -1, 0.14];
+    else if ((this.kind === "tanks" || this.kind === "wheel") && mode === "orbit") orientation = [2, -4, 1.8];
     const factor = this.tracking ? (this.kind === "quad" ? 0.58 : 1.96) : mode === "top" ? 3.42 : 3.26;
     // In a narrow viewport keep enough horizontal room for the whole apparatus.
-    const distance = (radius * factor) / Math.min(1, this.camera.aspect);
+    const distance =
+      this.kind === "wheel" && (mode === "orbit" || mode === "side")
+        ? swingRange(this.cfg, this.camera.aspect) * (mode === "orbit" ? 1.18 : 1)
+        : (radius * factor) / Math.min(1, this.camera.aspect);
     this.controls.target.copy(look);
     this.camera.position.copy(look).add(
       vector(...orientation)
@@ -451,11 +581,15 @@ export class Stage {
     if (this.kind === "cartpole") points.push(vector(p.x, 0, 0), vector(0, 0, 0.6));
     if (this.kind === "raw_drone") points.push(vector(p.pos[0], 0, 0));
     const box = new T.Box3().setFromPoints(points);
-    const center = box.getCenter(vector());
+    // Keep a fixed view of the full swing or tray. Following the moving
+    // load in Auto mode would make stationary hardware appear to move.
+    const tray = this.kind === "tray";
+    const swing = this.kind === "crane" || this.kind === "wheel";
+    const center = tray || swing ? vector(...this.cfg.focus) : box.getCenter(vector());
     const height = box.getSize(vector()).length();
     const scale = this.kind === "arm" ? 0.56 : this.kind === "rover" ? 0.41 : 0.51;
-    const extent = Math.max(radius * scale, height * 0.55 + radius * 0.16);
-    const range = (extent * 3.48) / Math.min(1, this.camera.aspect);
+    const extent = tray ? radius * 0.9 : Math.max(radius * scale, height * 0.55 + radius * 0.16);
+    const range = swing ? swingRange(this.cfg, this.camera.aspect) : (extent * 3.48) / Math.min(1, this.camera.aspect);
     // The rover can travel beyond the starting grid during an open-ended run.
     this.controls.maxDistance = Math.max(radius * 7, range * 1.25);
     if (range * 2 > this.camera.far) {
@@ -491,7 +625,7 @@ export class Stage {
     }
     this.modelPose(p);
     this.ghostPose(q);
-    this.marker(p);
+    this.marker?.(p);
     this.trace.record(p);
     this.ghostTrace.record(q);
     this.dirty = true;
@@ -505,9 +639,9 @@ export class Stage {
 
   render() {
     if (!this.current) return;
-    if (this.mode === "auto") this.fit(false);
+    if (this.mode === "auto" && this.kind !== "tanks") this.fit(false);
     if (this.tracking) {
-      const current = vector(...position(this.kind, this.current));
+      const current = this.followPoint();
       const d = current.sub(this.controls.target);
       if (d.lengthSq() > 1e-10) {
         this.controls.target.add(d);
@@ -516,6 +650,8 @@ export class Stage {
       }
     }
     this.controls.update();
+    if (this.dirty && this.describe)
+      this.canvas.setAttribute("aria-description", this.describe(this.current, this.other.visible && this.comparison));
     if (this.dirty) this.renderer.render(this.world, this.camera);
     this.dirty = false;
   }

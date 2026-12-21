@@ -18,6 +18,19 @@
           <label for="example">Quick trials</label
           ><select id="example" aria-label="Start a quick trial" disabled>
             <option value="">Quick trials</option>
+            <option value="adaptive">Watch adaptive memory on the rover</option>
+            <option value="tanks">Fill two connected tanks and follow a target swap</option>
+            <option value="wheel">Balance an arm with a reaction wheel</option>
+            <option value="selected">Compare two 80 ms checkpoints on the rover</option>
+            <option value="files">Compare the two released models on the tanks</option>
+            <option value="sampling">Compare command sizes on the cart</option>
+            <option value="latency">Add 60 ms of motor delay to the rover after 10 seconds</option>
+            <option value="timing">Balance the cart at 80 ms vs 100 ms</option>
+            <option value="timingDelay">Compare the telescoping arm with 40 ms motor delay</option>
+            <option value="crane">Compare extra practice on the overhead crane</option>
+            <option value="immediate">Plan immediately or explore first on the rover</option>
+            <option value="transfer">Compare training on the telescoping arm</option>
+            <option value="tray">Roll a ball on a new tray</option>
             <option value="arm">Reaching arm</option>
             <option value="tracker">Tracking a moving target</option>
             <option value="rover">Two models on the rover</option>
@@ -81,11 +94,24 @@
                 <i data-icon="shuffle"></i>
               </button> </span
           ></label>
-          <label
-            class="toggle"
-            title="Use a private copy and update the network after each command. Changing this setting restarts the trial."
-            ><input type="checkbox" id="learn" /><span>Update weights</span></label
-          >
+          <div class="run-options">
+            <label
+              class="toggle"
+              title="Use a private copy and update the network after each command. Changing this setting restarts the trial."
+              ><input type="checkbox" id="learn" /><span>Update weights</span></label
+            >
+            <label class="toggle" id="delayOption" hidden title="Restart both runs with a 40 ms delay on every motor."
+              ><input type="checkbox" id="delay" /><span>40 ms motor delay</span></label
+            >
+            <label class="picker" id="latencyOption" hidden title="Changing the motor delay restarts both runs.">
+              <select id="motorDelay" aria-label="Added motor delay">
+                <option value="0">No added delay</option>
+                <option value="40">+40 ms motor delay</option>
+                <option value="60">+60 ms motor delay</option>
+                <option value="change">+60 ms from 10 s</option>
+              </select>
+            </label>
+          </div>
         </fieldset>
       </form>
       <div id="notice" role="alert" hidden>
@@ -121,6 +147,7 @@
             </div>
             <div class="stage-info">
               <span id="renderer" hidden>2D view</span>
+              <span id="delayBadge" hidden>40 ms delay</span>
               <span id="plannedFlip" hidden>Motors reverse at 10 s</span>
               <span id="reversal" hidden>Motors reversed</span>
               <span id="fallen" hidden>Resetting</span>
@@ -200,7 +227,12 @@
               <div><span class="key control" id="referenceLabel">Zero commands</span><b id="controlMean">—</b></div>
             </div>
             <div class="delta"><span id="advantage">—</span><span id="compared">Mean reward difference</span></div>
-            <div class="chartHead"><span>Reward per decision</span><span id="progress">0 / 200</span></div>
+            <div id="lateScores" role="group" aria-labelledby="lateHeading" hidden>
+              <span id="lateHeading">Mean reward after 10 s</span>
+              <span class="key subject">Model <b id="modelLate">—</b></span>
+              <span class="key control">Comparison <b id="controlLate">—</b></span>
+            </div>
+            <div class="chartHead"><span id="rewardWindow">Reward per decision</span><span id="progress">—</span></div>
             <canvas
               id="rewardChart"
               role="img"
@@ -261,8 +293,8 @@
                     <th>Choice</th>
                     <th>Motor commands</th>
                     <th>Predicted mean</th>
-                    <th>First 100 ms</th>
-                    <th>Next 100 ms</th>
+                    <th id="auditFirst">First command</th>
+                    <th id="auditNext">Next command</th>
                     <th>Actual mean</th>
                   </tr>
                 </thead>
@@ -284,7 +316,7 @@
             <button type="button" data-panel="history" aria-pressed="false">Round history</button>
             <button type="button" data-panel="about" aria-pressed="false">Trial details</button>
           </div>
-          <button type="button" id="save" title="Download up to 200 decisions from the current round" disabled>
+          <button type="button" id="save" title="Download the recorded decisions from this round" disabled>
             <i data-icon="download"></i>Save round
           </button>
         </div>
@@ -304,6 +336,7 @@
             </div>
             <p id="planNote"></p>
             <div id="plans" aria-label="Total predicted reward for each proposed command"></div>
+            <p id="rewardMix" hidden></p>
             <p id="memoryNote"></p>
           </section>
         </div>
@@ -316,8 +349,8 @@
                 <tr>
                   <th>Round</th>
                   <th>Body</th>
-                  <th>Model</th>
-                  <th>Comparison</th>
+                  <th id="historyModel">Model</th>
+                  <th id="historyReference">Comparison</th>
                   <th>Difference</th>
                   <th>Crashes or falls</th>
                   <th>Motors</th>
@@ -353,13 +386,12 @@
         body with the same starting conditions. Each follows its own commands.
       </p>
       <p>
-        <strong>Higher reward is better.</strong> The scores average completed decisions in this round, including
-        exploration and crashes. A positive difference means the model is ahead. Compare scores on the same body.
+        <strong>Higher reward is better.</strong> Both scores cover the same amount of simulated time in this round,
+        including exploration and crashes. A positive difference means the model is ahead.
       </p>
       <p>
-        <strong>Every 100 ms</strong> the controller holds one command for five physics ticks. The first eight commands
-        are random. After that it explores about 15% of the time. Predictions cover the next command. The chart shows
-        measured rewards.
+        <strong id="guideCadence">One step advances one model decision.</strong>
+        <span id="guideProtocol">The chart shows measured rewards for both runs over that interval.</span>
       </p>
       <p>
         <strong>Changing the setup restarts both runs.</strong> “Update weights” trains a temporary copy. Even with

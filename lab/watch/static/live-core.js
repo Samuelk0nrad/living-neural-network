@@ -10,6 +10,18 @@ export const clock = (seconds) => {
   );
 };
 
+// A restart can carry settings from another study. Keep only the delay
+// combinations supported by this model, and send numbers on the wire.
+export function setMotorDelay(trial, model, delay, onset) {
+  delete trial.delay;
+  delete trial.onset;
+  if (model.timing && String(delay) === "40") trial.delay = 40;
+  if (model.latency && String(delay) === "60") {
+    trial.delay = 60;
+    if (String(onset) === "10") trial.onset = 10;
+  }
+}
+
 export function specification(menu, params) {
   function pick(name, options, fallback) {
     const value = params.get(name);
@@ -17,14 +29,18 @@ export function specification(menu, params) {
   }
   const available = Object.keys(menu.models);
   if (!available.length) throw Error("No saved models are installed.");
-  const model = pick("model", available, available.includes("centered") ? "centered" : available[0]);
+  const fallback = available.includes("centered") ? "centered" : available[0];
+  const model = pick("model", available, available.includes(menu.defaultModel) ? menu.defaultModel : fallback);
   const config = menu.models[model];
   const body = pick("body", config.bodies, "arm");
   const method = pick("method", ["frozen", "slow"], "frozen");
   const reference = pick("reference", config[method], "neutral");
   const value = params.get("seed");
-  const seed = value && /^\d+$/.test(value) && Number(value) <= 2147483647 ? Number(value) : 27100;
-  return { body, model, method, reference, seed };
+  const seed =
+    value && /^\d+$/.test(value) && Number(value) <= 2147483647 ? Number(value) : (menu.defaultSeed ?? 27100);
+  const trial = { body, model, method, reference, seed };
+  setMotorDelay(trial, config, params.get("delay"), params.get("onset"));
+  return trial;
 }
 
 // Treat equal futures during a reset as uninformative, not a successful choice.
@@ -54,6 +70,71 @@ export function physical(name) {
   return name;
 }
 
+// The tray pivots above a fixed support. The simulator reports local XY and
+// applies roll about local X, then pitch about Y. Both signs matter for gravity.
+export const trayHeight = (edge) => 0.9 * edge;
+export function trayPoint(p, [x, y], z = 0) {
+  const [pitch, roll] = p.angles;
+  const lifted = y * Math.sin(roll) + z * Math.cos(roll);
+  return [
+    x * Math.cos(pitch) + lifted * Math.sin(pitch),
+    y * Math.cos(roll) - z * Math.sin(roll),
+    trayHeight(p.edge) - x * Math.sin(pitch) + lifted * Math.cos(pitch),
+  ];
+}
+
+export function trayDescription(p, other) {
+  const xy = (pt) => pt.map((x) => x.toFixed(2)).join(", ");
+  const [pitch, roll] = p.angles.map((radians) => Math.round((radians * 180) / Math.PI));
+  const reference = other ? ` Comparison ball at (${xy(other.ball)}).` : "";
+  return (
+    `Tray coordinates in metres. Ball at (${xy(p.ball)}), target at (${xy(p.target)}).` +
+    ` Pitch ${pitch}°, roll ${roll}°.${reference}`
+  );
+}
+
+// A load can pass beyond a rail stop or swing above its trolley. Reserve the
+// full envelope once per scene so neither run causes camera motion in Auto.
+export function craneFrame(p, q) {
+  const width = Math.max(p.limit + p.length, q.limit + q.length);
+  const top = Math.max(p.pivot[2] + p.length, q.pivot[2] + q.length);
+  return { halfWidth: width + 0.15, halfHeight: top / 2 + 0.12, center: top / 2 };
+}
+
+export function craneDescription(p, other) {
+  const xz = ([x, , z]) => `(${x.toFixed(2)}, ${z.toFixed(2)})`;
+  const pose = (v) =>
+    `trolley at ${v.pivot[0].toFixed(2)}, load at ${xz(v.load)}, swing ${Math.round((v.angle * 180) / Math.PI)}° from down.`;
+  return (
+    `Horizontal position and height in metres. Model ${pose(p)} Target at ${xz(p.target)}.` +
+    (other ? ` Comparison ${pose(other)}` : "")
+  );
+}
+
+export function wheelDescription(p, other) {
+  const pose = (v) => {
+    const tilt = (Math.atan2(Math.sin(v.angle), Math.cos(v.angle)) * 180) / Math.PI;
+    const direction =
+      Math.abs(tilt) < 0.05 ? "upright" : `${Math.abs(tilt).toFixed(1)}° ${tilt > 0 ? "right" : "left"} of upright`;
+    return `hub at (${v.hub[0].toFixed(2)}, ${v.hub[2].toFixed(2)}) m, arm ${direction}, wheel speed ${v.wheelSpeed.toFixed(1)} rad/s.`;
+  };
+  return `Hold the arm upright. Model ${pose(p)}` + (other ? ` Comparison ${pose(other)}` : "");
+}
+
+export const tankBase = 0.18;
+export const tankX = (i) => (i ? 0.39 : -0.39);
+export const tankRadius = (area) => Math.sqrt(area / Math.PI);
+export function tankDescription(p, other) {
+  const pair = (items) => items.map((v) => v.toFixed(3)).join(" and ");
+  const flow = p.flow
+    ? `${Math.abs(p.flow * 1000).toFixed(2)} litres per second to the ${p.flow > 0 ? "right" : "left"}`
+    : "no flow";
+  return (
+    `Water levels in metres, left then right. Model ${pair(p.levels)}. Targets ${pair(p.target)}. Connecting pipe, ${flow}.` +
+    (other ? ` Comparison ${pair(other.levels)}.` : "")
+  );
+}
+
 // Coordinates stay in the simulator's right-handed frame, with Z up.
 // Planar bodies get a constant display height or move in the XZ plane.
 export function position(name, p) {
@@ -65,6 +146,14 @@ export function position(name, p) {
       return [...p.pos, 0.135];
     case "tracker":
       return [...p.puck, 0.09];
+    case "tray":
+      return trayPoint(p, p.ball, p.radius);
+    case "wheel":
+      return p.hub;
+    case "crane":
+      return p.load;
+    case "tanks":
+      return [...p.levels, 0];
     case "cartpole":
       return [p.x + Math.sin(p.angle), 0, 0.25 + Math.cos(p.angle)];
     case "raw_drone":
@@ -76,10 +165,15 @@ export function position(name, p) {
 
 export function target(name, p) {
   switch (physical(name)) {
+    case "tray":
+      // The target is where the sphere's center belongs, one radius above the mark.
+      return trayPoint(p, p.target, p.radius);
     case "cartpole":
       return [p.x, 0, 1.25];
     case "raw_drone":
       return [p.target[0], 0, p.target[1]];
+    case "wheel":
+    case "crane":
     case "quad":
       return p.target;
     default:
@@ -88,6 +182,7 @@ export function target(name, p) {
 }
 
 export function distance(name, p) {
+  if (name === "wheel") return (Math.abs(Math.atan2(Math.sin(p.angle), Math.cos(p.angle))) * 180) / Math.PI;
   if (name === "cartpole") return (Math.abs(p.angle) * 180) / Math.PI;
   const goal = target(name, p);
   return Math.hypot(...position(name, p).map((v, i) => v - goal[i]));

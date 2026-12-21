@@ -50,32 +50,38 @@ def arrays(data, chosen=None):
     values, failures = {}, {}
     for i in cases:
         rows = [r for r in runs if r["init"] == i]
-        for r in rows:
-            seed = r["seed"]
-            if r["sha256"] != digests[i] or r["moving"]["seed"] != seed:
-                raise ValueError("Mismatched weights or moving trial")
-            transfer_results.validate_goals(r["goals"], [seed])
-            transfer_results.validate_scores([r["moving"]], ("score", "cross"))
-            for key in study.TIMINGS:
-                transfer_results.validate_visits(r[key], [seed], bodies=bodies)
-                if any(t["decisions"] * study.FILES[i][1][1] != DURATION or t["proposals"] != 5000 for t in r[key]):
-                    raise ValueError("Unequal planning budgets")
-        v = values[i] = transfer_results.metrics(rows, mechanisms=bodies)
-        v["moving"] = np.array([[r["moving"]["score"]] for r in rows])
-        v["moving_benefit"] = v["moving"] - np.array([[r["moving"]["cross"]] for r in rows])
-        counts = failures[i] = {}
-        for key in study.TIMINGS:
-            arrays = np.array([[t["mean"] for t in r[key]] for r in rows])
-            counts[key] = [
-                sum(t["crashes"] for r in rows for t in r[key] if t["body"] == k) for k in transfer_check.FAILURES
-            ]
-            prefix = "" if key == "trials" else "delayed_"
-            if "tanks" in bodies:
-                v[prefix + "tanks_after"] = np.array([[r[key][bodies.index("tanks")]["late"]] for r in rows])
-            if prefix:
-                v["delayed"] = arrays[:, [bodies.index(k) for k in screen.BODIES]]
-                v.update({prefix + k: arrays[:, j : j + 1] for j, k in enumerate(bodies)})
+        values[i], failures[i] = samples(rows, bodies, study.FILES[i][1][1], digests[i])
     return values, failures
+
+
+def samples(rows, bodies, ticks, digest):
+    """Validate measurements and preserve whole starts for resampling."""
+    for r in rows:
+        seed = r["seed"]
+        if r["sha256"] != digest or r["moving"]["seed"] != seed:
+            raise ValueError("Mismatched weights or moving trial")
+        transfer_results.validate_goals(r["goals"], [seed])
+        transfer_results.validate_scores([r["moving"]], ("score", "cross"))
+        for key in study.TIMINGS:
+            transfer_results.validate_visits(r[key], [seed], bodies=bodies)
+            if any(t["decisions"] * ticks != DURATION or t["proposals"] != 5000 for t in r[key]):
+                raise ValueError("Unequal planning budgets")
+    v = transfer_results.metrics(rows, mechanisms=bodies)
+    v["moving"] = np.array([[r["moving"]["score"]] for r in rows])
+    v["moving_benefit"] = v["moving"] - np.array([[r["moving"]["cross"]] for r in rows])
+    counts = {}
+    for key in study.TIMINGS:
+        arrays = np.array([[t["mean"] for t in r[key]] for r in rows])
+        counts[key] = [
+            sum(t["crashes"] for r in rows for t in r[key] if t["body"] == k) for k in transfer_check.FAILURES
+        ]
+        prefix = "" if key == "trials" else "delayed_"
+        if "tanks" in bodies:
+            v[prefix + "tanks_after"] = np.array([[r[key][bodies.index("tanks")]["late"]] for r in rows])
+        if prefix:
+            v["delayed"] = arrays[:, [bodies.index(k) for k in screen.BODIES]]
+            v.update({prefix + k: arrays[:, j : j + 1] for j, k in enumerate(bodies)})
+    return v, counts
 
 
 def rank(rows):
@@ -145,12 +151,10 @@ def decision(changes, new, old):
     }
 
 
-def summarize(data, chosen):
-    values, failures = arrays(data, chosen)
-    seeds = study.FRESH
-    draws = np.random.default_rng(617).integers(len(seeds), size=(20_000, len(seeds)))
+def compare(values, chosen, references, seeds, draws):
+    """Compute paired changes in fixed controllers on common starts."""
     comparisons = {}
-    for reference in (study.CURRENT, study.PREVIOUS):
+    for reference in references:
         scores = comparisons[reference] = {}
         for k, a in values[chosen].items():
             b = values[reference][k]
@@ -164,6 +168,14 @@ def summarize(data, chosen):
                 scores[k]["omissions"] = {
                     body: float(np.delete(a - b, j, axis=1).mean()) for j, body in enumerate(screen.BODIES)
                 }
+    return comparisons
+
+
+def summarize(data, chosen):
+    values, failures = arrays(data, chosen)
+    seeds = study.FRESH
+    draws = np.random.default_rng(617).integers(len(seeds), size=(20_000, len(seeds)))
+    comparisons = compare(values, chosen, (study.CURRENT, study.PREVIOUS), seeds, draws)
     outcome = decision(comparisons[study.CURRENT], failures[chosen]["trials"], failures[study.CURRENT]["trials"])
     return {"chosen": chosen, "comparisons": comparisons, "failures": failures, "decision": outcome}
 
@@ -175,11 +187,18 @@ def dashboard():
         raise ValueError("The chosen file and viewer registry disagree")
     summary = summarize(json.loads(study.CONFIRMATION.read_text()), chosen)
     aliases = {chosen: "selected", study.CURRENT: "candidate", study.PREVIOUS: "immediate"}
+    labels = {"selected": "Fit 341 · 80 ms", "candidate": "Fit 460 · 80 ms", "immediate": "Fit 380 · 100 ms"}
+    return dashboard_rows(summary, aliases, labels, len(study.FRESH))
+
+
+def dashboard_rows(summary, aliases, labels, starts):
+    """Use one chart format for each fixed-file comparison."""
+    focus = aliases[summary["chosen"]]
     scores, comparisons, failures = {}, {}, {}
     for i, rows in summary["comparisons"].items():
         comparisons[aliases[i]] = rows
         scores[aliases[i]] = {k: v["old"] for k, v in rows.items()}
-        scores["selected"] = {k: v["new"] for k, v in rows.items()}
+        scores[focus] = {k: v["new"] for k, v in rows.items()}
     for i, counts in summary["failures"].items():
         failures[aliases[i]] = {
             prefix + k: v
@@ -187,14 +206,59 @@ def dashboard():
             for k, v in zip(transfer_check.FAILURES, counts[key], strict=True)
         }
     return {
-        "labels": {"selected": "Fit 341 · 80 ms", "candidate": "Fit 460 · 80 ms", "immediate": "Fit 380 · 100 ms"},
-        "names": {k: NAMES[k] for k in scores["selected"]},
-        "starts": len(study.FRESH),
+        "labels": labels,
+        "names": {k: NAMES[k] for k in scores[focus]},
+        "starts": starts,
         "scores": scores,
         "comparisons": comparisons,
         "failures": failures,
         "decision": summary["decision"],
     }
+
+
+def tables(summary, labels, heading="Fit {} against fit {}", column="Fit"):
+    chosen = labels[summary["chosen"]]
+    names = NAMES
+    lines = [
+        "## Crashes and falls",
+        "",
+        f"| {column} | Extra delay | Planar | Cart | Quad |",
+        "| ---: | --- | ---: | ---: | ---: |",
+    ]
+    for i, c in summary["failures"].items():
+        i = labels[i]
+        for key, label in (("trials", "0 ms"), ("delayed", "40 ms")):
+            lines.append(f"| {i} | {label} | " + " | ".join(map(str, c[key])) + " |")
+    for ref, rows in summary["comparisons"].items():
+        ref = labels[ref]
+        lines.extend(
+            [
+                "",
+                f"## {heading.format(chosen, ref)}",
+                "",
+                f"| Test | {chosen} | {ref} | Change | 95% interval | Paired wins |",
+                "| --- | ---: | ---: | ---: | ---: | ---: |",
+            ]
+        )
+        for k, r in rows.items():
+            lines.append(
+                f"| {names[k]} | {r['new']:+.4f} | {r['old']:+.4f} | {r['gain']:+.4f} | "
+                f"[{r['low']:+.4f}, {r['high']:+.4f}] | {r['wins']}/{r['n']} |"
+            )
+        lines.extend(
+            [
+                "",
+                "Removing one body from the primary mean leaves the following changes.",
+                "",
+                "| Omit | Ordinary | 40 ms |",
+                "| --- | ---: | ---: |",
+            ]
+        )
+        for k in screen.BODIES:
+            lines.append(
+                f"| {names[k]} | {rows['main']['omissions'][k]:+.4f} | {rows['delayed']['omissions'][k]:+.4f} |"
+            )
+    return lines
 
 
 def report(summary):
@@ -226,42 +290,8 @@ def report(summary):
         "and score the last ten seconds. Benefit compares matching goal",
         "feedback with center feedback on the same initial world.",
         "",
-        "## Crashes and falls",
-        "",
-        "| Fit | Extra delay | Planar | Cart | Quad |",
-        "| ---: | --- | ---: | ---: | ---: |",
     ]
-    for i, c in summary["failures"].items():
-        for key, label in (("trials", "0 ms"), ("delayed", "40 ms")):
-            lines.append(f"| {i} | {label} | " + " | ".join(map(str, c[key])) + " |")
-    for ref, rows in summary["comparisons"].items():
-        lines.extend(
-            [
-                "",
-                f"## Fit {chosen} against fit {ref}",
-                "",
-                f"| Test | {chosen} | {ref} | Change | 95% interval | Paired wins |",
-                "| --- | ---: | ---: | ---: | ---: | ---: |",
-            ]
-        )
-        for k, r in rows.items():
-            lines.append(
-                f"| {names[k]} | {r['new']:+.4f} | {r['old']:+.4f} | {r['gain']:+.4f} | "
-                f"[{r['low']:+.4f}, {r['high']:+.4f}] | {r['wins']}/{r['n']} |"
-            )
-        lines.extend(
-            [
-                "",
-                "Removing one body from the primary mean leaves the following changes.",
-                "",
-                "| Omit | Ordinary | 40 ms |",
-                "| --- | ---: | ---: |",
-            ]
-        )
-        for k in screen.BODIES:
-            lines.append(
-                f"| {names[k]} | {rows['main']['omissions'][k]:+.4f} | {rows['delayed']['omissions'][k]:+.4f} |"
-            )
+    lines.extend(tables(summary, {k: k for k in summary["failures"]}))
     lines += [
         "",
         "Only the starting conditions vary here. To estimate variability",

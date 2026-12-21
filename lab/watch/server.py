@@ -66,7 +66,8 @@ def summary(data: dict) -> dict:
             lives[name]["flight_per_seed"] = life.get("flight_per_seed", [])
     keys = ("brain", "seeds", "scale", "scores", "crashed", "world_stamp")
     return {
-        **{k: data.get(k) for k in keys}, "lives": lives,
+        **{k: data.get(k) for k in keys},
+        "lives": lives,
         "partial": partial_scores(lives, data.get("scores") or {}),
         "legacy_memory": legacy,
     }
@@ -101,8 +102,14 @@ def results_routes(app: FastAPI, session: Session):
             order = list(PROPERTIES)
         except ImportError:
             order = []
-        return {"tree": tree, "results": results, "problems": problems, "glossary": glossary(),
-                "properties": order, "bodies": BODIES}
+        return {
+            "tree": tree,
+            "results": results,
+            "problems": problems,
+            "glossary": glossary(),
+            "properties": order,
+            "bodies": BODIES,
+        }
 
     @app.get("/api/results/{name}")
     def result_file(name: str):
@@ -219,7 +226,11 @@ def make_app(session: Session) -> FastAPI:
                         raise TypeError("Expected a viewer command.")
                     command = msg.get("type")
                     if command == "start":
-                        options = {k: msg[k] for k in ("body", "model", "reference", "seed", "method") if k in msg}
+                        options = {
+                            k: msg[k]
+                            for k in ("body", "model", "reference", "seed", "method", "delay", "onset")
+                            if k in msg
+                        }
                         run = await asyncio.to_thread(Experiment, **options)
                         response = run.start()
                     elif command == "step" and run is not None:

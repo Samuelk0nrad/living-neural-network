@@ -1,4 +1,14 @@
-import { Playback, clamp, signed, clock, specification, physical, distance, compareOutcomes } from "./live-core.js";
+import {
+  Playback,
+  clamp,
+  signed,
+  clock,
+  specification,
+  setMotorDelay,
+  physical,
+  distance,
+  compareOutcomes,
+} from "./live-core.js";
 import { FlatView, roomMap } from "./live-flat.js";
 
 const el = (id) => document.getElementById(id);
@@ -31,6 +41,10 @@ function icon(node, key) {
 for (const i of document.querySelectorAll("i[data-icon]")) icon(i, i.dataset.icon);
 
 const tasks = {
+  wheel: "Keep the arm upright by turning the wheel at its tip.",
+  tanks: "Use the two pumps to match both water levels to the orange marks. The targets swap after ten seconds.",
+  crane: "Move the trolley to bring its swinging load to the orange target.",
+  tray: "Tilt the tray to roll the ball onto the orange target.",
   polar: "Move the sliding tip along the rotating boom to the target.",
   arm: "Reach the orange target with the tip of the arm.",
   tracker: "Keep the puck on the moving target.",
@@ -40,9 +54,36 @@ const tasks = {
   quad: "Reach the target while avoiding obstacles using four raw rotors.",
 };
 
+function modelGroup(key) {
+  const model = menu.models[key];
+  if (!model) return "Controls";
+  if (["adaptive", "selected"].includes(key)) return "Fit 341";
+  if (model.effects) return "Motion differences";
+  if (model.control) return "Command sizes";
+  if (model.latency) return "Motor delay";
+  if (model.timing) return "Timing";
+  if (model.practice) return "Extra practice";
+  if (["immediate", "scheduled"].includes(key)) return "Planning";
+  return model.study === "round-6" ? "Training" : "Earlier models";
+}
+
 function choices(id, entries, value) {
   const box = el(id);
-  box.replaceChildren(...entries.map(([key, label]) => new Option(label, key)));
+  const options = entries.map(([key, label]) => new Option(label, key));
+  if (id === "body") box.replaceChildren(...options);
+  else {
+    const groups = new Map();
+    for (const option of options) {
+      const label = modelGroup(option.value);
+      if (!groups.has(label)) {
+        const group = document.createElement("optgroup");
+        group.label = label;
+        groups.set(label, group);
+      }
+      groups.get(label).append(option);
+    }
+    box.replaceChildren(...groups.values());
+  }
   box.value = value;
 }
 const params = new URLSearchParams(location.search);
@@ -65,6 +106,19 @@ let isFlat = false,
   inspectWhenPaused = false;
 let currentIndex = -1;
 const experiments = {
+  wheel: { body: "wheel", model: "effect", reference: "original480", seed: 60000, stop: 1 },
+  adaptive: { body: "rover", model: "adaptive", reference: "candidate", seed: 66000, stop: 1 },
+  selected: { body: "rover", model: "selected", reference: "candidate", seed: 62000, stop: 1 },
+  files: { body: "tanks", model: "candidate", reference: "immediate", seed: 58000, stop: 1 },
+  tanks: { body: "tanks", model: "candidate", reference: "original460", seed: 56000, stop: 1 },
+  sampling: { body: "cartpole", model: "candidate", reference: "parent", seed: 56000, stop: 1 },
+  latency: { body: "rover", model: "variable", reference: "original440", seed: 54000, stop: 1, delay: 60, onset: 10 },
+  timing: { body: "cartpole", model: "faster", reference: "original", seed: 52000, stop: 1 },
+  timingDelay: { body: "polar", model: "faster", reference: "original", seed: 52000, stop: 1, delay: 40 },
+  crane: { body: "crane", model: "practice", reference: "base", seed: 50000, stop: 1 },
+  immediate: { body: "rover", model: "immediate", reference: "scheduled", seed: 48000, stop: 1 },
+  transfer: { body: "polar", model: "transfer", reference: "baseline", seed: 46000, stop: 1 },
+  tray: { body: "tray", model: "transfer", reference: "baseline", seed: 46000, stop: 1 },
   arm: { body: "arm" },
   tracker: { body: "tracker" },
   rover: { body: "rovers", model: "learned", reference: "fixed", method: "slow", seed: 24000 },
@@ -74,9 +128,28 @@ const experiments = {
   switch: { body: "tracker", model: "switched", reference: "steady", seed: 40000, reverseAt: 101, stop: 1 },
   polar: { body: "polar", model: "path", reference: "teacher", seed: 42000, stop: 1 },
 };
+function reversalStep() {
+  const value = savedParams.get("reverseAt");
+  if (value === "1") return 1;
+  // Both link formats describe a switch after exactly ten seconds.
+  return ["101", "126"].includes(value) ? menu.steps / 2 + 1 : null;
+}
+
+// Playback holds this same menu object through every visit. The comparison
+// supplies one pose per physics tick even when it decides at a different rate.
+function setTiming(info) {
+  const model = menu.models[config.model];
+  menu.ticks = info.ticks ?? model.ticks ?? menu.ticks;
+  menu.steps = info.steps ?? model.steps ?? menu.steps;
+  menu.referenceTicks = info.referenceTicks ?? menu.models[config.reference]?.ticks ?? menu.ticks;
+}
+const decisionMs = () => menu.tickMs * menu.ticks;
+const referenceMs = () => menu.tickMs * menu.referenceTicks;
+
 function experimentParams() {
   const url = new URLSearchParams(config);
-  if (["1", "101"].includes(savedParams.get("reverseAt"))) url.set("reverseAt", savedParams.get("reverseAt"));
+  const reverse = reversalStep();
+  if (reverse) url.set("reverseAt", reverse);
   if (el("pauseEnd").checked) url.set("stop", "1");
   return url;
 }
@@ -87,6 +160,129 @@ function replaceUrl() {
 }
 const modeText = () => (config.method === "slow" ? "Updating weights" : "Fixed weights");
 const comparisonName = () => menu.controls[config.reference] || menu.models[config.reference].label;
+
+function studyFor(id, model) {
+  if (id === "adaptive" || config.reference === "adaptive") {
+    const other = id === "adaptive" ? config.reference : id;
+    return ["candidate", "selected"].includes(other) && !config.onset && (!config.delay || config.delay === 40)
+      ? "adaptive"
+      : null;
+  }
+  if (id === "selected" || config.reference === "selected")
+    return ((id === "selected" && ["candidate", "immediate"].includes(config.reference)) || id === "candidate") &&
+      !config.onset &&
+      (!config.delay || config.delay === 40)
+      ? "files"
+      : null;
+  if (model.effects) return "movement";
+  if (config.body === "wheel") return null;
+  if (id === "candidate" && config.reference === "immediate") return "checkpoints";
+  if (model.control) return "sampling";
+  if (config.body === "tanks") return null;
+  if (model.latency) return "latency";
+  if (model.timing) return "timing";
+  if (model.practice) return "practice";
+  if (["immediate", "scheduled"].includes(id)) return "planning";
+  if (model.study === "round-6") return "transfer";
+  if (["switched", "steady"].includes(id)) return "motor-switch";
+  if (["path", "teacher"].includes(id)) return "center-path";
+  return id === "ranking" ? "candidates" : null;
+}
+
+const findings = {
+  adaptive:
+    "Adaptive 341 used older rewards when they helped predict two recent outcomes. It improved average control and response to goal reversals compared with fit 460, with more drone crashes. Compare with Selected fit 341 to isolate the change in memory.",
+  movement:
+    "These models have identical inputs, training worlds and 80 ms timing. One also learned to predict the extra movement caused by a command compared with sending zero.",
+  files:
+    "We ranked six 80 ms models on identical starts and picked fit 341. The saved comparison uses another 96 starts for each body. Scaled proposals is fit 460. Plan immediately is the earlier 100 ms file.",
+  checkpoints:
+    "These exact files controlled ten bodies on 96 fresh starts. The 80 ms model led with 40 ms of motor delay. Without delay the average was close, and the 100 ms file drove the rover better. The saved comparison covers those two timings.",
+  sampling:
+    "The two 80 ms policies have identical weights. Scaled proposals include more small motor commands, while Uniform proposals keep the original distribution. Compare either against the retrained 100 ms planner.",
+  latency:
+    "The variable-delay model trained on equal numbers of episodes with no added delay and with 40 ms of delay. Neither controller receives a delay signal. A 60 ms delay tests a condition outside that training range.",
+  timing:
+    "Across seven bodies, the 80 ms controller beat the 100 ms controller on average in all 12 training runs. With a 40 ms motor delay, it lost in 11 of 12.",
+  practice:
+    "These models come from the first practice experiment. Compare Self-directed with Before training to see what the extra 512 updates changed.",
+  planning:
+    "Planning immediately improved the average in 11 of 12 training runs. Compare Plan immediately and Explore first with fixed weights to isolate the effect of forced exploration.",
+  transfer:
+    "This is the first of 12 training runs in the training study. These controllers start with eight random commands and explore on about 15% of later decisions.",
+  candidates:
+    "On the cart, the model chose worse commands than a random nonzero proposal in all six fits. Pause and check other commands to inspect one choice.",
+  "motor-switch":
+    "Across three bodies, reversal training improved the first two seconds after a switch in four of six training runs. The test required five.",
+  "center-path":
+    "Two-step training improved average reward on the new arm in all six training runs. The quadcopter crashed four more times across 24 trials.",
+};
+
+function studyLink(study) {
+  if (study === "checkpoints") return "dashboard.html#notes?file=round-6/checkpoints.md";
+  if (
+    !["adaptive", "files", "sampling", "movement", "latency", "timing", "transfer", "planning", "practice"].includes(
+      study,
+    )
+  )
+    return "dashboard.html#experiments?study=" + study;
+  const query = new URLSearchParams({ set: study, body: config.body });
+  if (study === "adaptive") {
+    if (config.delay === 40) query.set("delay", "40");
+    if (config.reference === "selected" || config.model === "selected") query.set("against", "selected");
+  } else if (study === "files") {
+    if (config.delay === 40) query.set("delay", "40");
+    if (config.reference === "immediate") query.set("against", "immediate");
+  } else if (study === "movement") {
+    if (config.delay) query.set("delay", config.delay);
+    if (config.onset) query.set("onset", config.onset);
+    if (config.model === "effect" && config.reference === "neutral" && !config.delay) query.set("against", "neutral");
+  } else if (study === "sampling") {
+    if (config.delay) query.set("delay", config.delay);
+    if (config.onset) query.set("onset", config.onset);
+    const other =
+      config.model === "candidate" ? config.reference : config.reference === "candidate" ? config.model : null;
+    if ((other === "parent" && config.delay !== 60) || (other === "neutral" && !config.delay))
+      query.set("against", other);
+  } else if (study === "latency") {
+    if (config.delay) query.set("delay", config.delay);
+    if (config.onset) query.set("onset", config.onset);
+    const other =
+      config.model === "variable" ? config.reference : config.reference === "variable" ? config.model : null;
+    // The study pairs Variable with Original by default. Some combinations
+    // can be tried live but have no saved study row at this delay.
+    const against = {
+      original440: "original",
+      fast440: "fast",
+      constant: "constant",
+      joint440: "joint",
+      neutral: "neutral",
+    }[other];
+    if (
+      against === "fast" ||
+      against === "constant" ||
+      (against === "joint" && config.delay !== 60) ||
+      (against === "neutral" && !config.delay)
+    )
+      query.set("against", against);
+  } else if (study === "timing") {
+    const other = config.model === "faster" ? config.reference : config.reference === "faster" ? config.model : null;
+    if (config.delay && other === "original") query.set("delay", config.delay);
+    const against = { short_training: "training", short_control: "control", wide: "wide", neutral: "neutral" }[other];
+    if (against && !config.delay) query.set("against", against);
+  } else if (config.reference === "neutral") query.set("against", "neutral");
+  if (study === "practice" && ["base", "matched", "more_random", "cautious"].includes(config.reference))
+    query.set("against", config.reference === "more_random" ? "random" : config.reference);
+  return "dashboard.html#overview?" + query;
+}
+
+function delayOptions() {
+  const model = menu.models[config.model];
+  el("delayOption").hidden = !model.timing || Boolean(model.latency);
+  el("delay").checked = !model.latency && config.delay === 40;
+  el("latencyOption").hidden = !model.latency;
+  el("motorDelay").value = config.onset ? "change" : String(config.delay ?? 0);
+}
 
 function fillOptions() {
   const m = menu.models[config.model];
@@ -107,46 +303,28 @@ function fillOptions() {
   );
   el("seed").value = config.seed;
   el("learn").checked = config.method === "slow";
+  delayOptions();
   el("reverse").checked = false;
   el("settings").disabled = false;
   show("referenceLabel", comparisonName());
   show("controlKey", comparisonName());
   show("modelTitle", m.label);
   show("modelDetails", m.info);
-  const study = ["switched", "steady"].includes(config.model)
-    ? "motor-switch"
-    : ["path", "teacher"].includes(config.model)
-      ? "center-path"
-      : config.model === "ranking"
-        ? "candidates"
-        : null;
+  const study = studyFor(config.model, m);
   el("trialStudy").hidden = !study;
   if (study) {
-    show(
-      "trialFinding",
-      study === "candidates"
-        ? "On the cart, the model chose worse commands than a random nonzero proposal in all six fits. Pause and check other commands to inspect one choice."
-        : study === "motor-switch"
-          ? "Across three bodies, reversal training improved the first two seconds after a switch in four of six training runs. The test required five."
-          : "Two-step training improved average reward on the new arm in all six training runs. The quadcopter crashed four more times across 24 trials.",
-    );
-    el("trialLink").href = "dashboard.html#experiments?study=" + study;
+    show("trialFinding", findings[study]);
+    el("trialLink").href = studyLink(study);
   }
-  show(
-    "comparisonInfo",
-    {
-      neutral: "The comparison sends zero on every wire. This can still produce thrust or motion.",
-      random: "The comparison sends every command from the same random schedule, without planning.",
-      frozen: "The comparison starts from the same checkpoint and never updates its weights. Its memory still changes.",
-    }[config.reference] ||
-      `${comparisonName()} starts with the same body, wiring and candidate actions. Both use the same weight update setting.`,
-  );
   el("example").disabled = false;
   el("example").value = "";
   el("pauseEnd").checked = savedParams.get("stop") === "1";
   for (const opt of el("example").options) {
     const trial = experiments[opt.value];
-    if (trial) opt.disabled = !!trial.model && !menu.models[trial.model];
+    if (trial?.model)
+      opt.disabled =
+        !menu.models[trial.model] ||
+        !menu.models[trial.model][trial.method || "frozen"].includes(trial.reference || "neutral");
   }
   replaceUrl();
 }
@@ -247,6 +425,7 @@ async function setupRenderer() {
 }
 
 function prepareChart() {
+  if (!menu || !config) return;
   const canvas = el("rewardChart");
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
@@ -262,8 +441,25 @@ function prepareChart() {
   ctx.lineWidth = 1;
   ctx.font = "11px Arial, sans-serif";
   ctx.textBaseline = "middle";
-  const x = (i) => 23 + ((w - 29) * i) / ((menu?.steps || 200) - 1);
+  ctx.textAlign = "left";
+  // Sample n summarizes the interval from x(n - 1) to x(n). Its reward
+  // is first known at the right edge, as is the corresponding ghost reward.
+  const x = (i) => 23 + ((w - 29) * i) / menu.steps;
   const y = (v) => 9 + ((h - 36) * (1 - v)) / 2;
+  // Both the tank target swap and the optional delay begin once in the first round.
+  if ((config.onset || config.body === "tanks") && !frames[0]?.visit) {
+    const change = x(((config.onset ?? 10) * 1000) / decisionMs());
+    ctx.save();
+    ctx.fillStyle = "#d3923314";
+    ctx.fillRect(change, y(1), x(menu.steps) - change, y(-1) - y(1));
+    ctx.strokeStyle = "#ad782eab";
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(change, y(1));
+    ctx.lineTo(change, y(-1));
+    ctx.stroke();
+    ctx.restore();
+  }
   for (const n of [1, 0, -1]) {
     ctx.strokeStyle = n === 0 ? "#ccd8d4" : "#e4eae6";
     ctx.fillStyle = "#65766e";
@@ -273,14 +469,15 @@ function prepareChart() {
     ctx.stroke();
     ctx.fillText(n === 0 ? "  0" : n > 0 ? "+1" : "−1", 0, y(n));
   }
-  for (const t of [0, 5, 10, 15, 20]) {
-    ctx.textAlign = t === 0 ? "left" : t === 20 ? "right" : "center";
-    ctx.fillText(t + "s", x((t / 20) * 199), h - 7);
+  for (let quarter = 0; quarter <= 4; quarter++) {
+    const step = (quarter * menu.steps) / 4;
+    ctx.textAlign = quarter === 0 ? "left" : quarter === 4 ? "right" : "center";
+    ctx.fillText((step * decisionMs()) / 1000 + "s", x(step), h - 7);
   }
   if (!frames.length) return;
   if (reviewing) {
     ctx.fillStyle = "#415c5980";
-    ctx.fillRect(x(currentIndex), y(1), 1.5, y(-1) - y(1));
+    ctx.fillRect(x(currentIndex + 1), y(1), 1.5, y(-1) - y(1));
   }
   ctx.fillStyle = "#c4612026";
   for (const [i, f] of frames.entries()) if (f.reversed) ctx.fillRect(x(i), y(1), x(1) - x(0), y(-1) - y(1));
@@ -291,12 +488,12 @@ function prepareChart() {
     ctx.beginPath();
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    frames.forEach((f, i) => ctx.lineTo(x(i), y(f[key].reward)));
+    frames.forEach((f, i) => ctx.lineTo(x(i + 1), y(f[key].reward)));
     ctx.strokeStyle = color;
     ctx.lineWidth = key === "model" ? 1.94 : 1.55;
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(x(frames.length - 1), y(frames.at(-1)[key].reward), 2.6, 0, 2 * Math.PI);
+    ctx.arc(x(frames.length), y(frames.at(-1)[key].reward), 2.6, 0, 2 * Math.PI);
     ctx.fillStyle = color;
     ctx.fill();
   }
@@ -323,6 +520,7 @@ function instruments(info) {
   show("sensorsLabel", info.sensors + " inputs");
   const offset = config.model === "switch";
   el("forecast").hidden = offset;
+  el("rewardMix").hidden = true;
   show(
     "wiresNote",
     menu.models[config.model].kind === "centered"
@@ -341,6 +539,16 @@ function instruments(info) {
 
 function updateDetails(f) {
   const m = f.model;
+  el("rewardMix").hidden = !Object.hasOwn(m, "longFraction");
+  if (Object.hasOwn(m, "longFraction")) {
+    const long = Math.round(100 * m.longFraction);
+    show(
+      "rewardMix",
+      m.longFraction === null
+        ? "Using up to 8 outcomes while collecting enough evidence to compare the two histories."
+        : `Reward estimate · ${100 - long}% from up to 8 outcomes and ${long}% from up to 16. The mix comes from prediction errors on the last two observations.`,
+    );
+  }
   for (const [i, value] of m.readings.entries()) {
     const cell = el("sensors").children[i];
     cell.children[1].textContent = signed(value, 3);
@@ -362,7 +570,13 @@ function updateDetails(f) {
     return;
   }
   show("selection", `Choice ${m.chosen + 1} of ${m.count}`);
-  show("planNote", "Each bar shows relative predicted reward over two commands. The model chose the highest total.");
+  const ranks = m.adjusted || m.scores;
+  show(
+    "planNote",
+    m.adjusted
+      ? "These scores include a cost for large commands when past forecasts were inaccurate. Check other commands to see the raw reward predictions."
+      : `Each bar shows the predicted reward over two commands (${2 * decisionMs()} ms). The model chose the highest total.`,
+  );
   if (chart.children.length !== m.count) {
     chart.replaceChildren(
       ...m.scores.map(() => {
@@ -372,12 +586,12 @@ function updateDetails(f) {
       }),
     );
   }
-  const lo = Math.min(...m.scores),
-    hi = Math.max(...m.scores);
-  m.scores.forEach((v, i) => {
+  const lo = Math.min(...ranks),
+    hi = Math.max(...ranks);
+  ranks.forEach((v, i) => {
     const node = chart.children[i];
     node.className = i === m.chosen ? "selected" : "";
-    node.title = `Command ${i + 1} · ${signed(v, 5)} total predicted reward`;
+    node.title = `Command ${i + 1} · ${signed(v, 5)} ${m.adjusted ? "adjusted rank score" : "total predicted reward"}`;
     node.firstChild.style.height = `${hi === lo ? 100 : (100 * (v - lo)) / (hi - lo)}%`;
   });
 }
@@ -412,7 +626,19 @@ function pose(primary, control, tick) {
   elapsedTicks = tick;
   stage.setPose(primary, control);
   show("elapsed", clock((tick * menu.tickMs) / 1000));
-  const balance = scene.name === "cartpole";
+  if (config.delay) {
+    // Tick 500 is the last ordinary measurement. Scrubbing uses this same
+    // clock, rather than the time of the latest packet received.
+    const pending = config.onset && tick * menu.tickMs <= config.onset * 1000;
+    el("delayBadge").dataset.state = pending ? "pending" : "active";
+    show(
+      "delayBadge",
+      pending
+        ? `No added delay · +${config.delay} ms at ${config.onset} s`
+        : `${config.delay} ms delay${config.onset ? " active" : ""}`,
+    );
+  }
+  const balance = ["cartpole", "wheel"].includes(scene.name);
   const status = distance(scene.name, primary);
   if (scene.name === "quad") {
     show("reached", primary.reached + " vs " + control.reached);
@@ -447,6 +673,12 @@ function result(f, fromHistory = false) {
   show("round", label + (f.altered ? " · modified" : ""));
   show("modelMean", signed(a.mean, 3));
   show("controlMean", signed(b.mean, 3));
+  if (config.onset || scene.name === "tanks") {
+    const end = ((f.visit + 1) * menu.steps * decisionMs()) / 1000;
+    show("lateHeading", `Mean reward · ${end - 10}–${end} s`);
+    show("modelLate", signed(a.late, 3));
+    show("controlLate", signed(b.late, 3));
+  }
   show("advantage", signed(delta, 3));
   el("advantage").dataset.tone = Math.abs(delta) < 0.0005 ? "" : delta > 0 ? "good" : "bad";
   show("compared", "Mean reward difference");
@@ -483,7 +715,62 @@ function result(f, fromHistory = false) {
   if (inspectWhenPaused && !fromHistory) inspectDecision();
 }
 
+function timingLabels() {
+  const model = menu.models[config.model];
+  const ms = decisionMs(),
+    other = referenceMs();
+  const comparison =
+    {
+      neutral: "The comparison sends zero on every wire. This can still produce thrust or motion.",
+      random: "The comparison sends random commands without planning.",
+      frozen: "The comparison starts from the same checkpoint and never updates its weights. Its memory still changes.",
+    }[config.reference] ||
+    `${comparisonName()} starts with the same body and wiring. Both runs use the same weight update setting.`;
+  const alignment =
+    ms === other
+      ? `Both runs choose a command every ${ms} ms.`
+      : `The comparison chooses every ${other} ms. Both rewards cover the same ${ms} ms interval, which can include parts of two comparison commands.`;
+  const planning = model.immediate
+    ? `The model plans all ${menu.steps} commands.`
+    : `Each round has ${menu.steps} decisions. The run starts with eight random moves and about 15% exploration after that.`;
+  const delay = config.onset
+    ? ` Both bodies start without added delay. After ${config.onset} seconds, each motor receives its commands ${config.delay} ms late without warning. The extra scores average the final ten seconds of each round.`
+    : config.delay
+      ? ` Both bodies receive commands ${config.delay} ms after the controllers send them.`
+      : "";
+  const tour = menu.tours[config.body];
+  const next = tour
+    ? `The circuit stops after ${tour.length} visits.`
+    : "The next round continues with the same body and memory.";
+  show("comparisonInfo", `${comparison} ${alignment}${delay}`);
+  show(
+    "protocol",
+    `Seed ${config.seed} · ${menu.ticks} ticks of ${menu.tickMs} ms per command · ${1000 / ms} decisions per second. ${planning} ${next}`,
+  );
+  show("guideCadence", `One step advances the model by ${ms} ms.`);
+  const choices = model.timing && model.info ? model.info : planning;
+  show("guideProtocol", `${alignment}${delay} ${choices} The chart shows measured rewards.`);
+  show("rewardWindow", `Reward per ${ms} ms`);
+  el("rewardChart").setAttribute("aria-label", `Measured reward from −1 to +1 per ${ms} ms. ${alignment}${delay}`);
+  show("historyModel", `Model · ${ms} ms`);
+  show("historyReference", `Comparison · ${other} ms`);
+  show("auditFirst", `First ${ms} ms`);
+  show("auditNext", `Next ${ms} ms`);
+  el("save").title = `Download up to ${menu.steps} model decisions and the comparison over the same time`;
+}
+
 function beginScene(info) {
+  setTiming(info);
+  const model = menu.models[config.model];
+  setMotorDelay(config, model, info.delay, info.onset);
+  delayOptions();
+  el("delayBadge").hidden = !config.delay;
+  el("lateScores").hidden = !config.onset && info.name !== "tanks";
+  show("lateHeading", "Mean reward · 10–20 s");
+  show("modelLate", "—");
+  show("controlLate", "—");
+  if (model.timing && studyFor(config.model, model)) el("trialLink").href = studyLink(studyFor(config.model, model));
+  timingLabels();
   scene = info;
   latestPose = [info.scene, info.other];
   stage.setup(info);
@@ -497,7 +784,7 @@ function beginScene(info) {
   show("task", tasks[kind]);
   show(
     "setupInfo",
-    `${info.parameters.toLocaleString("en-US")} weights · ${modeText()} · ${info.sensors} sensors · ${info.motors} motor${info.motors === 1 ? "" : "s"}`,
+    `${info.parameters.toLocaleString("en-US")} weights · ${modeText()} · ${info.sensors} sensors · ${info.motors} motor${info.motors === 1 ? "" : "s"} · ${decisionMs()} ms per command`,
   );
   show(
     "weights",
@@ -509,15 +796,28 @@ function beginScene(info) {
       " " +
       (kind === "quad"
         ? "The quad flies in a three-dimensional room. When the targets differ, the ghost’s target is violet."
-        : "The physics run in a plane. The 3D geometry illustrates that motion.") +
+        : kind === "wheel"
+          ? "The pivot is passive. Spinning the wheel one way pushes the arm the other way. The simulation continues if the arm falls."
+          : kind === "tanks"
+            ? "Water flows through the lower connecting pipe toward the lower level. The violet markers show the comparison levels."
+            : kind === "crane"
+              ? "The motor drives the trolley along a rail. The suspended load can keep swinging after the trolley stops."
+              : kind === "tray"
+                ? "The ball rolls under gravity on a tilting surface. Both trays start with the same target, motor response and wiring."
+                : "The physics run in a plane. The 3D geometry illustrates that motion.") +
       (info.name.startsWith("delayed") ? " The motors receive each command one decision later." : ""),
   );
   show(
-    "protocol",
-    `Seed ${config.seed} · 50 ticks per second · 10 decisions per second. Each round measures 200 commands, including exploration.${menu.tours[config.body] ? " The circuit stops after six visits." : " The next round continues with the same body and memory."}`,
+    "distanceLabel",
+    kind === "cartpole"
+      ? "Pole tilt"
+      : kind === "wheel"
+        ? "Tilt from upright"
+        : kind === "tanks"
+          ? "Combined level error"
+          : "Distance to target",
   );
-  show("distanceLabel", kind === "cartpole" ? "Pole tilt" : "Distance to target");
-  show("targetKey", kind === "cartpole" ? "Upright" : "Target");
+  show("targetKey", ["cartpole", "wheel"].includes(kind) ? "Upright" : "Target");
   show("crashLabel", kind === "cartpole" ? "Falls · model vs comparison" : "Crashes · model vs comparison");
   el("arrivals").hidden = kind !== "quad";
   el("resets").hidden = !["raw_drone", "cartpole", "quad"].includes(kind);
@@ -547,12 +847,13 @@ function begin(ws, info) {
   });
   run.speed = Number(el("speed").value);
   run.visible = !document.hidden;
-  run.reverseAt = ["1", "101"].includes(savedParams.get("reverseAt")) ? Number(savedParams.get("reverseAt")) : null;
   run.pauseAtEnd = el("pauseEnd").checked;
+  beginScene(info);
+  run.reverseAt = reversalStep();
+  replaceUrl();
   show("plannedFlip", run.reverseAt === 1 ? "Motors reverse on start" : "Motors reverse at 10 s");
   el("plannedFlip").hidden = !run.reverseAt;
   ready = true;
-  beginScene(info);
   updateHistory();
   prepareChart();
   for (const id of ["modelMean", "controlMean", "advantage", "reward", "prediction", "crashes", "selection"])
@@ -598,6 +899,7 @@ function connect(options, play = true) {
       if (data.type === "hello") {
         menu = data;
         config = specification(menu, savedParams);
+        setTiming({});
         const requested = savedParams.get("model");
         fillOptions();
         if (requested && requested !== config.model) {
@@ -652,6 +954,11 @@ el("speed").onchange = () => {
   if (run) run.speed = Number(el("speed").value);
 };
 el("ghost").onchange = el("trail").onchange = layers;
+el("delay").onchange = () => restart({ delay: el("delay").checked ? 40 : 0 });
+el("motorDelay").onchange = () => {
+  const setting = el("motorDelay").value;
+  restart(setting === "change" ? { delay: 60, onset: 10 } : { delay: Number(setting), onset: 0 });
+};
 el("reverse").onchange = () => {
   if (!run) return;
   run.reverse = el("reverse").checked;
@@ -746,10 +1053,21 @@ el("save").onclick = () => {
   const comparison = config.reference === "frozen" ? config.model : config.reference;
   const data = {
     config,
+    modelLabel: menu.models[config.model].label,
+    referenceLabel: comparisonName(),
     checkpoint: menu.models[config.model].file,
     referenceCheckpoint: menu.models[comparison]?.file ?? null,
+    calibration: menu.models[config.model].calibration,
+    rewardHistory: menu.models[config.model].rewardHistory ?? null,
+    referenceRewardHistory: menu.models[comparison]?.rewardHistory ?? null,
+    referenceCalibration: menu.models[comparison]?.calibration ?? null,
     tickMs: menu.tickMs,
     ticksPerDecision: menu.ticks,
+    referenceTicksPerDecision: menu.referenceTicks,
+    motorDelayMs: config.delay ?? 0,
+    motorDelayOnsetSeconds: config.onset ?? 0,
+    steps: menu.steps,
+    referenceSteps: (menu.steps * menu.ticks) / menu.referenceTicks,
     round: frames.at(-1).visit + 1,
     body: scene.name,
     initial: firstPose,
@@ -757,7 +1075,9 @@ el("save").onclick = () => {
   };
   const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
   const link = document.createElement("a");
-  link.download = `living-lab-${config.seed}-${config.model}-${data.round}.json`;
+  const delay = config.delay ? `-delay${config.delay}` : "";
+  const onset = config.onset ? `-at${config.onset}s` : "";
+  link.download = `living-lab-${config.seed}-${config.model}${delay}${onset}-${data.round}.json`;
   link.href = url;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
@@ -825,13 +1145,14 @@ function showAudit(data) {
   if (f.number !== data.number) return;
   f.inspection = data;
   const { proposals, outcomes } = data;
+  const ms = decisionMs();
   const values = outcomes.map(([a, b]) => (a + b) / 2);
   const chosen = f.model.chosen;
   const zero = proposals.findIndex((row) => row.every((x) => x === 0));
   const { best, winners, message: comparison } = compareOutcomes(values, chosen);
   show(
     "auditSummary",
-    `${comparison} Each copy started just before this decision and held its command for 200 ms. Scores are the means of both outcomes.`,
+    `${comparison} Each copy started just before this decision and held its command for ${2 * ms} ms. Scores are the means of both outcomes.`,
   );
   const highlights = [
     ["Model choice " + (chosen + 1), values[chosen]],
@@ -846,9 +1167,17 @@ function showAudit(data) {
       return row;
     }),
   );
+  const start = (f.number - 1) * ms;
+  const onset = (config.onset ?? 0) * 1000;
+  const delay =
+    config.delay && start >= onset
+      ? ` Each copy applied the queued command for the first ${config.delay} ms.`
+      : config.onset && start + 2 * ms > onset
+        ? ` The ${config.delay} ms motor delay starts between these outcomes.`
+        : "";
   show(
     "auditCaption",
-    "The original run took just the first 100 ms before choosing again. These extra simulations cannot change it or train the network.",
+    `The live decision covers ${ms} ms.${delay} These extra simulations cannot change the run or train the network.`,
   );
   const order = values.map((_, i) => i).sort((a, b) => values[b] - values[a]);
   el("auditRows").replaceChildren(

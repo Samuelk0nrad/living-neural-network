@@ -70,13 +70,15 @@ def body(name, seed):
     return Tanks(seed) if name == "tanks" else practice_check.body(name, seed)
 
 
-def assess(init, case, recipe, draws, scenarios, mechanisms, make, path, *, interventions):
+def assess(
+    init, case, recipe, draws, scenarios, mechanisms, make, path, *, interventions, configure=selection.configure
+):
     """Run the same action, feedback and delay tests for paired training studies."""
     _, ticks, variant, mode = recipe
     net = choices = None
     if path is not None:
         base = demo.load(path, centered=True)
-        net = selection.configure(base, variant)
+        net = configure(base, variant)
         choices = partial(control_selection.transform, mode=mode)
     row = {"init": init, "case": case, "recipe": recipe}
     for key in scenarios:
