@@ -7,7 +7,7 @@ import numpy as np
 
 from .. import transfer_results
 from ..attention.scale_choice import table
-from . import audit, confirm, selection, study
+from . import audit, confirm, data, selection, study
 
 EXTRA = {"fixed8": "Fixed 8 (CPU)", "adaptive": "Adaptive 8/16 (CPU)"}
 LABELS = {**study.NAMES, **EXTRA}
@@ -125,6 +125,51 @@ def interval(summary, method, ref, **filters):
     return {"gain": float(diff.mean()), "low": float(low), "high": float(high), "wins": int(sum(diff < 0))}
 
 
+def endpoint_test(summary):
+    """Keep the original goal estimate but give it both measured sensor vectors per action."""
+    cfg, values = summary
+    (method,) = [m for m in cfg["observers"] if m in data.METHODS[1:]]
+    observer = cfg["observers"].index(method)
+    lines = [
+        "## Where would perfect movement forecasts help?",
+        "",
+        f"For {LABELS[method]}, replace the predicted readings with the actual",
+        "readings at 80 and 160 ms. Keep the reward estimator and its history",
+        "fixed. No true rewards are supplied until after the choice. This",
+        "offline comparison cannot separate uncertainty about the goal from",
+        "reward information missing in the sensors, such as a crash between",
+        "readings. A negative change in regret favors measured readings.",
+        "",
+        "The last two columns show how often at least one alternative caused",
+        "a fall or crash and what fraction of all missed reward came from",
+        "those sets under the original predictions. A risky alternative can",
+        "be present even if the chosen command was safe. All starts count.",
+        "",
+        table("Body", "Regret", "Measured readings", "Change", "Lower fits", "Risky sets", "Share of regret"),
+        table("---", *(["---:"] * 6)),
+    ]
+    for body in (*cfg["bodies"], None):
+        prediction = by_fit(summary, "menu_regret", method, body=body)
+        measured = by_fit(summary, "endpoint_regret", method, body=body)
+        # This archive field includes a zero for each risky set. Use its unconditional
+        # mean here, unlike the conditional cost returned by by_fit for that field.
+        subset = slice(None) if body is None else cfg["bodies"].index(body)
+        safe = values["no_failure_regret"][:, :, subset, ..., observer].mean()
+        share = max(0, 1 - safe / prediction.mean()) if prediction.mean() else None
+        lines.append(
+            table(
+                transfer_results.NAMES[body] if body else "All seven",
+                f"{prediction.mean():.6f}",
+                f"{measured.mean():.6f}",
+                f"{(measured - prediction).mean():+.6f}",
+                f"{sum(measured < prediction)}/{len(prediction)}",
+                f"{by_fit(summary, 'failure', body=body).mean():.2%}",
+                "—" if share is None else f"{share:.2%}",
+            )
+        )
+    return lines
+
+
 def report(summary):
     cfg, v = summary
     n = len(cfg["inits"])
@@ -240,6 +285,8 @@ def report(summary):
                     transfer_results.NAMES.get(val, val.replace("-", " ").capitalize()), *[f"{a:.6f}" for a in averages]
                 )
             )
+    if phase == "fresh":
+        lines += ["", *endpoint_test(summary)]
     lines += [
         "",
         f"[Full visits]({phase}.md) · [Measured choices](data/{phase}-decisions.json) · [Protocol](protocol.md)",

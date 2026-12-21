@@ -169,6 +169,16 @@ class DecisionAuditTests(TestCase):
         raw = json.loads(json.dumps({**cfg, "runs": records}))
         summary = audit_results.summarize(raw, archive, p)
         self.assertIn("10,752", audit_results.report(summary))
+        self.assertIn(
+            "All seven | 0.020000 | 0.000000 | -0.020000 | 12/12 | 0.00% | 0.00%",
+            audit_results.endpoint_test(summary)[-1],
+        )
+        subset = deepcopy(summary)
+        subset[1]["failure"][:, :, 0] = 0.5
+        subset[1]["no_failure_regret"][:, :, 0, ..., 2] *= 0.25
+        lines = audit_results.endpoint_test(subset)
+        self.assertIn("50.00% | 75.00%", lines[-8])
+        self.assertIn("7.14% | 10.71%", lines[-1])
         for observer, width in product(cfg["observers"], (19, 21)):
             observed = audit_results.by_fit(summary, "menu_regret", observer, width=width)
             np.testing.assert_allclose(observed, np.full(12, cfg["observers"].index(observer) * 0.01))
