@@ -66,29 +66,35 @@ def conditions(case):
     return ("trials", "delayed")
 
 
-def measure(init, case, archives, resume=False):
-    draws = seeds(init)
-    path = archives / f"{case}-{init}.json"
-    family, ticks, variant, mode = CASES[case]
-    if resume and path.is_file():
-        row = json.loads(path.read_text())
-        if row.get("recipe") != list(CASES[case]) or row.get("case") != case or row.get("init") != init:
-            raise ValueError("Incompatible cached controller")
-        return row
+def body(name, seed):
+    return Tanks(seed) if name == "tanks" else practice_check.body(name, seed)
+
+
+def assess(init, case, recipe, draws, scenarios, mechanisms, make, path, *, interventions):
+    """Run the same action, feedback and delay tests for paired training studies."""
+    _, ticks, variant, mode = recipe
     net = choices = None
-    if case != "neutral":
-        base = demo.load(archives / checkpoint(family, init), centered=True)
+    if path is not None:
+        base = demo.load(path, centered=True)
         net = selection.configure(base, variant)
         choices = partial(control_selection.transform, mode=mode)
-    row = {"init": init, "case": case, "recipe": CASES[case]}
-    for key in conditions(case):
-        samples = []
-        for name, seed in product(BODIES, draws):
-            body = Tanks(seed) if name == "tanks" else practice_check.body(name, seed)
-            samples.append(latency_check.rollout(net, body, name, seed, key, ticks, transform=choices))
-        row[key] = samples
-    if case in PRIMARY:
+    row = {"init": init, "case": case, "recipe": recipe}
+    for key in scenarios:
+        row[key] = [
+            latency_check.rollout(net, make(name, seed), name, seed, key, ticks, transform=choices)
+            for name, seed in product(mechanisms, draws)
+        ]
+    if interventions:
         latency_check.interventions(row, net, ticks, draws, transform=choices)
+    return row
+
+
+def measure(init, case, archives):
+    draws = seeds(init)
+    family = CASES[case][0]
+    path = archives / f"{case}-{init}.json"
+    weights = None if case == "neutral" else archives / checkpoint(family, init)
+    row = assess(init, case, CASES[case], draws, conditions(case), BODIES, body, weights, interventions=case in PRIMARY)
     tmp = path.with_suffix(".json.part")
     tmp.write_text(json.dumps(row, allow_nan=False) + "\n")
     tmp.replace(path)
@@ -101,18 +107,17 @@ if __name__ == "__main__":
     phase = parser.add_mutually_exclusive_group()
     phase.add_argument("--train-only", action="store_true")
     phase.add_argument("--reuse", action="store_true")
-    phase.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     choice, _ = control_choice.decide(control_choice.scores(json.loads(control_choice.SOURCE.read_text())))
     if choice != CHOSEN:
         raise ValueError("Selection record differs from the locked candidate")
-    if not (args.reuse or args.resume):
+    if not args.reuse:
         settings = SimpleNamespace(jobs=args.jobs, output=args.archives / "training.json")
         run(settings, [(i, k, args.archives) for i, k in product(INITS, TRAIN)], fit)
     if not args.train_only:
         run(
             args,
-            [(i, k, args.archives, args.resume) for k, i in product(CASES, INITS)],
+            [(i, k, args.archives) for k, i in product(CASES, INITS)],
             measure,
             inits=INITS,
             cases=CASES,

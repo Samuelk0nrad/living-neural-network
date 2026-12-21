@@ -116,11 +116,9 @@ def interventions(row, net, ticks, draws, *, transform=None):
     ]
 
 
-def measure(init, case, archives, resume=False):
+def measure(init, case, archives):
     draws = seeds(init)
     path = archives / f"{case}-{init}.json"
-    if resume and path.is_file():
-        return json.loads(path.read_text())
     _, ticks = CASES[case]
     net = None
     if case != "neutral":
@@ -143,17 +141,14 @@ if __name__ == "__main__":
     phase = parser.add_mutually_exclusive_group()
     phase.add_argument("--train-only", action="store_true", help="Save the 60 numeric checkpoints")
     phase.add_argument("--reuse", action="store_true", help="Use existing weights but recompute all trials")
-    phase.add_argument(
-        "--resume", action="store_true", help="Reuse weights and finished trials in this run's private archive"
-    )
     args = parser.parse_args()
-    if not (args.reuse or args.resume):
+    if not args.reuse:
         settings = SimpleNamespace(jobs=args.jobs, output=args.archives / "training.json")
         run(settings, [(i, k, args.archives) for i, k in product(INITS, CASES) if k != "neutral"], fit)
     if not args.train_only:
         run(
             args,
-            [(i, k, args.archives, args.resume) for k, i in product(CASES, INITS)],
+            [(i, k, args.archives) for k, i in product(CASES, INITS)],
             measure,
             inits=INITS,
             cases=CASES,

@@ -36,14 +36,19 @@ def scores(raw):
         or [(r["case"], r["init"]) for r in raw["runs"]] != list(product(grid.CASES, selection.INITS))
     ):
         raise ValueError("Unexpected selection group")
+    return summarize_runs(raw["runs"], {case: v[1] for case, v in grid.CASES.items()}, latency_selection.seeds)
+
+
+def summarize_runs(records, ticks_by_case, visits):
+    """Use identical paired outcomes for all studies with control_selection.assess."""
     results = {}
-    for case, (_, ticks, _, _) in grid.CASES.items():
-        runs = [r for r in raw["runs"] if r["case"] == case]
+    for case, ticks in ticks_by_case.items():
+        runs = [r for r in records if r["case"] == case]
         for r in runs:
-            draws = latency_selection.seeds(r["init"])
+            draws = visits(r["init"])
             for key in ("trials", "delayed"):
                 transfer_results.validate_visits(r[key], draws, bodies=screen.BODIES)
-                if any(t["proposals"] != 5000 or t["decisions"] * ticks != raw["duration"] for t in r[key]):
+                if any(t["proposals"] != 5000 or t["decisions"] * ticks != command_interval.DURATION for t in r[key]):
                     raise ValueError("Changed planning budget")
             transfer_results.validate_goals(r["goals"], draws)
             if [x["seed"] for x in r["moving"]] != list(draws):

@@ -47,7 +47,16 @@ def delays(init, layout, n, variant):
     return np.random.default_rng([init, 1720, layout]).permuted(rows, axis=1).ravel()
 
 
-def fit(init, variant, *, ticks=4, episodes=4096, epochs=8):
+def fit(
+    init,
+    variant,
+    *,
+    ticks=4,
+    episodes=4096,
+    epochs=8,
+    batch_factory=rank_training.Batch,
+    objective=rank_training.RankLoss,
+):
     """Fit the same two-step predictor, with only the simulated command timing changed."""
     if episodes < 1 or episodes % len(SHAPES):
         raise ValueError("Use equal numbers of episodes for each layout")
@@ -57,10 +66,17 @@ def fit(init, variant, *, ticks=4, episodes=4096, epochs=8):
     for layout in range(len(SHAPES)):
         delay_ticks = delays(init, layout, n, variant)
         labels = reached_branches.labelled(
-            init, layout, n, net.history, variant="future", ticks=ticks, delay_ticks=delay_ticks
+            init,
+            layout,
+            n,
+            net.history,
+            variant="future",
+            ticks=ticks,
+            delay_ticks=delay_ticks,
+            batch_factory=batch_factory,
         )
         rows.append(rank_training.pack_branches(*labels, net.history, zero=True))
-    updates = train(rank_training.RankLoss(net, 60.0), rows, init, epochs=epochs, batch=32)
+    updates = train(objective(net, 60.0), rows, init, epochs=epochs, batch=32)
     return net, updates
 
 

@@ -22,6 +22,7 @@ def labelled(
     continuation="zero",
     ticks=TICKS,
     delay_ticks=None,
+    batch_factory=rank_training.Batch,
 ):
     """Apply the same synthetic reward rule to real observations and all forks."""
     if variant not in ("future", "future-wide", "future-view", "future-view-wide"):
@@ -44,6 +45,7 @@ def labelled(
             continuation=continuation,
             ticks=ticks,
             delay_ticks=delays[slot],
+            batch_factory=batch_factory,
         )
         for slot in range(len(FAMILIES))
     ]

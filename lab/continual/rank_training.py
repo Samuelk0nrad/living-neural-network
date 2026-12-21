@@ -36,13 +36,14 @@ def collect(
     continuation="zero",
     ticks=TICKS,
     delay_ticks=None,
+    batch_factory=Batch,
 ):
     """Keep the original trajectory intact while measuring two held commands at each fork."""
     if horizon < 2 or continuation not in ("zero", "random", "hold"):
         raise ValueError("Expected at least two held steps and a known continuation")
     sensors, motors = shapes[shape_id]
     rng = np.random.default_rng([seed, 30, shape_id, slot])
-    body = Batch(
+    body = batch_factory(
         rng, count, family=FAMILIES[slot], sensors=sensors, motors=motors, ticks=ticks, delay_ticks=delay_ticks
     )
     actions = rng.uniform(-1, 1, (LENGTH, count, motors))
