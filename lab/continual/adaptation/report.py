@@ -274,7 +274,7 @@ def bridge_page(data):
     return lines
 
 
-def body_page(data, *, followup=None):
+def body_page(data, *, followup=None, names=NAMES, column="Training"):
     full = data["driving"]
     scores = full["scores"]
     lines = [
@@ -299,7 +299,7 @@ def body_page(data, *, followup=None):
         ):
             lines.extend(["### " + condition, "", *header("Model", *(BODIES[b] for b in body_group))])
             for k, row in scores.items():
-                lines.append(table(NAMES[k], *(f"{row[prefix + b]:+.4f}" for b in body_group)))
+                lines.append(table(names[k], *(f"{row[prefix + b]:+.4f}" for b in body_group)))
             lines.append("")
     lines.extend(
         [
@@ -318,7 +318,7 @@ def body_page(data, *, followup=None):
     for k, row in scores.items():
         lines.append(
             table(
-                NAMES[k],
+                names[k],
                 *(
                     f"{row[metric]:+.4f}"
                     for metric in (
@@ -343,13 +343,13 @@ def body_page(data, *, followup=None):
             "96 starts for each body. A single visit can have several failures.",
             "The last column counts both halves of the surprise-delay visit.",
             "",
-            *header("Training", "Ordinary", "40 ms", "60 ms", "60 ms begins halfway"),
+            *header(column, "Ordinary", "40 ms", "60 ms", "60 ms begins halfway"),
         ]
     )
     for k, row in full["failures"].items():
         lines.append(
             table(
-                NAMES[k],
+                names[k],
                 *(
                     " / ".join(str(row[prefix + b]) for b in transfer_check.FAILURES)
                     for prefix in ("", "delayed_", "long_", "change_")
