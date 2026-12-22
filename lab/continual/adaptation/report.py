@@ -853,10 +853,122 @@ def interaction_details(data, name, roles, protocol, controls):
     return lines
 
 
+def replication_page(data):
+    main, held, drive = data["fresh"], data["transfer"], data["driving"]
+    k = "fit-cross"
+    check = main["tests"][k]
+    contrast_main = main["contrasts"][k, BASE]
+    repeat = check["attributed"]
+    transfer = results.reliable(held["contrasts"][k, BASE])
+    lines = [
+        "# Does the correction-only result repeat?",
+        "",
+        "These models used training seeds 980–991 and starts 156000–156095.",
+        "The single candidate, Fit cross, lets readings interact only in",
+        "the fitted reward correction. It must beat both Original and the",
+        "same-size Fit local control on the seven main bodies.",
+        "",
+        f"- Passed the primary decision test against Original — **{yn(check['primary'])}**. One-sided sign p = {check['holm']:.5f}.",
+        f"- Also beat the size control under the decision rule — **{yn(repeat)}**.",
+        f"- Retained a negative mean difference after every single omission — **{yn(max(contrast_main['omitting'].values()) < 0)}**.",
+        f"- Passed the independent driving requirements against Original — **{yn(drive['checks'][k, BASE]['promote'])}**.",
+        f"- Passed the separate four-body transfer check against Original — **{yn(transfer)}**.",
+        "",
+        "## Missed reward and full visits",
+        "",
+        "Lower missed reward is better. Higher visit rewards are better.",
+        "Failures count ordinary planar crashes / cart falls / quad crashes.",
+        "Seconds are median GPU training times excluding data and setup.",
+        "",
+        *followup_table(data, drive["scores"]),
+        "",
+        "## Did the improvement extend beyond the reaching arm?",
+        "",
+        "The main test uses 10,752 choices, and the transfer check uses",
+        "6,144 additional choices. Each set uses its own Original visits.",
+        "Intervals use 20,000 paired resamples of twelve training seeds.",
+        "Wins count training pairs with less missed reward. Negative saves",
+        "reward. Omitting the arm is a diagnostic on the other six main bodies.",
+        "",
+        *header("Bodies", "Comparison", "Change [95% interval]", "Wins"),
+    ]
+    for name, group in (("Main seven", main), ("Four transfer", held)):
+        for (role, ref), row in group["contrasts"].items():
+            lines.append(table(name, contrast(role, ref), interval(row), row["lower"]))
+    draws = results.resample(range(12), 9817)
+    by_body = main["scores"][k]["body"]
+    differences = [v - main["scores"][BASE]["body"][b] for b, v in by_body.items() if b != "arm"]
+    omitted = results.estimate(np.mean(differences, axis=0), draws)
+    lines.append(table("Main without arm", contrast(k, BASE), interval(omitted), omitted["lower"]))
+    lines.extend(["", *header("Body", "Original", "Fit local", "Fit cross", "Change vs Original", "Change if omitted")])
+    for name, group in (("Main seven", main), ("Four transfer", held)):
+        change = group["contrasts"][k, BASE]
+        for b, cost in change["body"].items():
+            lines.append(
+                table(
+                    BODIES[b],
+                    *(f"{v['body'][b].mean():.6f}" for v in group["scores"].values()),
+                    f"{cost:+.6f}",
+                    f"{change['omitting'][b]:+.6f}",
+                )
+            )
+        lines.append(
+            table(
+                name,
+                *(f"{v['mean']['menu_regret']:.6f}" for v in group["scores"].values()),
+                f"{change['delta']:+.6f}",
+                "—",
+            )
+        )
+    lines.extend(
+        [
+            "",
+            "## Reward changes when each model drives",
+            "",
+            "Higher is better. Parentheses give winning training pairs out of twelve.",
+            "",
+            *header(
+                "Comparison",
+                "Ordinary [95% interval]",
+                "40 ms [95% interval]",
+                "Protected losses",
+                "More failures",
+                "Visit pass",
+            ),
+        ]
+    )
+    for (role, ref), row in drive["contrasts"].items():
+        c = drive["checks"][role, ref]
+        lines.append(
+            table(
+                contrast(role, ref),
+                *(f"{interval(row[t], 'gain', 5)} ({row[t]['positive']})" for t in ("main", "delayed")),
+                *((", ".join(name_field(b) for b in c[field]) or "—") for field in ("losses", "increased")),
+                yn(c["promote"]),
+            )
+        )
+    lines.extend(
+        [
+            "",
+            "[Replication design](replication-protocol.md) · [Full visits](replication-transfer.md) · [Earlier study](sensors.md)",
+            "",
+            "[Main choices](data/replication-decisions.json) · [Transfer choices](data/replication-transfer.json) · [Training and visits](data/replication.json)",
+            "",
+            LINKS,
+        ]
+    )
+    return lines
+
+
 def pages(summary, raw):
     name = raw["study"]
     if name != "adaptation":
-        page = {"calibration": calibration_page, "sensors": sensor_page, "selection": selection_page}[name]
+        page = {
+            "calibration": calibration_page,
+            "sensors": sensor_page,
+            "selection": selection_page,
+            "replication": replication_page,
+        }[name]
         return {f"{name}.md": page(summary), f"{name}-transfer.md": body_page(summary, followup=name)}
     return {
         "decisions.md": decision_page(summary),

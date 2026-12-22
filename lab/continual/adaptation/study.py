@@ -21,6 +21,11 @@ COHORTS = {
     "calibration": (model.CALIBRATION, (920, 144000, 9219), "calibration"),
     "sensors": (model.INTERACTIONS, (940, 148000, 9409), "sensors"),
     "selection": (model.SELECTION, (960, 152000, 9619), "selection"),
+    "replication": (
+        {k: model.INTERACTIONS[k] for k in ("original", "fit-local", "fit-cross")},
+        (980, 156000, 9817),
+        "replication",
+    ),
 }
 INITS = tuple(range(900, 912))
 BLOCKS, PASSES, BATCH, _ = scale.REGIMES["small"]

@@ -125,7 +125,7 @@ def measure(cfg, model, init, body, folder, controls, protocol, resume):
     return measure_loaded(cfg, model, init, body, folder, models, hashes, resume)
 
 
-def measure_loaded(cfg, model, init, body, folder, models, hashes, resume):
+def measure_loaded(cfg, model, init, body, folder, models, hashes, resume, *, factory=screen.body):
     """Audit the ordered observers with one designated, frozen driver."""
     if tuple(models) != tuple(cfg["observers"]) or hashes.keys() != models.keys():
         raise ValueError("Unexpected decision observers or file identities")
@@ -142,7 +142,9 @@ def measure_loaded(cfg, model, init, body, folder, models, hashes, resume):
     for delay in DELAYS:
         visits, common, results = [], [], []
         for seed in seeds:
-            actual, _, cells = transfer_audit.visit(models, DRIVER, body, seed, delay, inspect=probe, checks=CHECKS)
+            actual, _, cells = transfer_audit.visit(
+                models, DRIVER, body, seed, delay, inspect=probe, checks=CHECKS, factory=factory
+            )
             visits.append(actual)
             common.append([row[0] for row in cells])
             results.append([row[1] for row in cells])

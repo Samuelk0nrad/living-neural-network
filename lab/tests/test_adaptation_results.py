@@ -91,6 +91,25 @@ class ProtocolTests(TestCase):
         self.assertEqual([k for k, c in checks.items() if c["attributed"]], ["select"])
         self.assertEqual(set(evaluate.diagnostic_copies(p).values()), set(checks))
 
+    def test_replication_keeps_extra_choices_and_drivers_separate(self):
+        p = evaluate.Protocol("replication", "original")
+        self.assertEqual(p.allocation, (980, 156000, 9817))
+        self.assertEqual(tuple(p.CASES), ("original", "fit-local", "fit-cross"))
+        self.assertEqual(p.recipes, {k: model.INTERACTIONS[k] for k in p.CASES})
+        main, held = [evaluate.settings(phase, p) for phase in ("decisions", "transfer")]
+        self.assertEqual(main["bodies"] + held["bodies"], p.BODIES)
+        self.assertEqual(held["bodies"], ("tray", "crane", "tanks", "wheel"))
+        self.assertEqual(main["seeds"], held["seeds"])
+        self.assertEqual(len(held["bodies"]) * np.size(held["seeds"]) * len(held["checks"]) * len(held["delays"]), 6144)
+        self.assertEqual(len(set(p.audits.values())), 2)
+        with self.assertRaises(ValueError):
+            evaluate.settings("transfer", evaluate.PROTOCOL)
+        draws = results.resample(p.INITS, p.allocation[2])
+        good = results.estimate([-0.01] * 10 + [0.01] * 2, draws)
+        checks = results.choice_checks(dict.fromkeys(results.comparisons(p), good), p)
+        self.assertTrue(checks["fit-cross"]["attributed"])
+        self.assertEqual(checks["fit-cross"]["holm"], good["p"])
+
     def test_complete_factorial_and_contrasts(self):
         all_settings = set(product((0.01, 0.001), (False, True), (False, True)))
         self.assertEqual({model.CASES[k][:3] for k in model.ADAPTATION}, all_settings)

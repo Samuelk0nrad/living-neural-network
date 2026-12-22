@@ -168,11 +168,11 @@ def probe(models, owner, body, seen, actions, menus, targets, recent_failure, ac
     return [metrics[k] for k in SHARED], rows, measured[driver, 0], rewards[driver, 0]
 
 
-def visit(models, owner, name, seed, delay, *, inspect=probe, checks=CHECKS):
+def visit(models, owner, name, seed, delay, *, inspect=probe, checks=CHECKS, factory=screen.body):
     """Run the unchanged driver for 20 s, recording only offline comparisons at the declared forks."""
     if delay not in audit.DELAYS:
         raise ValueError("Unexpected motor timing")
-    body = screen.body(name, seed)
+    body = factory(name, seed)
     if delay:
         body = timing_check.Delay(body)
     agent = ContextAgent(models[owner], "frozen", seed)
@@ -181,7 +181,7 @@ def visit(models, owner, name, seed, delay, *, inspect=probe, checks=CHECKS):
     actions = np.empty((STEPS, body.motors))
     crashes = np.zeros(STEPS + 1, dtype=int)
     agent.connect(seen.shape[1], body.motors)
-    targets = proxy_targets(name, seed, seen.shape[1] - 1)
+    targets = proxy_targets(name, seed, seen.shape[1] - 1) if name in screen.BODIES else None
     menus = [
         proposal_sampling.transform(m, "radius-square")
         for m in command_interval.proposals(seed, body.motors, TICKS, "budget")

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import file_trials, screen
+from .. import file_trials, motion_check, screen
 from ..attention import motion, scale, transfer_confirm
 from ..decisions import audit, confirm
 from . import model, study
@@ -51,7 +51,8 @@ class Protocol(transfer_confirm.Protocol):
     def audits(self):
         if self.study == "adaptation":
             return DECISIONS
-        return {"decisions": self.source.with_name(self.name + "-decisions.json")}
+        phases = ("decisions", "transfer") if self.study == "replication" else ("decisions",)
+        return {phase: self.source.with_name(f"{self.name}-{phase}.json") for phase in phases}
 
     @property
     def PRIMARY(self):
@@ -118,7 +119,7 @@ def settings(phase, p=PROTOCOL):
         "models": (model.BASE,),
         "inits": p.INITS,
         "observers": observers,
-        "bodies": screen.BODIES,
+        "bodies": tuple(b for b in p.BODIES if b not in screen.BODIES) if phase == "transfer" else screen.BODIES,
         "seeds": seeds,
         "checks": audit.CHECKS,
         "delays": audit.DELAYS,
@@ -161,7 +162,8 @@ def observe(cfg, init, body, folder, old, resume, p=PROTOCOL):
         else:
             role = audit.DRIVER if key == NEW_DRIVER else key
             nets[key], hashes[key] = controller(p, folder, init, role)
-    return audit.measure_loaded(cfg, model.BASE, init, body, folder, nets, hashes, resume)
+    factory = motion_check.body if cfg["phase"] == "transfer" else screen.body
+    return audit.measure_loaded(cfg, model.BASE, init, body, folder, nets, hashes, resume, factory=factory)
 
 
 def decisions(phase, folder, old, inits, jobs, resume, p=PROTOCOL):
@@ -179,7 +181,7 @@ def audits(phase, folder, p=PROTOCOL):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("visit", *DECISIONS))
+    parser.add_argument("phase", choices=("visit", *DECISIONS, "transfer"))
     parser.add_argument("--old", type=Path, default=OLD)
     parser.add_argument("--jobs", type=int, default=1)
     args = study.arguments(parser)

@@ -102,6 +102,8 @@ def comparisons(p=P):
     if p.study == "calibration":
         yield from RECOVERY.items()
         yield "stop-both", "matched"
+    if p.study == "replication":
+        yield "fit-cross", "fit-local"
     if p.study == "selection":
         for candidate, refs in SELECTION_CONTROLS.items():
             for ref in refs:
@@ -140,6 +142,8 @@ def choice_checks(contrasts, p):
         return correction_checks(contrasts)
     if p.study == "sensors":
         return criteria(contrasts, INTERACTION_CONTROLS)
+    if p.study == "replication":
+        return criteria(contrasts, {"fit-cross": ("fit-local",)})
     if p.study == "selection":
         return criteria(contrasts, SELECTION_CONTROLS)
     return criteria(contrasts)
@@ -198,7 +202,7 @@ def decisions(summary, draws, p=P):
         "scores": result,
         "contrasts": contrasts,
         "effects": effects,
-        "tests": {} if is_bridge else choice_checks(contrasts, p),
+        "tests": choice_checks(contrasts, p) if cfg["phase"] == "decisions" else {},
         "common": {k: float(data[k].mean()) for k in audit.COMMON},
     }
 
@@ -257,4 +261,7 @@ def summarize(raw, rows, observations, p=P):
             "bytes": max(r["time"]["peak_bytes"] for r in fits),
             "loss": float(np.mean([r["losses"][-1] for r in fits])),
         }
-    return {"driving": full, "fresh": fresh, "bridge": bridge, "timing": timing, "qualified": qualifies}
+    summary = {"driving": full, "fresh": fresh, "bridge": bridge, "timing": timing, "qualified": qualifies}
+    if "transfer" in observations:
+        summary["transfer"] = decisions(observations["transfer"], draws, p)
+    return summary
