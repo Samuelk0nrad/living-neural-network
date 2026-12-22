@@ -146,6 +146,11 @@ def objective(weights, batch, mode, eye, *, penalty=0.01, strength=60.0, details
     if readout is not None:
         readings = readout(batch, readings)
     predicted = scores(history, past, readings, weights, eye, penalty, exponent=exponent)
+    return pair_loss(predicted, target, motion_loss, strength, forecasts, details)
+
+
+def pair_loss(predicted, target, motion_loss, strength, forecasts, details):
+    """Same absolute reward error and command gap for each training-time readout."""
     error = predicted - target[..., -1].reshape(len(target), 4)
     gap = (error[:, :2] - error[:, 2:]).sum(-1) * 0.25
     loss = motion_loss + 0.5 * (error.square().mean() + strength * gap.square().mean())
@@ -164,6 +169,7 @@ class Trainer:
     def __init__(self, model, device="cuda", dtype=torch.float32, *, pooling="sqrt", step_power=None, twins=None):
         self.model = model
         self.history = model.history
+        self.packed_history = self.history
         self.penalty = model.penalty
         self.mode = getattr(model.dynamics, "mode", "original")
         self.pooling = pooling
@@ -174,12 +180,7 @@ class Trainer:
         if sum((pooling != "sqrt", step_power is not None, twins is not None)) > 1:
             raise ValueError("Change only one trained component per comparison")
         self.twins = twins
-        learned = pooling in ("scalar", "features")
-        size = 1 if pooling == "scalar" else model.weights[-7].size
-        if len(model.weights) != len(model.dynamics.weights) + 7 + int(learned) or (
-            learned and model.weights[-8].shape != (size,)
-        ):
-            raise ValueError("Unexpected reward exponent layout")
+        self.check_layout(model)
         self.device = torch.device(device)
         self.dtype = dtype
         # Keep the fixed multiplier's input alive across graph replays.
@@ -200,6 +201,14 @@ class Trainer:
         self.square = torch.zeros_like(self.vector)
         self.cursor = torch.zeros(1, device=device, dtype=torch.long)
         self.graphs = {}
+
+    def check_layout(self, model):
+        learned = self.pooling in ("scalar", "features")
+        size = 1 if self.pooling == "scalar" else model.weights[-7].size
+        if len(model.weights) != len(model.dynamics.weights) + 7 + int(learned) or (
+            learned and model.weights[-8].shape != (size,)
+        ):
+            raise ValueError("Unexpected reward exponent layout")
 
     def weights(self):
         return [w.view(shape) for w, shape in zip(self.vector.split(self.sizes), self.shapes, strict=True)]
@@ -232,7 +241,7 @@ class Trainer:
         if not data or not schedule or not 0 < rate < np.inf:
             raise ValueError("Expected complete training batches and positive rate")
         fields = 3 if self.twins is None else 4
-        if any(len(b) != fields or b[0].ndim != 3 or b[0].shape[1] != self.history + 1 for b in data):
+        if any(len(b) != fields or b[0].ndim != 3 or b[0].shape[1] != self.packed_history + 1 for b in data):
             raise ValueError("Training data does not match model history")
         lengths = {len(b[0]) for b in data}
         if len(lengths) != 1 or any(any(len(v) != len(b[0]) for v in b) for b in data):

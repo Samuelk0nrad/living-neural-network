@@ -1,0 +1,227 @@
+"""Round 9. Cross-check the differentiable training path against the independent live estimator."""
+
+import importlib.util
+import unittest
+
+import numpy as np
+
+from lab.continual import adaptive_reward, context_learning
+from lab.continual.adaptation import model
+from lab.continual.attention import streams
+
+
+def fixture(recipe):
+    rng = np.random.default_rng(4332)
+    net = model.factory(342, recipe.architecture)
+    for w in [net.readout[2], net.importance[2]]:
+        w[:] = rng.normal(0, 0.19, w.shape)
+    if recipe.features != "plain":
+        net.matrix[:] = rng.normal(0, 0.11, net.matrix.shape)
+    net.penalty = recipe.ridge
+    net.window, net.held = (16, 2) if recipe.window else (8, 0)
+    # Include every cold-start length and a range of non-trivial full histories.
+    memory = rng.normal(size=(64, 18, 7))
+    memory[..., -1] = 1
+    for i in range(18):
+        memory[i, : 18 - i] = 0
+    past = rng.normal(size=(64, 8, 7))
+    past[memory[:, -8:, -1] == 0] = 0
+    return net, memory if recipe.window else memory[:, -8:], past, rng.normal(size=(64, 4, 5))
+
+
+def deployed(net, recipe, memory, past, readings):
+    if recipe.slope:
+        coefficients = net.adjust(memory, past)
+    else:
+        fit = super(context_learning.CalibratedProbe, net).adjust
+        coefficients = adaptive_reward.adjusted(net, memory, past, fit)
+    return net.score(readings, coefficients), (net.last_mix or 0) if recipe.window else 0
+
+
+class FeaturesTests(unittest.TestCase):
+    def test_retaining_more_outcomes_preserves_every_original_example(self):
+        for layout in range(4):
+            path = streams.labelled(342, layout, 8, 32)
+            long, *target = streams.pack(path, 18)
+            short, *expected = streams.pack(path, 8)
+            np.testing.assert_array_equal(long[:, -9:], short)
+            for x, y in zip(target, expected, strict=True):
+                np.testing.assert_array_equal(x, y)
+            np.testing.assert_array_equal(long[:8, :-1, -1].sum(axis=1), [3, 7, 11, 15, 18, 18, 18, 18])
+
+    def test_equal_start_and_capacity(self):
+        for kind in ("local", "cross"):
+            net = model.factory(32, model.CASES[kind].architecture)
+            self.assertEqual(sum(w.size for w in net.weights), 4649)
+            base = model.factory(32, model.BASE)
+            _, memory, past, readings = fixture(model.CASES[kind])
+            self.assertFalse(net.matrix.any())
+            a = net.score(readings[0], net.adjust(memory[3], past[3]))
+            b = base.score(readings[0], base.adjust(memory[3], past[3]))
+            np.testing.assert_array_equal(a, b)
+
+    def test_only_cross_shares_the_instant_between_sensors(self):
+        h = np.random.default_rng(215).normal(size=(2, 4, 3, 24))
+        probe = h.copy()
+        probe[0, 1, 1] += 1
+        for kind in ("local", "cross"):
+            before, after = [model.modulate(x, np.eye(24), kind) for x in (h, probe)]
+            changed = np.any(before != after, axis=-1)
+            expected = np.zeros_like(changed)
+            expected[0, 1, 1 if kind == "local" else slice(None)] = True
+            np.testing.assert_array_equal(expected, changed)
+        np.testing.assert_array_equal(h[:, :, :1], model.modulate(h[:, :, :1], np.eye(24), "cross"))
+
+    def test_renaming_wires_and_queries(self):
+        for kind in ("matched-local", "matched-cross"):
+            recipe = model.CASES[kind]
+            net, memory, past, readings = fixture(recipe)
+            p = [4, 2, 0, 3, 1]
+            for i in (0, 5, 11, 22, 44):
+                a, w = deployed(net, recipe, memory[i], past[i], readings[i])
+                b, v = deployed(
+                    net,
+                    recipe,
+                    memory[i][:, p + [-2, -1]],
+                    past[i][:, [0, 1] + [2 + k for k in p]],
+                    readings[i][::-1, p],
+                )
+                self.assertAlmostEqual(w, v, places=9)
+                np.testing.assert_allclose(a, b[::-1], atol=1e-10, rtol=1e-10)
+
+
+@unittest.skipUnless(importlib.util.find_spec("torch"), "optional training environment required")
+class TrainingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import torch
+
+        from lab.continual.adaptation import training
+        from lab.continual.attention import accelerated
+
+        cls.a, cls.torch, cls.t = accelerated, torch, training
+        cls.addClassCleanup(torch.set_num_threads, torch.get_num_threads())
+        torch.set_num_threads(1)
+        cls.eyes = tuple(torch.eye(n, dtype=torch.float64) for n in (8, 16))
+
+    def test_match_live(self):
+        for case, recipe in model.CASES.items():
+            with self.subTest(case=case):
+                net, memory, past, readings = fixture(recipe)
+                expected, ratios = zip(
+                    *(deployed(net, recipe, *row) for row in zip(memory, past, readings, strict=True)), strict=True
+                )
+                w = self.a.parameters(net, "cpu", self.torch.float64)
+                data = self.a.tensors((memory, past, readings), "cpu", self.torch.float64)
+                result, ratio = self.t.scores(*data, w, recipe, self.eyes)
+                np.testing.assert_allclose(result.detach().numpy(), expected, atol=1e-9, rtol=1e-9)
+                if recipe.window:
+                    np.testing.assert_allclose(ratio.detach().numpy().ravel(), ratios, atol=1e-9, rtol=1e-9)
+                    self.assertTrue(any(0 < x < 1 for x in ratios))
+                    self.assertIn(1, ratios)
+                else:
+                    self.assertIsNone(ratio)
+                if case in ("original", "ridge"):
+                    old = self.a.scores(*data, w, self.eyes[0], recipe.ridge)
+                    self.torch.testing.assert_close(result, old, atol=1e-11, rtol=1e-11)
+
+    def test_differentiates_interior_fit(self):
+        recipe = model.CASES["matched-cross"]
+        net, memory, past, readings = fixture(recipe)
+        w = self.a.parameters(net, "cpu", self.torch.float64)
+        data = self.a.tensors((memory, past, readings), "cpu", self.torch.float64)
+        result, ratio = self.t.scores(*data, w, recipe, self.eyes)
+        i = int(((ratio[:, 0] > 0.05) & (ratio[:, 0] < 0.95)).nonzero()[0].item())
+        self.assertGreater(i, 10)
+        result[i, 0].backward()
+        for value, parameter in zip(net.weights[-8:], w[-8:], strict=True):
+            grad = parameter.grad.numpy()
+            j = np.unravel_index(abs(grad).argmax(), grad.shape)
+            self.assertGreater(abs(grad[j]), 1e-10)
+
+            def observed(delta, value=value, j=j):
+                original = value[j]
+                value[j] += delta
+                score = deployed(net, recipe, memory[i], past[i], readings[i])[0][0]
+                value[j] = original
+                return score
+
+            epsilon = 1e-5
+            fd = (observed(epsilon) - observed(-epsilon)) / (2 * epsilon)
+            self.assertAlmostEqual(grad[j], fd, delta=1e-6 * (1 + abs(fd)))
+
+    def test_mix_boundary_gradients(self):
+        torch = self.torch
+        short = torch.zeros((5, 2), requires_grad=True)
+        long = torch.tensor([[0.0, 0.0], [1, 1], [1, 1], [1, 1], [1, 1]], requires_grad=True)
+        target = torch.tensor([[1.0, 1.0], [-1, -1], [2, 2], [0.2, 0.8], [1, 1]], requires_grad=True)
+        weight = self.t.mix(short, long, target, torch.arange(5)[:, None] < 4)
+        torch.testing.assert_close(weight[:, 0], torch.tensor([0.0, 0.0, 1.0, 0.5, 0.0]))
+        weight.sum().backward()
+        for a in (short, long, target):
+            self.assertTrue(torch.isfinite(a.grad).all())
+            self.assertEqual(a.grad[[0, 1, 2, 4]].abs().sum(), 0)
+            self.assertGreater(a.grad[3].abs().sum(), 0)
+
+    def test_only_real_history_affects_predictions(self):
+        from lab.transfer.model import SCALE
+
+        recipe = model.CASES["matched-cross"]
+        net, *_ = fixture(recipe)
+        weights = self.a.parameters(net, "cpu", self.torch.float64)
+        for layout in range(4):
+            data = streams.pack(streams.labelled(17, layout, 8, 32), 18)
+            groups = self.a.tensors(data, "cpu", self.torch.float64)
+            loss, forecasts, score = self.t.objective(weights, groups, "attention", recipe, self.eyes, details=True)
+            packed, commands, target = data
+            motors = commands.shape[-1]
+            split = motors + target.shape[-1] - 1
+            movements = packed[:, -9:-1, :split]
+            queries = packed[:, -1, None, motors:split] + SCALE * forecasts.detach().numpy()
+            actual = [
+                deployed(net, recipe, record, past, reads)[0]
+                for record, past, reads in zip(packed[:, :-1, split:], movements, queries, strict=True)
+            ]
+            np.testing.assert_allclose(score.detach().numpy(), actual, rtol=1e-8, atol=1e-8)
+
+            # These slots include unseen future labels and movements older than the motion window.
+            history, actions, labels = groups
+            labels = labels + 7
+            history[:, :-9, :split] = 12
+            other, f, s = self.t.objective(
+                weights, (history, actions, labels), "attention", recipe, self.eyes, details=True
+            )
+            self.assertNotEqual(loss.item(), other.item())
+            self.torch.testing.assert_close(f, forecasts, atol=0, rtol=0)
+            self.torch.testing.assert_close(s, score, atol=0, rtol=0)
+
+    def test_layout_reset(self):
+        net = model.factory(32, model.CASES["local"].architecture)
+        cross = model.factory(32, model.CASES["cross"].architecture)
+        trainer = self.t.Trainer(net, model.CASES["local"], device="cpu")
+        with self.assertRaises(ValueError):
+            trainer.reset(cross)
+        with self.assertRaises(ValueError):
+            self.t.Trainer(cross, model.CASES["local"], device="cpu")
+
+    def test_cuda_replay(self):
+        torch = self.torch
+        if not torch.cuda.is_available():
+            self.skipTest("CUDA required")
+        data = streams.labelled(342, 1, 16, 32)
+        plan = [(0, np.arange(i, i + 16)) for i in range(0, 8, 2)]
+        for case, recipe in model.CASES.items():
+            with self.subTest(case=case):
+                packed = [streams.pack(data, 18 if recipe.window else 8)]
+
+                def run(capture, recipe=recipe, packed=packed):
+                    net = model.factory(341, recipe.architecture)
+                    trainer = self.t.Trainer(net, recipe)
+                    trainer.prepare(packed, plan, capture=capture)
+                    trace = trainer.train()
+                    self.assertTrue(np.all(np.isfinite(trace)))
+                    if recipe.features != "plain":
+                        self.assertTrue(np.any(net.matrix))
+                    return np.r_[trace, trainer.vector.detach().cpu().numpy()]
+
+                np.testing.assert_allclose(run(False), run(True), rtol=1e-5, atol=1e-6)
