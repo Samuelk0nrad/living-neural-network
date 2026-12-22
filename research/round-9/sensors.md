@@ -81,6 +81,46 @@ Differences in missed reward against Original. Negative saves reward.
 | Fit cross | -0.00076 | -0.00659 | -0.00051 | +0.00127 | -0.00138 | +0.00013 | +0.00041 |
 | Prior pool | +0.00028 | +0.00933 | +0.00001 | +0.00268 | +0.00042 | -0.00001 | -0.00163 |
 
+## How much does a mistake cost on each body?
+
+These descriptive checks help interpret the absolute differences.
+Random is the expected cost of choosing uniformly from the same
+menu. Tied is the fraction where every choice earned the same
+reward. The last two columns compare mean cost with random choice.
+A negative number means less reward missed than a random choice.
+These are short choices on fixed histories. Random never drives.
+
+| Body | Random | Tied | Original − random | Fit cross − random |
+| --- | ---: | ---: | ---: | ---: |
+| Polar arm | 0.034344 | 0.00% | -0.018568 | -0.019330 |
+| Arm | 0.109652 | 0.00% | -0.039376 | -0.045969 |
+| Planar drone | 0.007893 | 59.11% | +0.000364 | -0.000142 |
+| Cart | 0.019905 | 42.77% | -0.004680 | -0.003409 |
+| Tracker | 0.063336 | 0.00% | -0.034872 | -0.036248 |
+| Quad | 0.000952 | 37.43% | -0.000417 | -0.000291 |
+| Rover | 0.031699 | 0.00% | -0.012003 | -0.011597 |
+
+### How sensitive is the result to the reward scale?
+
+We added this descriptive check after seeing the results. Divide
+each model’s mean missed reward on a body by Random on that body,
+then average the ratios with equal weight per body. A score of
+1 matches random choice. Lower is better. Small denominators can
+magnify small absolute changes. The last two columns leave out
+one body at a time to show that sensitivity. The original
+decision and driving tests still use the simulator’s reward units.
+
+| Bodies | Model | Scaled cost | Change vs Original | Lowest change after omission | Highest change after omission |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Main seven | Original | 0.649228 | — | — | — |
+| Main seven | Local | 0.739948 | +0.090719 | +0.057527 | +0.113176 |
+| Main seven | Cross | 0.723959 | +0.074731 | +0.032118 | +0.091060 |
+| Main seven | Prior local | 0.657735 | +0.008507 | -0.007193 | +0.025079 |
+| Main seven | Prior cross | 0.692525 | +0.043297 | +0.010717 | +0.069356 |
+| Main seven | Fit local | 0.768186 | +0.118958 | +0.091366 | +0.135156 |
+| Main seven | Fit cross | 0.655055 | +0.005826 | -0.015233 | +0.017471 |
+| Main seven | Prior pool | 0.674350 | +0.025122 | +0.006836 | +0.037865 |
+
 [Follow-up design](sensor-protocol.md) · [Transfer and failures](sensors-transfer.md) · [Recorded choices](data/sensors-decisions.json) · [Recorded visits](data/sensors.json)
 
 [Overview](README.md) · [Test design](protocol.md) · [Reproduce](reproduce.md)

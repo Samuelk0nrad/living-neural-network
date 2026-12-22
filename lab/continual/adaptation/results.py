@@ -204,6 +204,10 @@ def decisions(summary, draws, p=P):
         "effects": effects,
         "tests": choice_checks(contrasts, p) if cfg["phase"] == "decisions" else {},
         "common": {k: float(data[k].mean()) for k in audit.COMMON},
+        "menus": {
+            b: {key: float(audit_results.by_fit(summary, key, body=b).mean()) for key in ("flat", "random_regret")}
+            for b in cfg["bodies"]
+        },
     }
 
 

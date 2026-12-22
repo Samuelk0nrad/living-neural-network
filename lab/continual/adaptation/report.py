@@ -845,11 +845,92 @@ def interaction_details(data, name, roles, protocol, controls):
     lines.extend(
         [
             "",
+            *choice_scale(fresh, "fit-select" if name == "selection" else "fit-cross"),
+            "",
             f"[Follow-up design]({protocol}-protocol.md) · [Transfer and failures]({name}-transfer.md) · [Recorded choices](data/{name}-decisions.json) · [Recorded visits](data/{name}.json)",
             "",
             LINKS,
         ]
     )
+    return lines
+
+
+def relative_costs(group):
+    """Scale each body's mean regret by its own random baseline, for interpretation only."""
+    baseline = {b: menu["random_regret"] for b, menu in group["menus"].items()}
+    # A completely tied body cannot define a scale. Never silently omit one.
+    if min(baseline.values()) <= 0:
+        return None
+    return {
+        name: {b: np.mean(row["body"][b]) / cost for b, cost in baseline.items()}
+        for name, row in group["scores"].items()
+    }
+
+
+def choice_scale(primary, key, transfer=None):
+    """Describe how much the scale of native rewards varies, outside the decision tests."""
+    label = NAMES[key]
+    groups = {"Main seven": primary}
+    if transfer is not None:
+        groups["Four transfer"] = transfer
+    lines = [
+        "## How much does a mistake cost on each body?",
+        "",
+        "These descriptive checks help interpret the absolute differences.",
+        "Random is the expected cost of choosing uniformly from the same",
+        "menu. Tied is the fraction where every choice earned the same",
+        "reward. The last two columns compare mean cost with random choice.",
+        "A negative number means less reward missed than a random choice.",
+        "These are short choices on fixed histories. Random never drives.",
+        "",
+        *header("Body", "Random", "Tied", "Original − random", f"{label} − random"),
+    ]
+    for group in groups.values():
+        for body, menu in group["menus"].items():
+            baseline = menu["random_regret"]
+            lines.append(
+                table(
+                    BODIES[body],
+                    f"{baseline:.6f}",
+                    f"{menu['flat']:.2%}",
+                    *(f"{group['scores'][role]['body'][body].mean() - baseline:+.6f}" for role in (BASE, key)),
+                )
+            )
+    lines.extend(
+        [
+            "",
+            "### How sensitive is the result to the reward scale?",
+            "",
+            "We added this descriptive check after seeing the results. Divide",
+            "each model’s mean missed reward on a body by Random on that body,",
+            "then average the ratios with equal weight per body. A score of",
+            "1 matches random choice. Lower is better. Small denominators can",
+            "magnify small absolute changes. The last two columns leave out",
+            "one body at a time to show that sensitivity. The original",
+            "decision and driving tests still use the simulator’s reward units.",
+            "",
+            *header(
+                "Bodies",
+                "Model",
+                "Scaled cost",
+                "Change vs Original",
+                "Lowest change after omission",
+                "Highest change after omission",
+            ),
+        ]
+    )
+    for name, group in groups.items():
+        ratios = relative_costs(group)
+        if ratios is None:
+            lines.append(table(name, "Undefined with a zero random cost", "—", "—", "—", "—"))
+            continue
+        for role, by_body in ratios.items():
+            if role.startswith(evaluate.EQUAL):
+                continue  # Exclude diagnostic copies that never drive.
+            delta = np.array([v - ratios[BASE][b] for b, v in by_body.items()])
+            omitted = (delta.sum() - delta) / (len(delta) - 1)
+            changes = [f"{v:+.6f}" for v in (delta.mean(), omitted.min(), omitted.max())] if role != BASE else ["—"] * 3
+            lines.append(table(name, NAMES[role], f"{np.mean(list(by_body.values())):.6f}", *changes))
     return lines
 
 
@@ -900,7 +981,15 @@ def replication_page(data):
     differences = [v - main["scores"][BASE]["body"][b] for b, v in by_body.items() if b != "arm"]
     omitted = results.estimate(np.mean(differences, axis=0), draws)
     lines.append(table("Main without arm", contrast(k, BASE), interval(omitted), omitted["lower"]))
-    lines.extend(["", *header("Body", "Original", "Fit local", "Fit cross", "Change vs Original", "Change if omitted")])
+    lines.extend(
+        [
+            "",
+            "Wins are paired wins for Fit cross over Original. Change if omitted",
+            "removes that body from its own seven-body or four-body group.",
+            "",
+            *header("Body", "Original", "Fit local", "Fit cross", "Change vs Original", "Wins", "Change if omitted"),
+        ]
+    )
     for name, group in (("Main seven", main), ("Four transfer", held)):
         change = group["contrasts"][k, BASE]
         for b, cost in change["body"].items():
@@ -909,6 +998,7 @@ def replication_page(data):
                     BODIES[b],
                     *(f"{v['body'][b].mean():.6f}" for v in group["scores"].values()),
                     f"{cost:+.6f}",
+                    int((group["scores"][k]["body"][b] < group["scores"][BASE]["body"][b]).sum()),
                     f"{change['omitting'][b]:+.6f}",
                 )
             )
@@ -917,11 +1007,14 @@ def replication_page(data):
                 name,
                 *(f"{v['mean']['menu_regret']:.6f}" for v in group["scores"].values()),
                 f"{change['delta']:+.6f}",
+                change["lower"],
                 "—",
             )
         )
     lines.extend(
         [
+            "",
+            *choice_scale(main, k, held),
             "",
             "## Reward changes when each model drives",
             "",
