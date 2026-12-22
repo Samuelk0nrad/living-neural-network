@@ -7,15 +7,64 @@ What is not written here is forgotten.
 The project lead (the AI that runs the builds) keeps this file up to date: whenever a
 branch is started, parked, measured or closed, and whenever new ideas arrive.
 
-**22 December 2026 · [Round 9](round-9/protocol.md) · learning the value of sensor readings**
+**22 December 2026 · [Round 9](round-9/README.md) · learning the value of sensor readings**
 
-First isolate training with live reward adaptation, then test
-cross-sensor interactions in the same estimator. The first test
-crosses the ridge penalty, window mixing and slope calibration.
-The second compares a feature conditioned on other sensors with
-a same-size model limited to its own channel. Prioritize regret
-on shared decisions. Check whole visits, transfer and failures
-on fresh seeds. Defer the other proposals from Round 8.
+We isolated the two reward questions before starting the other
+proposals from Round 8. Each of five studies uses its own twelve
+training seeds. Within each seed, all treatments see the same
+training examples and updates. Compare choices on identical
+histories first. Then give each controller its own 20-second
+visits, changes in goals, motor reversals and delays. The seven
+main bodies and four transfer bodies remain separate throughout.
+
+- **Training through adaptation.** The [eight combinations](round-9/decisions.md)
+  of penalty, mixing history lengths and slope calibration all
+  use the same live scorer. Matching every setting increased
+  missed reward from 0.023783 to 0.037230. Every fully matched
+  fit lost whole-visit reward at both main timings. Adding
+  [sensor interactions at the same time](round-9/visits.md)
+  did not fix the loss.
+- **How the scorer learns.** Holding the slope and history mixing
+  values fixed during differentiation, while still recalculating
+  them for each decision, [recovered 88% of the loss](round-9/calibration.md).
+  The remaining gap was positive. The correction [often ran at
+  full strength](round-9/saturation.md). [Exchanging learned
+  functions](round-9/swaps.md) attributed most of the loss to the
+  starting reward prediction. Giving the model perfect future
+  readings still left most of the gap.
+- **Matching in reverse.** Using the training rule live on the
+  [same twelve frozen models](round-9/deployment.md) also hurt.
+  Ignoring feedback entirely improved short choices on both groups
+  of bodies. This gives up the ability to respond to a changed
+  objective when reward is the only cue. Ordinary reward fell
+  by 0.04012. Delayed reward rose by 0.01726.
+- **Which sensors interact.** [Conditioning only the correction](round-9/sensors.md)
+  on the other sensors beat a same-size single-sensor comparison
+  on every training pair. Against the smaller Original model it
+  missed the ten-win requirement. An [independent repeat](round-9/replication.md)
+  reduced missed reward by 6.5% with eleven wins. The reaching arm
+  provided 88% of the net gain. All four transfer bodies lost on
+  shared choices. On full visits the ordinary and delayed gains
+  each held for nine seeds. All three ordinary failure counts rose.
+  The benefit from correct ring feedback improved in all twelve
+  pairs in each study. Tray and Crane consistently lost reward.
+- **Which readings matter.** [Learned sensor weights](round-9/selection.md)
+  reduced missed reward by 6.2% when used only in the correction.
+  They beat equal weights in nine pairs. The planned comparison
+  required ten. Full-visit reward improved on seven training pairs
+  at ordinary timing and eight with delay, with more failures on
+  all three mechanisms. [Timing measurements](round-9/selection-times.md)
+  cover the same four layouts for every weighting method.
+
+**Decision.** Keep joint training with eight rewards and penalty
+0.01, and calibrated Adaptive 8/16 with penalty 0.001 at inference
+for this research model. Fit 460 stays the live default. No recipe
+passed both tests. Keep the two correction variants for research.
+The next question is when evidence from recent outcomes justifies
+changing a good starting estimate. Goal inference, self-generated
+practice and transition rewards remain untested in this round.
+
+[Reproduce the studies](round-9/reproduce.md) · [Watch the saved models](round-9/live.md)
 
 **21 December 2026 · [Round 8](round-8/README.md) · learning from alternative actions**
 

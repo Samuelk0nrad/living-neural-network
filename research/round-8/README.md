@@ -11,6 +11,10 @@ comparisons. **Fit 460 remains the live default.**
 · [Try the training recipes and checkpoints in 3D](live.md)
 · [Train a single network](reproduce.md#train-just-one-network-in-two-stages)
 
+[Round 9](../round-9/README.md) follows up on the reward estimate.
+It tests how recent outcomes and interactions between sensor readings
+change the value the network assigns to the same possible futures.
+
 ## One decision in detail
 
 Open the rover example above. The original controller drove the first

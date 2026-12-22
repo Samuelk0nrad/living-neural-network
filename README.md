@@ -6,6 +6,23 @@ tests the same 4,058 weights on eleven simulated bodies. The model
 gets anonymous readings, motor commands and reward. It learns from
 generated physics and uses recent outcomes to adapt during a trial.
 
+**[Round 9](research/round-9/README.md) tests how a model should
+learn from recent rewards and from relationships between sensors.**
+Matching the entire live calculation in training increased missed
+reward by 56.5% on identical choices. Blocking two learning signals
+recovered 88% of that loss in a fresh comparison. The original
+training objective still gave better choices.
+
+Letting sensors interact **only in the temporary reward correction**
+cut missed reward by 6.5% in an independent repeat. The reaching arm
+accounted for 88% of the gain. All four transfer bodies lost ground
+on the same decision test. Fit 460 remains the live default.
+
+[Compare reward learning](http://127.0.0.1:8770/dashboard.html#research?group=adaptationConfirm)
+· [Inspect one decision](http://127.0.0.1:8770/dashboard.html#model?memory=alternatives&round=9&moment=rover-64)
+· [Try the nineteen trained models](research/round-9/live.md)
+· [Reproduce the studies](research/round-9/reproduce.md)
+
 **[Round 8](research/round-8/README.md) asks what happens if the
 model learns from 21 possible commands at the same moment.** We
 trained the same predictors to compare actions and measured both
@@ -55,6 +72,11 @@ orbit, pause with Space and step with →. **Check other commands**
 tries alternatives from the same state on separate simulator copies.
 Each tab runs its own experiment. Try these [viewer](research/round-5/live.md) examples.
 
+- [Try the learned correction on the reaching arm](http://127.0.0.1:8770/live.html?body=arm&model=r9-980-fit-cross&reference=r9-980-original&seed=156000&stop=1)
+- [Try the same two networks on connected tanks](http://127.0.0.1:8770/live.html?body=tanks&model=r9-980-original&reference=r9-980-fit-cross&seed=156000&stop=1)
+- [Compare learned and equal sensor weights](http://127.0.0.1:8770/live.html?body=arm&model=r9-960-fit-select&reference=r9-960-fit-uniform&seed=152000&stop=1)
+- [Compare the live reward calculation with the original training objective](http://127.0.0.1:8770/live.html?body=rover&model=r9-matched&reference=r9-original&seed=140000&stop=1)
+- [Compare cross-sensor learning with its equal-size control](http://127.0.0.1:8770/live.html?body=rover&model=r9-cross&reference=r9-local&seed=140000&stop=1)
 - [Watch the same network before and after goal training](http://127.0.0.1:8770/live.html?body=rover&model=r8-physics&reference=r8-world&seed=110000&stop=1)
 - [Compare all pairs against comparisons with zero drive](http://127.0.0.1:8770/live.html?body=rover&model=r8-pairs&reference=r8-zero&seed=44004&stop=1)
 - [Try the delayed arm with learned movement differences](http://127.0.0.1:8770/live.html?body=polar&model=r8-effects&reference=r8-zero&seed=44004&delay=40&stop=1)
