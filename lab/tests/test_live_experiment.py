@@ -10,6 +10,7 @@ from lab.continual.lifetime import STEPS
 from lab.continual.results import FOLDER, STATIC, read
 from lab.transfer import TICKS
 from lab.watch.experiment import (
+    ADAPTATION,
     ATTENTION,
     DECISIONS,
     MODELS,
@@ -305,11 +306,12 @@ class LiveExperimentTests(unittest.TestCase):
             {m.path for m in MODELS.values()},
             {p for folder in (FOLDER, TRANSFER) for p in folder.glob("*.npz")}
             | set(ATTENTION.rglob("*.npz"))
-            | set(DECISIONS.rglob("*.npz")),
+            | set(DECISIONS.rglob("*.npz"))
+            | set(ADAPTATION.rglob("*.npz")),
         )
         for key in MODELS:
-            if key == "gpu" or key.startswith(("r7-", "r8-")):
-                # Frozen files have dedicated checks in test_live_gpu and test_live_research.
+            if key == "gpu" or MODELS[key].research_id is not None:
+                # Every frozen research file also has a dedicated live replay test.
                 self.assertEqual(routes["models"][key]["slow"], [])
                 continue
             for world in bodies(key):

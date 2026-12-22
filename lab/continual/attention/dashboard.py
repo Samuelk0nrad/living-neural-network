@@ -170,11 +170,14 @@ def confirmed_rows(indexed, protocol, labels, training, candidate="candidate"):
         pairs = np.stack([values[metric].mean(1) for metric in ("main", "delayed")])
         counts = np.array([[failures[p + k] for k in checkpoints.FAILURES] for p in ("", "delayed_")])
         goals = [float(values[field].mean()) for field in ("feedback", "reversal", "moving")]
-        rows[k] = record(labels[k], means, pairs, counts, parameters=training.get(k, training["cpu"]), goals=goals)
+        rows[k] = record(
+            labels[k], means, pairs, counts, parameters=training[k] if k in training else training["cpu"], goals=goals
+        )
     return {"rows": rows, "starts": len(protocol.INITS) * protocol.LIVES, "candidate": candidate}
 
 
 def research():
+    from ..adaptation import dashboard as adaptation
     from ..decisions import dashboard as decisions
     from ..decisions import example
 
@@ -214,6 +217,7 @@ def research():
     example_data["selected"] = screen_data["rows"][screen_data["candidate"]]["demo"]
     return {
         "bodies": {b: transfer_results.NAMES[b] for b in BODIES},
-        "groups": {**new, **groups},
+        "groups": {**adaptation.groups(), **new, **groups},
         "example": example_data,
+        "rewardExamples": adaptation.examples(),
     }

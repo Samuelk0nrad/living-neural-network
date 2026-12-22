@@ -721,7 +721,36 @@ const examples = {
 function modelExample(filter) {
   return valid(filter.memory, Object.keys(examples), "planning");
 }
+const momentName = (body) =>
+  ({ arm: "Reaching arm", tanks: "Connected tanks", tracker: "Tracker", rover: "Rover" })[body];
+function rewardExample(research, f) {
+  if (f.round !== "9" || !research.rewardExamples) return null;
+  const entries = research.rewardExamples;
+  return entries[valid(f.moment, Object.keys(entries), "rover-32")];
+}
+
+function adaptationDetails(model, i) {
+  const a = model.adaptation;
+  if (!a) return "";
+  const percent = (x) => num(x * 100, 1, false) + "%";
+  const values = (title, v) => [title, ...v.map((x) => num(x, 5))];
+  const correction = model.rewards[i].map((x, t) => x - a.prior[i][t]);
+  const weights = [1 - a.long, a.long];
+  const use = weights.flatMap((w, j) =>
+    w > 0
+      ? [
+          `${8 * (j + 1)} outcomes contributed ${percent(w)} of the fit. Calibration kept ${percent(a.factors[j])} of its varying correction.`,
+        ]
+      : [],
+  );
+  return `<details open><summary>How recent rewards changed the estimate</summary>
+    <p>${use.join(" ")} A constant shift can remain even when every command gets the same correction.</p>
+    ${table(["Reward estimate", "80 ms", "160 ms"], [values("Initial estimate", a.prior[i]), values("Correction", correction), values("Final estimate", model.rewards[i])], "How the model corrected the predicted reward")}</details>`;
+}
+
 function alternativePage(d, f, controls) {
+  const reward = d.driver.startsWith("r9-");
+  const location = momentName(d.body);
   const late = f.timing === "late";
   const sample = d[late ? "delayed" : "trials"];
   const observers = Object.fromEntries(entries(sample.observers).map(([k, v]) => [k, v.label]));
@@ -747,7 +776,7 @@ function alternativePage(d, f, controls) {
   const visit = {
     body,
     model: d.driver,
-    reference: key === d.driver ? "r8-zero" : key,
+    reference: key === d.driver ? (reward ? d.selected : "r8-zero") : key,
     seed: d.seed,
     stop: 1,
     ...(late ? { delay: 40 } : {}),
@@ -771,6 +800,7 @@ function alternativePage(d, f, controls) {
         ],
         "Predicted and measured rewards",
       )}
+      ${adaptationDetails(model, i)}
       <details>
         <summary>Changes in ${sample.readings.length} sensor readings</summary>
         ${table(
@@ -791,7 +821,7 @@ function alternativePage(d, f, controls) {
       ${bar(predicted, j)}${bar(measured, j)}
     </button>${j === i ? detail : ""}`;
   };
-  return `${section("One state, 21 possible moves", "Six trained networks see the same rover history. Switch models to see which command each would choose. The simulator measures every alternative from a copy of that state.")}
+  return `${section("One state, 21 possible moves", `${{ 3: "Three", 6: "Six", 12: "Twelve" }[picks.length]} trained networks see the same ${location.toLowerCase()} history. Switch models to see which command each would choose. The simulator measures every alternative from a copy of that state.`)}
     ${controls}
     <div class="toolbar research-tools">
       ${select("observer", "Model", observers, key)}
@@ -810,8 +840,8 @@ function alternativePage(d, f, controls) {
         <div class="choice-row"><span>Command</span><span>Predicted</span><span>Measured</span></div>
         ${order.map(command).join("")}
       </div>
-      ${footnote(`Rover · training seed ${d.init} · start ${d.seed} · decision ${d.step}. Original training drove the rover up to this point. In Live 3D only the main controller follows that history. The ghost drives its own body from the start.`)}
-      <div class="more-notes">${liveLink(visit)}${link("research?group=menuConfirm", "Compare all fresh runs")}${link("notes?file=round-8/stages-protocol.md", "Physics and goal training")}</div>
+      ${footnote(`${location} · training seed ${d.init} · start ${d.seed} · decision ${d.step}. Original training drove the body up to this point. In Live 3D only the main controller follows that history. The ghost drives its own body from the start.`)}
+      <div class="more-notes">${liveLink(visit)}${link(reward ? "research?group=" + (d.group ?? "adaptationConfirm") + "&first=" + (d.roles?.[key] ?? key.slice(3)) + (late ? "&timing=late" : "") : "research?group=menuConfirm", "Compare all fresh runs")}${reward ? link("notes?file=round-9/README.md", "How reward adaptation works") : link("notes?file=round-8/stages-protocol.md", "Physics and goal training")}</div>
     </section>`;
 }
 
@@ -833,10 +863,21 @@ function modelPage(data, f) {
     <div class="more-notes">${link("research?group=" + group + "&timing=" + timing, "Compare full 20-second visits")}${link("model?memory=alternatives&timing=" + timing, "Inspect 21 possible actions")}</div></section>`;
   }
   if (mode === "alternatives" && data.research.example) {
+    const sample = rewardExample(data.research, f);
+    const r = data.research.rewardExamples;
+    const moments = sample
+      ? Object.fromEntries(entries(r).map(([k, x]) => [k, momentName(x.body) + " · decision " + x.step]))
+      : null;
+    const controls = r
+      ? `<div class="toolbar research-tools">
+      ${tabs("Study", "round", { 8: "Action training", 9: "Reward learning" }, sample ? "9" : "8")}
+      ${sample ? select("moment", "Body and decision", moments, sample.body + "-" + sample.step) : ""}
+    </div>`
+      : "";
     return alternativePage(
-      data.research.example,
+      sample || data.research.example,
       f,
-      `<div class="toolbar">${tabs("Model example", "memory", examples, mode)}</div>`,
+      `<div class="toolbar">${tabs("Model example", "memory", examples, mode)}</div>${controls}`,
     );
   }
   const planning = mode === "planning";
@@ -1652,6 +1693,42 @@ const freshStudy = (title, study, text, reference = "control") => ({
 });
 
 const researchViews = {
+  adaptationConfirm: {
+    title: "Round 9 · Learning from recent rewards",
+    round: 9,
+    note: "decisions",
+    text: "All twelve models use the same live update. Matched learns through that update during training. Original trains with eight rewards and a larger penalty. To isolate interaction between sensors, compare Cross with Local, then with Original.",
+  },
+  calibrationConfirm: {
+    title: "Round 9 · How calibration changes learning",
+    round: 9,
+    note: "calibration",
+    text: "Stop matched keeps the slope correction but blocks its learning signal. Stop both also blocks the signal through the history mix. Compare Stop both with Matched to see the recovery, then with Original to see what remains. All use the full rule live.",
+  },
+  sensorConfirm: {
+    title: "Round 9 · Where sensors interact",
+    round: 9,
+    note: "sensors",
+    text: "Prior changes the starting prediction. Fit changes the features used to learn a correction during the visit. A local feature uses its own sensor, Cross uses the others, and Pool uses a summary of all sensors. Each change adds 576 weights.",
+  },
+  selectionConfirm: {
+    title: "Round 9 · Which sensors matter to each other?",
+    round: 9,
+    note: "selection",
+    text: "Select learns a weight for every other sensor. Uniform gives all of them the same weight. Self uses the same number of parameters on one reading. Compare those three with the same prefix to keep the rest of the model fixed.",
+  },
+  replicationConfirm: {
+    title: "Round 9 · Do correction features transfer?",
+    round: 9,
+    note: "replication",
+    text: "Fit cross combines readings only when estimating the temporary reward correction. This repeat uses fresh seeds. Its extra decision test covers the tray, crane, tanks and wheel separately from the seven main bodies.",
+  },
+  deploymentCheck: {
+    title: "Round 9 · What does the live correction buy?",
+    round: 9,
+    note: "deployment",
+    text: "Each pair uses one identical weight file. Live uses both histories, a low penalty and slope calibration. As trained uses eight rewards, the high penalty and the full correction. Prior alone ignores the feedback. High means 0.01 and low means 0.001.",
+  },
   menuConfirm: {
     title: "Round 8 · Do comparisons improve control?",
     round: 8,
@@ -1805,6 +1882,10 @@ function trainingTable(left, right) {
   const time = (v, unit) => (Number.isFinite(v) ? num(v, 2, false) + " " + unit : "—");
   const pair = (label, f) => [label, f(left), f(right)];
   const timing = Object.hasOwn(left.cost, "p99");
+  const selection = left.cost.timingSeed === 960;
+  const timingNote = selection
+    ? " Decision time is the slowest of four layouts at the 99th percentile for fit 960."
+    : " Decision time is the slowest of four layouts at the 99th percentile for fit 341. A dash marks a CPU-trained reference outside this timing test.";
   const rows = [
     pair("Weights", (r) => count(r.weights)),
     pair("Generated lives", (r) => count(r.cost.episodes)),
@@ -1816,8 +1897,8 @@ function trainingTable(left, right) {
   return `<section class="panel research-detail">
     ${figureHead("Training and decision time")}
     ${table(["Measure", left.label, right.label], rows, "Model training cost and controller timing")}
-    ${footnote("GPU time is the median of six fits on an RTX 4080 SUPER. It excludes data generation, setup and testing." + (timing ? " Decision time is the slowest of four layouts at the 99th percentile for fit 341. A dash marks a CPU-trained reference outside this timing test." : ""))}
-    ${timing ? `<div class="more-notes">${link("notes?file=round-7/model-latency.md", "All CPU timings")}</div>` : ""}
+    ${footnote("GPU time is the median of " + (left.cost.fits === 12 ? "twelve" : "six") + " fits on an RTX 4080 SUPER. It excludes data generation, setup and testing." + (timing ? timingNote : ""))}
+    ${timing ? `<div class="more-notes">${link(selection ? "notes?file=round-9/selection-times.md" : "notes?file=round-7/model-latency.md", "All CPU timings")}</div>` : ""}
   </section>`;
 }
 
@@ -1850,6 +1931,24 @@ const fit341 = {
 };
 
 function researchDemo(group, first, ref, delay, rows) {
+  if (researchViews[group].round === 9 && !snapshot && rows[first].demo && rows[ref].demo) {
+    const [body, init, seed] = {
+      adaptationConfirm: ["rover", 900, 140000],
+      replicationConfirm: ["arm", 980, 156000],
+      selectionConfirm: ["arm", 960, 152000],
+    }[group];
+    return (
+      liveLink({
+        body,
+        model: rows[first].demo,
+        reference: rows[ref].demo,
+        seed,
+        stop: 1,
+        ...(delay ? { delay: 40 } : {}),
+      }) +
+      footnote(`A live run of the first training pair, seed ${init}. Each model steers from the same start, ${seed}.`)
+    );
+  }
   if (group === "stagesConfirm" && !snapshot && [first, ref].every((k) => ["physics", "restart"].includes(k))) {
     return (
       liveLink({
@@ -1877,16 +1976,57 @@ function researchDemo(group, first, ref, delay, rows) {
 
 function studyGroup(data, group) {
   const keys = Object.keys(data.research.groups);
-  return valid(group, keys, keys.includes("menuConfirm") ? "menuConfirm" : "files");
+  return valid(
+    group,
+    keys,
+    ["adaptationConfirm", "menuConfirm", "files"].find((k) => keys.includes(k)),
+  );
 }
 
-function decisionPanel(left, right, timing, note) {
+function rewardByBody(left, right, timing) {
+  function breakdown(field, title) {
+    const costs = left.probe[field];
+    if (!costs) return "";
+    return (
+      `<h3>${title}</h3>` +
+      table(
+        ["Body", left.label, right.label, "Difference"],
+        entries(costs).map(([name, v]) => {
+          const x = v[timing],
+            y = right.probe[field][name][timing];
+          return [esc(name), num(x, 6, false), num(y, 6, false), num(x - y, 6)];
+        }),
+        "Reward missed on " + title.toLowerCase(),
+      )
+    );
+  }
+  if (!left.probe.costByBody) return "";
+  return `<details><summary>Reward missed on each body</summary>
+      <p class="dek">Lower is better. Each row uses the same decisions for both models. A larger gap between possible rewards makes a mistake more expensive.</p>
+      ${breakdown("costByBody", "Seven main bodies")}
+      ${breakdown("costByTransfer", "Four transfer bodies")}
+    </details>`;
+}
+
+function decisionPanel(left, right, timing, note, round) {
   const a = left.probe,
     b = right.probe;
   const record = ["coverage", "scoring", "balance"].includes(note)
     ? note + ".md"
     : (note === "reuse" ? "stages" : note) + "-decisions.md";
-  const inspect = `<div class="more-notes">${link("model?memory=alternatives" + (left.demo ? "&observer=" + left.demo : "") + (timing ? "&timing=late" : ""), "Inspect one set of 21 commands")}${link("notes?file=round-8/" + record, "Read the decision study")}</div>`;
+  const exampleLink = (moment, label) =>
+    link(
+      "model?memory=alternatives&round=9" +
+        (moment ? "&moment=" + moment : "") +
+        "&observer=" +
+        left.demo +
+        (timing ? "&timing=late" : ""),
+      label,
+    );
+  const inspect =
+    round === 9
+      ? `<div class="more-notes">${note === "decisions" ? exampleLink("", "Inspect a 21-command decision") : note === "replication" ? exampleLink("arm-32", "Inspect the reaching arm") + exampleLink(timing ? "tanks-64" : "tanks-224", "Inspect the connected tanks") : ""}${link("notes?file=round-9/" + note + ".md", "Read the decision study")}${link("notes?file=round-9/" + (note === "decisions" ? "transfer" : note + "-transfer") + ".md", "All bodies and failures")}</div>`
+      : `<div class="more-notes">${link("model?memory=alternatives" + (left.demo ? "&observer=" + left.demo : "") + (timing ? "&timing=late" : ""), "Inspect one set of 21 commands")}${link("notes?file=round-8/" + record, "Read the decision study")}</div>`;
   if (!a || !b || a.driver !== b.driver)
     return `<section class="panel research-detail">${figureHead("Compare choices from the same state")}${footnote("This test recorded shared decision histories for models with the same GPU architecture. Choose two training methods of the same size and type to compare their decisions.")}${inspect}</section>`;
   const row = (title, key, digits, unit = 1) => {
@@ -1907,6 +2047,18 @@ function decisionPanel(left, right, timing, note) {
       ["Measure", left.label, right.label, "Difference"],
       [
         row("Reward missed", "regret", 6),
+        ...(a.transfer && b.transfer ? [row("Reward missed on four transfer bodies", "transfer", 6)] : []),
+        ...(a.trueEndpoints && b.trueEndpoints ? [row("With true sensor readings", "trueEndpoints", 6)] : []),
+        ...(a.bypass && b.bypass ? [row("Skipping slope calibration", "bypass", 6)] : []),
+        ...(a.uniform || b.uniform
+          ? [
+              [
+                "Select forced to equal weights",
+                ...[a, b].map((probe) => (probe.uniform ? num(probe.uniform[timing], 6, false) : "—")),
+                a.uniform && b.uniform ? num(a.uniform[timing] - b.uniform[timing], 6) : "—",
+              ],
+            ]
+          : []),
         row("Best command chosen", "best", 2, 100),
         ...(a.bestIfDifferent?.[timing] != null && b.bestIfDifferent?.[timing] != null
           ? [row("Best when rewards differ", "bestIfDifferent", 2, 100)]
@@ -1917,6 +2069,10 @@ function decisionPanel(left, right, timing, note) {
       "Short decisions from identical histories",
     )}
     ${footnote(`On the same decisions, choosing uniformly at random would miss ${num(a.randomRegret[timing], 6, false)} reward on average. Choosing zero drive would miss ${num(a.zeroRegret[timing], 6, false)}. All commands tied in ${num((a.flat?.[timing] ?? 0) * 100, 2, false)}% of these decisions. The second best-choice rate excludes those decisions. Both rates count ties for first place and show differences in percentage points. Lower is better on the other measures. Errors compare predicted changes relative to zero drive.`)}
+    ${round === 9 ? footnote("The true-readings check gives the model the actual future sensor values after the choice. It isolates errors left in the reward estimate." + (a.bypass ? " The additional diagnostic uses the same forecasts with slope calibration turned off." : "")) : ""}
+    ${a.transfer ? footnote(`The separate transfer result uses ${count(a.transferCount)} additional choices at the selected timing, equally weighted across the tray, crane, tanks and wheel.`) : ""}
+    ${a.uniform || b.uniform ? footnote("The equal-weights check keeps Select’s trained features and averages all other sensors during scoring. A dash marks a model without learned selection.") : ""}
+    ${round === 9 ? rewardByBody(left, right, timing) : ""}
     ${inspect}
   </section>`;
 }
@@ -1978,6 +2134,16 @@ function trainingPhases({ world, rows, candidate }, timing, standalone = false) 
   </section>`;
 }
 
+function rewardHeadline(left, right) {
+  const x = left.probe.allCost,
+    y = right.probe.allCost;
+  const mean = (v) => num(v.reduce((a, b) => a + b, 0) / v.length, 6, false);
+  const wins = x.filter((v, i) => v < y[i]).length;
+  return `<aside class="explain"><h2>Reward missed on ${count(2 * left.probe.decisions)} identical decisions</h2>
+    <p>${esc(left.label)} missed <strong>${mean(x)}</strong> per decision. ${esc(right.label)} missed <strong>${mean(y)}</strong>. ${esc(left.label)} missed less in ${wins} of ${x.length} paired fits.</p>
+    <p>Lower is better here. This comparison combines both timings. The visit chart and detailed tables below use the selected timing.</p></aside>`;
+}
+
 function researchPage(data, f) {
   const { groups, bodies: labels } = data.research;
   const group = studyGroup(data, f.group);
@@ -1990,7 +2156,7 @@ function researchPage(data, f) {
   const ref = valid(f.ref, alternatives, first === view.reference ? view.first : view.reference);
   const left = rows[first],
     right = rows[ref];
-  const folder = view.round === 8 ? "round-8/" : "round-7/";
+  const folder = `round-${view.round || 7}/`;
   const timing = f.timing === "late" ? "late" : "now",
     i = timing === "late" ? 1 : 0;
   const a = left.pairs[i],
@@ -2006,11 +2172,14 @@ function researchPage(data, f) {
   }));
   const failures = ["Planar crashes", "Cart falls", "Quad crashes"];
   const fresh = !files && a.length === 12;
-  const context = files
-    ? "16 shared starts per body"
-    : fresh
-      ? "Twelve new training runs with eight new starts each"
-      : "Six training runs with four starts each";
+  const frozen = group === "deploymentCheck";
+  const context = frozen
+    ? "Twelve existing files with eight new starts each"
+    : files
+      ? "16 shared starts per body"
+      : fresh
+        ? "Twelve new training runs with eight new starts each"
+        : "Six training runs with four starts each";
   const comparisons = (name, v, w) => [esc(name), num(v), num(w), delta(v - w)];
   const watches = {
     "adaptive-341": "adaptive",
@@ -2039,6 +2208,7 @@ function researchPage(data, f) {
    <button type="button" class="button" id="swap" data-choice="swap" data-value="${esc(ref)}" data-previous="${esc(first)}" aria-label="Swap the two models">⇄</button>
    ${select("ref", "Compare with", options(alternatives, choices), ref)}
   </div>
+  ${view.round === 9 ? rewardHeadline(left, right) : ""}
   <div class="feature research-chart">
     <article class="panel">
       ${figureHead("Reward change by body")}
@@ -2053,18 +2223,18 @@ function researchPage(data, f) {
       <dl class="pairs">
         <div><dt>${esc(left.label)}</dt><dd>${num(average(a))}</dd></div>
         <div><dt>${esc(right.label)}</dt><dd>${num(average(b))}</dd></div>
-        <div><dt>${files ? "Starts won" : "Training runs won"}</dt><dd>${wins} / ${a.length}</dd></div>
+        <div><dt>${files ? "Starts won" : frozen ? "Files ahead" : "Training runs won"}</dt><dd>${wins} / ${a.length}</dd></div>
         <div><dt>Bodies ahead</dt><dd>${changes.filter((r) => r.value > 0).length} / ${changes.length}</dd></div>
       </dl>
-      ${footnote(files ? "Each result describes one saved file on these starts." : fresh ? "Each win compares two freshly trained controllers on the same eight starts. These evaluation starts were held out of the initial selection. Follow-up tests reuse them." : "Each point compares independently trained weights on the same starts. These six runs helped choose what to try next.")}
+      ${footnote(frozen ? "Each win compares two feedback rules on the same frozen weights and the same eight starts. The weights come from the correction replication. The simulator starts are new." : view.round === 9 ? "Each win compares models trained on the same examples and tested on the same eight starts. Each training study uses separate seeds." : files ? "Each result describes one saved file on these starts." : fresh ? "Each win compares two freshly trained controllers on the same eight starts. These evaluation starts were held out of the initial selection. Follow-up tests reuse them." : "Each point compares independently trained weights on the same starts. These six runs helped choose what to try next.")}
       ${play}
     </aside>
   </div>
-  <aside class="explain"><h2>${view.round === 8 ? "How to read this test" : "What did this test tell us?"}</h2><p>${esc(view.text)}${eligible === false ? " No recipe cleared all development checks. The follow-up is exploratory." : ""}</p>
-   <div class="more-notes">${link("notes?file=" + folder + view.note + ".md", "Read the full test")}${view.round === 8 ? link("notes?file=" + designFor(folder + view.note + ".md"), "Read the design") : link("model", "How two-step training works")}${link("notes?file=" + folder + "live.md", "Browse all 3D demos")}</div>
+  <aside class="explain"><h2>${view.round >= 8 ? "How to read this test" : "What did this test tell us?"}</h2><p>${esc(view.text)}${eligible === false ? " No recipe cleared all development checks. The follow-up is exploratory." : ""}</p>
+   <div class="more-notes">${link("notes?file=" + folder + view.note + ".md", "Read the full test")}${view.round >= 8 ? link("notes?file=" + designFor(folder + view.note + ".md"), "Read the design") : link("model", "How two-step training works")}${link("notes?file=" + folder + "live.md", "Browse all 3D demos")}</div>
   </aside>
   ${groups[group].world ? trainingPhases(groups[group], i) : ""}
-  ${view.round === 8 ? decisionPanel(left, right, i, view.note) : ""}
+  ${view.round >= 8 ? decisionPanel(left, right, i, view.note, view.round) : ""}
   <section class="panel research-detail">
    ${figureHead("Where did the models fail?", openData("Save this test"))}
    <p class="dek">Fewer crashes and falls are better. Counts include all restarts across ${starts} visits per body ${i ? "with a 40 ms motor delay" : "with ordinary motors"}.</p>
@@ -2080,19 +2250,32 @@ function researchPage(data, f) {
   </section>
   ${trainingTable(left, right)}
   <section class="panel research-detail">
-   ${figureHead("Scores for every body")}
+   ${figureHead(view.round === 9 ? "Full visits on the seven main bodies" : "Scores for every body")}
    ${table(
      ["Body", left.label, right.label, "Difference"],
      changes.map((r, j) => comparisons(r.title, left.bodies[i][j], right.bodies[i][j])),
      "Reward by body",
    )}
    ${
+     left.transferVisits
+       ? `<h2>Full visits on four transfer bodies</h2>
+   ${footnote("These bodies were absent from training. Their results are separate from the seven-body average above. Higher reward is better.")}
+   ${table(
+     ["Body", left.label, right.label, "Difference"],
+     entries(left.transferVisits).map(([name, v]) => comparisons(name, v[i], right.transferVisits[name][i])),
+     "Full-visit reward on transfer bodies",
+   )}`
+       : ""
+   }
+   ${
      files
        ? ""
-       : `<h2>Separate goal tests</h2>${footnote("These tests always use ordinary motors. The feedback score measures the benefit of receiving the correct rewards.")}
+       : `<h2>Separate goal tests</h2>${footnote(view.round === 9 ? "These tests use ordinary motors. Each feedback score measures the gain from receiving the correct reward for that goal, compared with receiving the reward for reaching the center. A model that ignores reward scores zero on both feedback measures." : "These tests always use ordinary motors. The feedback score measures the benefit of receiving the correct rewards.")}
      ${table(
        ["Measure", left.label, right.label, "Difference"],
-       ["Ring feedback", "After reversal", "Moving goal"].map((n, j) => comparisons(n, left.goals[j], right.goals[j])),
+       ["Ring feedback", "After reversal", "Moving goal", ...(left.goals.length > 3 ? ["Moving feedback"] : [])].map(
+         (n, j) => comparisons(n, left.goals[j], right.goals[j]),
+       ),
        "Changing goals",
      )}`
    }
@@ -2101,9 +2284,38 @@ function researchPage(data, f) {
   <div class="more-notes">${link("notes?file=" + folder + "README.md", "Research notebook")}${link("overview?set=gpu", "Large 341 on 96 fresh starts")}${link("overview?set=adaptive", "Adaptive 341 on 96 fresh starts")}</div>`;
 }
 
-const latestNote = "round-8/README.md";
+const latestNote = "round-9/README.md";
 const notePath = (file) => (file.startsWith("round-") ? file : "round-5/" + file);
 export const notes = {
+  "round-9/README.md": "Round 9 · Where reward learning helped and failed",
+  "round-9/decisions.md": "Reward missed on the same commands",
+  "round-9/visits.md": "Reward and failures across complete visits",
+  "round-9/transfer.md": "Each body, motor delay and goal",
+  "round-9/bridge.md": "Replaying the Round 8 comparison",
+  "round-9/calibration.md": "What happens when we block a learning signal?",
+  "round-9/calibration-transfer.md": "Calibration study by body, delay and goal",
+  "round-9/swaps.md": "Which learned function carries the loss?",
+  "round-9/swap-protocol.md": "How to recombine frozen predictors",
+  "round-9/deployment.md": "What does the live correction buy?",
+  "round-9/deployment-transfer.md": "Fixed weights by body, delay and goal",
+  "round-9/deployment-protocol.md": "Test matching the live rule to training",
+  "round-9/saturation.md": "When does the correction switch off?",
+  "round-9/saturation-protocol.md": "How to check calibration saturation",
+  "round-9/sensors.md": "Where should sensors interact?",
+  "round-9/sensors-transfer.md": "Sensor study by body, delay and goal",
+  "round-9/selection.md": "Which sensors matter to each other?",
+  "round-9/selection-transfer.md": "Sensor weighting by body, delay and goal",
+  "round-9/selection-times.md": "How long sensor weighting takes",
+  "round-9/selection-protocol.md": "How to test learned sensor weighting",
+  "round-9/replication.md": "Do interactions in the correction transfer?",
+  "round-9/replication-transfer.md": "Replication by body, delay and goal",
+  "round-9/replication-protocol.md": "How to repeat the correction test",
+  "round-9/training.md": "Training costs for twelve recipes",
+  "round-9/live.md": "Watch nineteen trained models in Live 3D",
+  "round-9/protocol.md": "Round 9 study design",
+  "round-9/calibration-protocol.md": "How to isolate the effect of calibration",
+  "round-9/sensor-protocol.md": "How to separate sensor interactions",
+  "round-9/reproduce.md": "Reproduce Round 9",
   "round-8/README.md": "Round 8 · What training on alternatives changed",
   "round-8/live.md": "Round 8 · Watch the three checkpoints and six training recipes",
   "round-8/fresh.md": "Do better comparisons carry over to new runs?",
@@ -2319,6 +2531,16 @@ export const notes = {
   "meta.md": "Learning speed during a life",
 };
 function designFor(file) {
+  if (file.startsWith("round-9/")) {
+    if (file.includes("deployment")) return "round-9/deployment-protocol.md";
+    if (file.includes("swap")) return "round-9/swap-protocol.md";
+    if (file.includes("saturation")) return "round-9/saturation-protocol.md";
+    if (file.includes("calibration")) return "round-9/calibration-protocol.md";
+    if (file.includes("replication")) return "round-9/replication-protocol.md";
+    if (file.includes("selection")) return "round-9/selection-protocol.md";
+    if (file.includes("sensor")) return "round-9/sensor-protocol.md";
+    return "round-9/protocol.md";
+  }
   if (file.startsWith("round-8/")) {
     if (file.includes("reuse")) return "round-8/reuse-protocol.md";
     if (file.includes("coverage")) return "round-8/coverage-protocol.md";
@@ -2379,6 +2601,10 @@ export function render(data, hash) {
     : page === "notes" || (page === "experiments" && !study)
       ? "Saved research"
       : "Simulation only";
+  const rewards =
+    (page === "model" && modelExample(filters) === "alternatives" && rewardExample(data.research, filters)) ||
+    (page === "research" && researchViews[studyGroup(data, filters.group)].round === 9) ||
+    (page === "notes" && valid(filters.file, Object.keys(notes), latestNote).startsWith("round-9/"));
   const decisions =
     (page === "research" && researchViews[studyGroup(data, filters.group)].round === 8) ||
     (page === "model" && ["phases", "alternatives"].includes(modelExample(filters))) ||
@@ -2391,7 +2617,7 @@ export function render(data, hash) {
     (page === "overview" && Object.hasOwn(experiments, overviewSet(data, filters))) ||
     (page === "model" && modelExample(filters) === "planning") ||
     (page === "notes" && valid(filters.file, Object.keys(notes), latestNote).startsWith("round-6/"));
-  return `<div class="eyebrow"><span>Round ${decisions ? 8 : research ? 7 : latest ? 6 : 5}</span><span class="slash">/</span><span>${pages[page]}</span><span class="scope">${scope}</span></div>${renderers[page](data, filters)}`;
+  return `<div class="eyebrow"><span>Round ${rewards ? 9 : decisions ? 8 : research ? 7 : latest ? 6 : 5}</span><span class="slash">/</span><span>${pages[page]}</span><span class="scope">${scope}</span></div>${renderers[page](data, filters)}`;
 }
 
 export function noteHref(href, file = "README.md") {
@@ -2415,7 +2641,7 @@ export function noteHref(href, file = "README.md") {
     return `#notes?file=${key}${section ? "&section=" + encodeURIComponent(section) : ""}`;
   }
   if (parts[1] === "research" && url.pathname.endsWith(".md")) return researchLink(parts.slice(2).join("/"));
-  const kind = url.pathname.endsWith("/data") ? "tree" : "blob";
+  const kind = url.pathname.endsWith("/data") || url.pathname.endsWith("/") ? "tree" : "blob";
   return `${repository}/${kind}/main${url.pathname}${url.hash}`;
 }
 export function headingId(text) {
@@ -2498,7 +2724,7 @@ export function downloadData(data, hash) {
   if (page === "model" && modelExample(f) === "planning") return data.planning_decision;
   if (page === "model" && f.memory === "phases")
     return downloadData(data, "#research?group=" + (f.pool === "new" ? "reuseConfirm" : "stagesConfirm"));
-  if (page === "model" && f.memory === "alternatives") return data.research.example;
+  if (page === "model" && f.memory === "alternatives") return rewardExample(data.research, f) || data.research.example;
   if (page === "model" && f.memory === "centered") return data.centered_decision;
   if (page === "model" && f.memory === "rover") return data.rover;
   if (page === "model")
@@ -2586,7 +2812,11 @@ function start(data) {
       params.delete("step");
     }
     if (key === "visit") params.delete("step");
-    if (page === "model" && ["memory", "timing", "observer"].includes(key)) params.delete("command");
+    if (page === "model" && ["memory", "timing", "observer", "round", "moment"].includes(key)) params.delete("command");
+    if (page === "model" && key === "round") {
+      params.delete("observer");
+      params.delete("moment");
+    }
     if (key === "memory" || key === "visit") params.delete("frame");
     if (key === "memory") params.delete("updates");
     if (key === "study") {

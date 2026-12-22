@@ -25,6 +25,9 @@ export function setMotorDelay(trial, model, delay, onset) {
 // Saved weights drive new visits. Study demos use their first evaluation
 // seed. Development comparisons default to start 44004.
 export const researchTrials = {
+  "r9-980-fit-cross": { body: "arm", reference: "r9-980-original", seed: 156000 },
+  "r9-980-original": { body: "tanks", reference: "r9-980-fit-cross", seed: 156000 },
+  "r9-960-fit-select": { body: "arm", reference: "r9-960-fit-uniform", seed: 152000 },
   "r9-matched": { body: "rover", reference: "r9-original", seed: 140000 },
   "r9-ridge-window": { body: "tracker", reference: "r9-original", seed: 140000, delay: 40 },
   "r9-cross": { body: "rover", reference: "r9-local", seed: 140000 },

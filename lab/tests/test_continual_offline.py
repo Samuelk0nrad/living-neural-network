@@ -45,7 +45,7 @@ class OfflineTests(unittest.TestCase):
         cls.page = Contents(cls.html)
 
     def test_inlines_assets_and_preserves_every_module(self):
-        self.assertIn("#notes?file=round-8/reproduce.md", self.page.links)
+        self.assertIn("#notes?file=round-9/reproduce.md", self.page.links)
         self.assertTrue(self.page.assets)
         self.assertTrue(all(url.startswith("data:") for url in self.page.assets))
         self.assertIn((STATIC.parent / "dashboard.css").read_text(), self.html)
@@ -65,7 +65,7 @@ class OfflineTests(unittest.TestCase):
         payload = json.loads(self.page.payload)
         self.assertEqual(payload["study"], json.loads(STATIC.read_text()))
         expected = {p.name: p.read_text() for p in FOLDER.glob("*.md")}
-        for folder in ("round-6", "round-7", "round-8"):
+        for folder in ("round-6", "round-7", "round-8", "round-9"):
             expected.update({f"{folder}/{p.name}": p.read_text() for p in FOLDER.with_name(folder).glob("*.md")})
         self.assertEqual(payload["notes"], expected)
 

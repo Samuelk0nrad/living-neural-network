@@ -178,7 +178,7 @@ async function viewer(t, reverseAt = 101) {
     const start = ui.socket.sent[0];
     const { ticks, steps } = menu.models[start.model];
     const referenceTicks = menu.models[start.reference]?.ticks ?? 5;
-    const pose = { x: 0, angle: 0, pos: [0, 0], hand: [0, 0], puck: [0, 0], target: [0, 0] };
+    const pose = { x: 0, angle: 0, pos: [0, 0], hand: [0, 0], puck: [0, 0], target: [0, 0], levels: [0.2, 0.3] };
     ui.receive({
       type: "ready",
       ticks,
@@ -573,6 +573,9 @@ test("Large 341 has a fixed-weight research trial and links only to matched comp
 
 test("Research presets use real demo requests, paired research notes, and frozen controls", async (t) => {
   const cases = [
+    ["r9-980-fit-cross", "r9-980-original", "arm", "live.md"],
+    ["r9-980-original", "r9-980-fit-cross", "tanks", "live.md"],
+    ["r9-960-fit-select", "r9-960-fit-uniform", "arm", "live.md"],
     ["r9-matched", "r9-original", "rover", "live.md"],
     ["r9-ridge-window", "r9-original", "tracker", "live.md"],
     ["r9-cross", "r9-local", "rover", "live.md"],
@@ -608,7 +611,7 @@ test("Research presets use real demo requests, paired research notes, and frozen
       study: research ? "round-" + id[1] : "round-6",
       report,
       parameters: id === "r7-wide" ? 1075130 : 4073,
-      bodies: ["arm", "cartpole", "tracker", "rover", "polar", "quad", "raw_drone"],
+      bodies: ["arm", "cartpole", "tracker", "rover", "polar", "quad", "raw_drone", "tanks"],
       slow: research || id === "gpu" ? [] : ["neutral"],
       frozen: research
         ? [preferred, ...ids.filter((k) => k !== id && k !== preferred)]
@@ -635,7 +638,15 @@ test("Research presets use real demo requests, paired research notes, and frozen
       model,
       reference,
       body,
-      seed: model.startsWith("r9-") ? 140000 : report === "stages.md" ? 110000 : 44004,
+      seed: model.startsWith("r9-980-")
+        ? 156000
+        : model.startsWith("r9-960-")
+          ? 152000
+          : model.startsWith("r9-")
+            ? 140000
+            : report === "stages.md"
+              ? 110000
+              : 44004,
       method: "frozen",
       ...([
         "r7-wide",

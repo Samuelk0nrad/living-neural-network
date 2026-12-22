@@ -16,6 +16,8 @@ const groups = {
     "r9-matched",
   ],
   "Round 9 · Sensor interactions": ["r9-local", "r9-cross", "r9-matched-local", "r9-matched-cross"],
+  "Round 9 · Correction repeat": ["r9-980-original", "r9-980-fit-local", "r9-980-fit-cross"],
+  "Round 9 · Sensor weighting": ["r9-960-original", "r9-960-fit-self", "r9-960-fit-uniform", "r9-960-fit-select"],
   "Round 7 · Training changes": ["r7-wide", "r7-practice", "r7-direction", "r7-signed"],
   "Round 7 · Model size": ["r7-small", "r7-medium", "r7-attention", "r7-large-attention", "r7-wide-base"],
   "Round 7 · Sensors and goals": ["r7-sensors", "r7-goals", "r7-mirror"],
@@ -38,7 +40,7 @@ for (const [group, keys] of Object.entries(groups)) {
       control: true,
       timing: true,
       latency: true,
-      bodies: ["arm", "polar", "rover", "tracker", "cartpole", "quad", "raw_drone"],
+      bodies: ["arm", "polar", "rover", "tracker", "cartpole", "quad", "raw_drone", "tanks"],
       frozen: [...main, ...demos].filter((r) => r !== id),
       slow: [],
     };
@@ -133,7 +135,7 @@ test("every research preset is selectable and matches its live guide", () => {
   );
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r7-")).length, 7);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r8-")).length, 9);
-  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r9-")).length, 4);
+  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r9-")).length, 7);
   assert.equal(
     researchDemo(menu, trial({ model: "r9-cross", reference: "r9-local" })).href,
     "dashboard.html#notes?file=round-9/live.md",

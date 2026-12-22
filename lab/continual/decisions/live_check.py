@@ -5,6 +5,7 @@ import asyncio
 import json
 from functools import cache
 
+from .. import motion_check
 from ..attention import live_check, transfer_audit
 from . import live_files, stages, study
 
@@ -36,6 +37,7 @@ def trace(key, plan, *, load=None):
         plan["seed"],
         plan["delay"],
         inspect=record,
+        factory=motion_check.body,
         checks=range(transfer_audit.STEPS),
     )
     return {**visit, "trace": steps}

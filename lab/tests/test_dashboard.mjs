@@ -179,7 +179,7 @@ test("every pretraining tab has the right units, inventory and export", () => {
 
 test("the notebook lists every document and resolves real study links", () => {
   const files = readdirSync(new URL(study, import.meta.url)).filter((s) => s.endsWith(".md"));
-  for (const folder of ["round-6", "round-7", "round-8"]) {
+  for (const folder of ["round-6", "round-7", "round-8", "round-9"]) {
     files.push(
       ...readdirSync(new URL("../../research/" + folder + "/", import.meta.url))
         .filter((s) => s.endsWith(".md"))
@@ -715,14 +715,23 @@ test("research compares paired visits, failure counts, movement history and mode
         assert.equal(row.failures[idx].length, 3);
         assert.equal(
           row.pairs[idx].length,
-          ["files", "gpuFiles"].includes(group) ? 16 : group.endsWith("Confirm") ? 12 : 6,
+          ["files", "gpuFiles"].includes(group)
+            ? 16
+            : group.endsWith("Confirm") || group === "deploymentCheck"
+              ? 12
+              : 6,
         );
         const mean = (xs) => xs.reduce((s, n) => s + n, 0) / xs.length;
         assert.ok(Math.abs(mean(row.bodies[idx]) - mean(row.pairs[idx])) < 1e-8);
         const page = view(`#research?group=${group}&first=${f}&timing=${time}`);
         assert.ok(page.includes('value="' + k + '" selected'));
         assert.ok(page.includes("Planar crashes"));
-        if (group.endsWith("Confirm")) {
+        if (group === "deploymentCheck") {
+          assert.match(page, /Twelve existing files with eight new starts each/);
+          assert.match(page, /Files ahead/);
+          assert.doesNotMatch(page, /Twelve new training runs|These six runs/);
+          assert.equal(study.starts, 96);
+        } else if (group.endsWith("Confirm")) {
           assert.match(page, /Twelve new training runs/);
           assert.equal(study.starts, 96);
           assert.doesNotMatch(page, /These six runs/);
@@ -821,7 +830,7 @@ test("decision research only compares short choices on identical histories and u
   assert.equal(Object.keys(menuConfirm.rows).length, 5);
   assert.equal(Object.keys(stagesConfirm.rows).length, 9);
   assert.equal(menus.reference, "zero-" + data.research.example.model);
-  assert.equal(view("#research"), view("#research?group=menuConfirm"));
+  assert.equal(view("#research"), view("#research?group=adaptationConfirm"));
   for (const [group, study] of Object.entries({
     menuConfirm,
     stagesConfirm,
@@ -918,4 +927,162 @@ test("decision research only compares short choices on identical histories and u
   assert.match(mismatch, /Compare choices from the same state/);
   assert.doesNotMatch(mismatch, /Reward gap error/);
   assert.equal(noteHref("../round-8/live.md", "round-7/live.md"), "#notes?file=round-8/live.md");
+});
+
+test("reward studies keep shared decisions apart from driving and link the exact cohorts", () => {
+  const experiments = [
+    ["adaptationConfirm", 12, "matched", "decisions", "protocol"],
+    ["calibrationConfirm", 7, "stop-both", "calibration", "calibration-protocol"],
+    ["sensorConfirm", 8, "fit-cross", "sensors", "sensor-protocol"],
+    ["selectionConfirm", 10, "fit-select", "selection", "selection-protocol"],
+    ["replicationConfirm", 3, "fit-cross", "replication", "replication-protocol"],
+    ["deploymentCheck", 9, "prior", "deployment", "deployment-protocol"],
+  ];
+  for (const [group, size, first, note, design] of experiments) {
+    const study = data.research.groups[group];
+    assert.equal(study.candidate, first);
+    assert.equal(study.reference, "original");
+    assert.equal(Object.keys(study.rows).length, size);
+    for (const [key, row] of Object.entries(study.rows)) {
+      const both = row.probe.allCost.reduce((sum, n) => sum + n, 0) / 12;
+      assert.equal(row.probe.decisions, 5376);
+      assert.equal(row.probe.allCost.length, 12);
+      // The offline dashboard rounds the individual fit and timing means to eight decimals separately.
+      assert.ok(Math.abs((row.probe.regret[0] + row.probe.regret[1]) / 2 - both) <= 1.01e-8);
+      for (const [i, timing] of ["now", "late"].entries()) {
+        const ref = key === "original" ? first : "original";
+        const s = view(`#research?group=${group}&first=${key}&ref=${ref}&timing=${timing}`);
+        assert.match(s, /Round 9/);
+        assert.match(s, /10,752 identical decisions/);
+        assert.ok(s.includes(num(both, 6, false)));
+        assert.ok(s.includes(num(row.probe.trueEndpoints[i], 6, false)));
+        assert.ok(s.includes(`round-9/${note}.md`));
+        assert.ok(s.includes(`round-9/${design}.md`));
+        assert.match(s, /Moving feedback/);
+        assert.equal(row.goals.length, 4);
+        assert.ok(s.includes(num(row.goals[3])));
+        if (group === "deploymentCheck") {
+          assert.match(s, /same frozen weights/);
+          if (key === "prior") assert.deepEqual([row.goals[0], row.goals[3]], [0, 0]);
+          assert.doesNotMatch(s, /GPU training time|Twelve new training runs/);
+        } else {
+          assert.match(s, /median of twelve fits/);
+        }
+        if (group === "selectionConfirm") {
+          assert.match(s, /99th percentile for fit 960/);
+          assert.match(s, /round-9\/selection-times.md/);
+          assert.ok(s.includes(num(row.cost.p99, 2, false) + " ms"));
+          assert.doesNotMatch(s, /fit 341/);
+        }
+        assert.doesNotMatch(s, /Follow-up tests reuse them|Inspect one set of 21 commands|training seed 341/);
+        if (group === "replicationConfirm") {
+          for (const moment of ["arm-32", i ? "tanks-64" : "tanks-224"])
+            assert.ok(
+              s.includes(`round=9&amp;moment=${moment}&amp;observer=${row.demo}${i ? "&amp;timing=late" : ""}`),
+            );
+        }
+        assert.equal(s.includes("Skipping slope calibration"), group === "calibrationConfirm");
+        assert.equal(s.includes("3,072 additional choices"), ["replicationConfirm", "deploymentCheck"].includes(group));
+        assert.match(s, /Reward missed on each body/);
+        assert.match(s, /Full visits on four transfer bodies/);
+        assert.deepEqual(Object.keys(row.transferVisits), ["Tray", "Crane", "Tanks", "Wheel"]);
+        for (const values of Object.values(row.transferVisits)) assert.ok(s.includes(num(values[i])));
+        for (const [field, score, count] of [
+          ["costByBody", "regret", 7],
+          ["costByTransfer", "transfer", 4],
+        ]) {
+          const costs = Object.values(row.probe[field] ?? {});
+          if (!row.probe[score]) {
+            assert.equal(costs.length, 0);
+            continue;
+          }
+          assert.equal(costs.length, count);
+          for (const values of costs) assert.ok(s.includes(num(values[i], 6, false)));
+          assert.ok(Math.abs(costs.reduce((sum, v) => sum + v[i], 0) / count - row.probe[score][i]) < 1.01e-8);
+        }
+        if (row.probe.transfer) assert.ok(s.includes(num(row.probe.transfer[i], 6, false)));
+        assert.equal(
+          s.includes("Select forced to equal weights"),
+          group === "selectionConfirm" && (key.endsWith("select") || ref.endsWith("select")),
+        );
+        if (row.probe.uniform) assert.ok(s.includes(num(row.probe.uniform[i], 6, false)));
+        if (row.demo && study.rows[ref].demo) {
+          const start = { adaptationConfirm: 140000, replicationConfirm: 156000, selectionConfirm: 152000 }[group];
+          assert.ok(
+            s.includes(
+              `model=${row.demo}&amp;reference=${study.rows[ref].demo}&amp;seed=${start}&amp;stop=1${i ? "&amp;delay=40" : ""}`,
+            ),
+          );
+        } else {
+          assert.doesNotMatch(s, /href="live\.html\?/);
+        }
+      }
+    }
+  }
+  assert.equal(view("#notes"), view("#notes?file=round-9/README.md"));
+  assert.equal(noteHref("../round-9/live.md", "round-8/live.md"), "#notes?file=round-9/live.md");
+  assert.ok(
+    noteHref("../../lab/continual/adaptation/", "round-9/reproduce.md").endsWith(
+      "/tree/main/lab/continual/adaptation/",
+    ),
+  );
+  assert.match(view("#notes?file=round-9/sensors-transfer.md"), /round-9\/sensor-protocol.md/);
+  assert.match(view("#notes?file=round-9/calibration-transfer.md"), /round-9\/calibration-protocol.md/);
+});
+
+test("reward examples show the history, adjustment and commands for all four bodies", () => {
+  const cases = data.research.rewardExamples;
+  const base = "#model?memory=alternatives&round=9";
+  assert.equal(Object.keys(cases).length, 16);
+  assert.deepEqual(new Set(Object.values(cases).map((e) => e.body)), new Set(["rover", "tracker", "arm", "tanks"]));
+  assert.equal(view(base + "&moment=invalid&command=no"), view(base));
+  assert.equal(view(base + "&observer=constructor"), view(base));
+  assert.ok(
+    view("#research?group=adaptationConfirm&first=cross&timing=late").includes(
+      "round=9&amp;observer=r9-cross&amp;timing=late",
+    ),
+  );
+  assert.equal(downloadData(data, base), cases["rover-32"]);
+  for (const [moment, record] of Object.entries(cases)) {
+    const page = base + "&moment=" + moment;
+    assert.equal(downloadData(data, page), record);
+    const repeat = ["arm", "tanks"].includes(record.body);
+    assert.equal(record.driver, repeat ? "r9-980-original" : "r9-original");
+    assert.equal(record.selected, repeat ? "r9-980-fit-cross" : "r9-matched");
+    assert.equal(record.init, repeat ? 980 : 900);
+    assert.equal(record.seed, repeat ? 156000 : 140000);
+    assert.ok([32, 64, 128, 224].includes(record.step));
+    for (const [field, timing] of [
+      ["trials", "now"],
+      ["delayed", "late"],
+    ]) {
+      const sample = record[field];
+      assert.equal(Object.keys(sample.observers).length, repeat ? 3 : 12);
+      for (const [key, observer] of Object.entries(sample.observers)) {
+        const url = page + "&observer=" + key + "&timing=" + timing;
+        const html = view(url);
+        assert.match(html, /Round 9/);
+        assert.match(html, /How recent rewards changed the estimate/);
+        assert.equal(html.match(/data-choice="command"/g).length, 21);
+        const j = observer.chosen;
+        assert.ok(html.includes('data-value="' + j + '" aria-pressed="true"'));
+        for (const [i, v] of observer.adaptation.prior[j].entries()) {
+          assert.ok(html.includes(num(v, 5)));
+          assert.ok(html.includes(num(observer.rewards[j][i] - v, 5)));
+        }
+        assert.ok(
+          html.includes(
+            "body=" +
+              record.body +
+              "&amp;model=" +
+              record.driver +
+              "&amp;reference=" +
+              (key === record.driver ? record.selected : key),
+          ),
+        );
+        assert.ok(html.includes("start " + record.seed + " · decision " + record.step));
+        assert.ok(!html.includes("NaN"));
+      }
+    }
+  }
 });

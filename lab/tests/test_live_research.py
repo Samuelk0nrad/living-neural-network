@@ -9,6 +9,7 @@ from unittest.mock import patch
 import numpy as np
 
 from lab.continual import command_interval, control_selection, motion_check
+from lab.continual.adaptation import live_files as adaptation_files
 from lab.continual.attention import live_files, trust
 from lab.continual.context import ContextAgent
 from lab.continual.decisions import live_files as decision_files
@@ -43,13 +44,15 @@ class ResearchViewerTests(unittest.TestCase):
         self.assertEqual(routes["defaultModel"], "candidate")
         self.assertEqual(models["gpu"]["frozen"], ["adaptive", "candidate"])
         start = list(models).index("gpu") + 1
-        self.assertEqual(list(models)[start : start + len(PAIRS)], list(live_files.SPECS))
+        studies = [*adaptation_files.SPECS, *live_files.SPECS, *decision_files.SPECS]
+        self.assertEqual(list(models)[start : start + len(studies)], studies)
+        other_studies = adaptation_files.SPECS.keys() | decision_files.SPECS.keys()
         self.assertEqual(set(live_files.SPECS), set(PAIRS))
         self.assertEqual(len({models[key]["group"] for key in PAIRS}), 4)
         previous = {"adaptive", "candidate", "selected"}
         for key, row in models.items():
             self.assertTrue(set(PAIRS).isdisjoint(row["slow"]))
-            if key in decision_files.SPECS:
+            if key in other_studies:
                 continue
             if key not in PAIRS:
                 self.assertTrue({"group", "report", "parameters", "research"}.isdisjoint(row))
@@ -67,9 +70,7 @@ class ResearchViewerTests(unittest.TestCase):
                 self.assertEqual((row["ticks"], row["steps"], row["sampling"]), (4, 250, "radius-square"))
                 self.assertEqual(row["slow"], [])
                 self.assertEqual(row["frozen"][0], PAIRS[key])
-                self.assertCountEqual(
-                    row["frozen"], (set(PAIRS) - {key}) | previous | {"gpu"} | set(decision_files.SPECS)
-                )
+                self.assertCountEqual(row["frozen"], (set(PAIRS) - {key}) | previous | {"gpu"} | other_studies)
                 with self.assertRaises(ValueError):
                     Experiment(model=key, reference=PAIRS[key], method="slow")
                 with self.assertRaises(ValueError):

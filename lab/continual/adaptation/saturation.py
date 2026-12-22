@@ -35,8 +35,8 @@ def classify(short, long, mix):
     return 2 if short == long == 1 else 1
 
 
-def measure(net, memory, past, totals, costs=()):
-    """Reconstruct calibration from the exact prior, history mask and last live mixture."""
+def windows(net, memory, past):
+    """Reconstruct both possible final fractions before applying the live mixing weight."""
     sensors = memory.shape[1] - 2
     gain, _ = net._gain(past, sensors)
     factors = []
@@ -48,6 +48,11 @@ def measure(net, memory, past, totals, costs=()):
         factors.append(context_learning.fraction(base, rewards, net.variant))
         if width == net.history:
             stats = (1, np.std(base), np.std(rewards))
+    return factors, stats
+
+
+def measure(net, memory, past, totals, costs=()):
+    factors, stats = windows(net, memory, past)
     totals[classify(*factors, net.last_mix)] += (*stats, *costs)
 
 
