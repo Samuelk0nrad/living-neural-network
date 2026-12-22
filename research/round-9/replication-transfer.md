@@ -87,7 +87,7 @@ second half of the ordinary tank visit. These are separate tests.
 | Fit local | +0.6915 | +1.0941 | +0.5257 | +0.4262 | +0.1504 | +0.1885 | +0.3991 | +0.5545 |
 | Fit cross | +0.7494 | +1.1445 | +0.4878 | +0.4511 | +0.1771 | +0.2981 | +0.4857 | +0.5608 |
 
-## Paired goal changes from Original
+## Paired changes on each goal
 
 Both runs start with the same generated body and the same sequence
 of possible commands. On Ring the goal is a fixed distance from the
@@ -97,15 +97,17 @@ reaching the center. The first score minus the second tells us how
 much the correct feedback helped. On Reversed the target changes
 sign halfway through a visit. All five scores use the last ten seconds.
 
-Subtract Original for each fit before averaging. A positive
-change is better. Brackets give descriptive 95% intervals from
+Each row subtracts the second score from the first within each
+seed before averaging. A positive change is better. Brackets give
+descriptive 95% intervals from
 20,000 paired resamples of twelve training seeds. Parentheses
 count fits with a higher score. These are secondary outcomes.
 
-| Training | Ring | Ring feedback | Reversed | Moving | Moving feedback |
+| Comparison | Ring | Ring feedback | Reversed | Moving | Moving feedback |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Fit local | +0.07202 [+0.05201, +0.09335] (12) | +0.07727 [+0.05524, +0.09954] (12) | +0.11360 [+0.08776, +0.13601] (12) | +0.02265 [+0.00147, +0.04553] (7) | +0.01874 [-0.00401, +0.04374] (7) |
-| Fit cross | +0.12996 [+0.11188, +0.15132] (12) | +0.12766 [+0.10593, +0.15172] (12) | +0.07569 [+0.05045, +0.09986] (11) | +0.04756 [+0.02099, +0.07326] (10) | +0.04541 [+0.01740, +0.07214] (10) |
+| Fit local vs Original | +0.07202 [+0.05201, +0.09335] (12) | +0.07727 [+0.05524, +0.09954] (12) | +0.11360 [+0.08776, +0.13601] (12) | +0.02265 [+0.00147, +0.04553] (7) | +0.01874 [-0.00401, +0.04374] (7) |
+| Fit cross vs Original | +0.12996 [+0.11188, +0.15132] (12) | +0.12766 [+0.10593, +0.15172] (12) | +0.07569 [+0.05045, +0.09986] (11) | +0.04756 [+0.02099, +0.07326] (10) | +0.04541 [+0.01740, +0.07214] (10) |
+| Fit cross vs Fit local | +0.05794 [+0.03914, +0.07676] (12) | +0.05039 [+0.02727, +0.07302] (11) | -0.03792 [-0.05168, -0.02599] (0) | +0.02491 [+0.00795, +0.04231] (10) | +0.02668 [+0.00810, +0.04567] (10) |
 
 ## Crashes and falls
 

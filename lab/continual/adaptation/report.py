@@ -337,7 +337,7 @@ def body_page(data, *, followup=None, names=NAMES, column="Training"):
     lines.extend(
         [
             "",
-            f"## Paired goal changes from {names[BASE]}",
+            "## Paired changes on each goal",
             "",
             "Both runs start with the same generated body and the same sequence",
             "of possible commands. On Ring the goal is a fixed distance from the",
@@ -347,21 +347,19 @@ def body_page(data, *, followup=None, names=NAMES, column="Training"):
             "much the correct feedback helped. On Reversed the target changes",
             "sign halfway through a visit. All five scores use the last ten seconds.",
             "",
-            f"Subtract {names[BASE]} for each fit before averaging. A positive",
-            "change is better. Brackets give descriptive 95% intervals from",
+            "Each row subtracts the second score from the first within each",
+            "seed before averaging. A positive change is better. Brackets give",
+            "descriptive 95% intervals from",
             "20,000 paired resamples of twelve training seeds. Parentheses",
             "count fits with a higher score. These are secondary outcomes.",
             "",
-            *header(column, "Ring", "Ring feedback", "Reversed", "Moving", "Moving feedback"),
+            *header("Comparison", "Ring", "Ring feedback", "Reversed", "Moving", "Moving feedback"),
         ]
     )
-    for k in scores:
-        if k == BASE:
-            continue
-        paired = full["contrasts"][k, BASE]
+    for (k, ref), paired in full["contrasts"].items():
         lines.append(
             table(
-                names[k],
+                f"{names[k]} vs {names[ref]}",
                 *(
                     f"{interval(paired[m], 'gain', 5)} ({paired[m]['positive']})"
                     for m in ("ring", "feedback", "reversal", "moving", "moving_benefit")
