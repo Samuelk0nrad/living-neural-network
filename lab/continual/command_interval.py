@@ -40,7 +40,8 @@ def proposals(seed, motors, ticks, mode, *, visit=0):
 
 def visit(model, body, seed, ticks, mode, *, transform=None):
     """Run a full 20 s visit. Dump no state from the simulator into the model."""
-    agent = ContextAgent(model, "frozen", seed)
+    factory = getattr(model, "make_agent", None)
+    agent = ContextAgent(model, "frozen", seed) if factory is None else factory(seed)
     before = np.append(body.observation, 0.0)
     agent.connect(len(before), body.motors)
     initial_crashes = body.crashes

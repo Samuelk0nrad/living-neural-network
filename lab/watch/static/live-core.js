@@ -25,6 +25,16 @@ export function setMotorDelay(trial, model, delay, onset) {
 // Saved weights drive new visits. Study demos use their first evaluation
 // seed. Development comparisons default to start 44004.
 export const researchTrials = {
+  "r10-original": { body: "arm", reference: "r10-prior", seed: 170000 },
+  "r10-prior": { body: "tanks", reference: "r10-original", seed: 170000 },
+  "r10-switch-value": { body: "rover", reference: "r10-original", seed: 170000 },
+  "r10-sequence-value": { body: "tracker", reference: "r10-original", seed: 170000, delay: 40 },
+  "r10-relative-regret": { body: "cartpole", reference: "r10-original", seed: 170000 },
+  "r10-sequence-margin": { body: "polar", reference: "r10-original", seed: 170000 },
+  "r10-relative-direction": { body: "arm", reference: "r10-original", seed: 170000, delay: 40 },
+  "r10-switch-win": { body: "rover", reference: "r10-original", seed: 170000, delay: 40 },
+  "r10-rank": { body: "cartpole", reference: "r10-noisy", seed: 180000 },
+  "r10-noisy": { body: "rover", reference: "r10-rank", seed: 180000, delay: 40 },
   "r9-980-fit-cross": { body: "arm", reference: "r9-980-original", seed: 156000 },
   "r9-980-original": { body: "tanks", reference: "r9-980-fit-cross", seed: 156000 },
   "r9-960-fit-select": { body: "arm", reference: "r9-960-fit-uniform", seed: 152000 },
@@ -56,7 +66,7 @@ export function researchDemo(menu, trial) {
   const model = [trial.model, trial.reference].map((id) => menu.models[id]).find((m) => m?.research);
   if (!model) return null;
   const report = /^[a-z0-9-]+\.md$/.test(model.report) ? model.report : "README.md";
-  const study = ["round-8", "round-9"].includes(model.study) ? model.study : "round-7";
+  const study = ["round-8", "round-9", "round-10"].includes(model.study) ? model.study : "round-7";
   const weights = model.parameters?.toLocaleString("en-US");
   const heavy =
     trial.body === "quad" && [trial.model, trial.reference].every((id) => menu.models[id]?.parameters >= 1_000_000);

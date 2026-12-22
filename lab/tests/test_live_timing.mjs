@@ -89,7 +89,7 @@ async function viewer(t, reverseAt = 101) {
   const html = readFileSync(new URL("../watch/static/live.html", import.meta.url), "utf8");
   const ui = Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [id, new Element()]));
   ui.speed.value = "1";
-  ui.example.options = [...html.matchAll(/<option value="(timing\w*|latency|gpu|r[789]-[\w-]+)"/g)].map(
+  ui.example.options = [...html.matchAll(/<option value="(timing\w*|latency|gpu|r(?:[789]|10)-[\w-]+)"/g)].map(
     ([, value]) => ({
       value,
     }),
@@ -285,11 +285,11 @@ test("quick trials restart the pair and clear delay when disabled or leaving Tim
   const ui = await viewer(t);
   ui.begin();
   assert.deepEqual(
-    ui.example.options.map((o) => o.value).filter((value) => !/^r[789]-/.test(value)),
+    ui.example.options.map((o) => o.value).filter((value) => !/^r(?:[789]|10)-/.test(value)),
     ["gpu", "latency", "timing", "timingDelay"],
   );
   assert.equal(ui.example.options.find((item) => item.value === "gpu").disabled, true);
-  assert.ok(ui.example.options.filter((item) => /^r[789]-/.test(item.value)).every((item) => item.disabled));
+  assert.ok(ui.example.options.filter((item) => /^r(?:[789]|10)-/.test(item.value)).every((item) => item.disabled));
   ui.example.value = "timing";
   ui.example.onchange();
   assert.deepEqual(ui.begin(), {
@@ -573,6 +573,16 @@ test("Large 341 has a fixed-weight research trial and links only to matched comp
 
 test("Research presets use real demo requests, paired research notes, and frozen controls", async (t) => {
   const cases = [
+    ["r10-original", "r10-prior", "arm", "live.md"],
+    ["r10-prior", "r10-original", "tanks", "live.md"],
+    ["r10-switch-value", "r10-original", "rover", "live.md"],
+    ["r10-sequence-value", "r10-original", "tracker", "live.md"],
+    ["r10-relative-regret", "r10-original", "cartpole", "live.md"],
+    ["r10-sequence-margin", "r10-original", "polar", "live.md"],
+    ["r10-relative-direction", "r10-original", "arm", "live.md"],
+    ["r10-switch-win", "r10-original", "rover", "live.md"],
+    ["r10-rank", "r10-noisy", "cartpole", "live.md"],
+    ["r10-noisy", "r10-rank", "rover", "live.md"],
     ["r9-980-fit-cross", "r9-980-original", "arm", "live.md"],
     ["r9-980-original", "r9-980-fit-cross", "tanks", "live.md"],
     ["r9-960-fit-select", "r9-960-fit-uniform", "arm", "live.md"],
@@ -599,7 +609,7 @@ test("Research presets use real demo requests, paired research notes, and frozen
   ];
   const ids = [...new Set([...cases.flatMap(([k, r]) => [k, r]), "candidate", "gpu"])];
   for (const id of ids) {
-    const research = /^r[789]-/.test(id);
+    const research = /^r(?:[789]|10)-/.test(id);
     const [, preferred, , report] = cases.find(([key]) => key === id) ?? [id, "adaptive", "", "scale.md"];
     menu.models[id] = {
       ...menu.models.variable,
@@ -608,7 +618,7 @@ test("Research presets use real demo requests, paired research notes, and frozen
       label: id + " label",
       info: id + " description",
       group: id.startsWith("r8-") ? "Round 8 · Training on alternatives" : "Round 7 · Training changes",
-      study: research ? "round-" + id[1] : "round-6",
+      study: research ? "round-" + id.slice(1, id.indexOf("-")) : "round-6",
       report,
       parameters: id === "r7-wide" ? 1075130 : 4073,
       bodies: ["arm", "cartpole", "tracker", "rover", "polar", "quad", "raw_drone", "tanks"],
@@ -623,7 +633,7 @@ test("Research presets use real demo requests, paired research notes, and frozen
   });
   const ui = await viewer(t);
   ui.begin();
-  const options = ui.example.options.filter((o) => /^r[789]-/.test(o.value));
+  const options = ui.example.options.filter((o) => /^r(?:[789]|10)-/.test(o.value));
   assert.deepEqual(
     options.map((o) => o.value),
     cases.map(([id]) => id),
@@ -638,15 +648,19 @@ test("Research presets use real demo requests, paired research notes, and frozen
       model,
       reference,
       body,
-      seed: model.startsWith("r9-980-")
-        ? 156000
-        : model.startsWith("r9-960-")
-          ? 152000
-          : model.startsWith("r9-")
-            ? 140000
-            : report === "stages.md"
-              ? 110000
-              : 44004,
+      seed: model.startsWith("r10-")
+        ? ["r10-rank", "r10-noisy"].includes(model)
+          ? 180000
+          : 170000
+        : model.startsWith("r9-980-")
+          ? 156000
+          : model.startsWith("r9-960-")
+            ? 152000
+            : model.startsWith("r9-")
+              ? 140000
+              : report === "stages.md"
+                ? 110000
+                : 44004,
       method: "frozen",
       ...([
         "r7-wide",
@@ -657,6 +671,10 @@ test("Research presets use real demo requests, paired research notes, and frozen
         "r8-original",
         "r9-ridge-window",
         "r9-matched-cross",
+        "r10-sequence-value",
+        "r10-relative-direction",
+        "r10-switch-win",
+        "r10-noisy",
       ].includes(model)
         ? { delay: 40 }
         : {}),
@@ -700,4 +718,48 @@ test("Research presets use real demo requests, paired research notes, and frozen
   assert.equal(ui.learn.disabled, false);
   assert.equal(ui.modelLabel.textContent, "Model");
   assert.equal(ui.trialLink.href, "dashboard.html#overview?set=adaptive&body=rover");
+});
+
+test("the inspector distinguishes centered ranks, two-step means and legacy sums", async (t) => {
+  const ui = await viewer(t);
+  ui.begin({ steps: 3 });
+  ui.animate(0);
+  const variants = [
+    { scoreKind: "rank", correctionFraction: 0.125, rankAdjustment: 0.02, longFraction: 0.75 },
+    { scoreKind: "mean", correctionFraction: 0.625, longFraction: 0.75 },
+    {},
+  ];
+  for (const [i, details] of variants.entries()) {
+    const next = frame(i + 1, 4, i === 1 ? 21 : 19);
+    Object.assign(next.model, { prediction: -0.75 }, details);
+    ui.receive(next);
+    ui.animate((i + 1) * 80);
+  }
+  assert.equal(ui.status.textContent, "Paused");
+  for (const [i, details] of variants.entries()) {
+    ui.cursor.value = String(i + 1);
+    ui.cursor.oninput();
+    const relative = details.scoreKind === "rank";
+    assert.equal(ui.predictionLabel.textContent, relative ? "Base forecast" : "Predicted reward");
+    assert.equal(ui.prediction.textContent, "−0.750");
+    assert.match(ui.plans.children[0].title, [/rank score$/, /mean predicted reward$/, /total predicted reward$/][i]);
+    assert.match(ui.planNote.textContent, [/relative to the other options/, /highest mean/, /highest total/][i]);
+    assert.equal(ui.rewardMix.hidden, i === 2);
+    if (i < 2) assert.match(ui.rewardMix.textContent, relative ? /12.50%.*adjustment \+0.02000/ : /62.50%/);
+    ui.audit.onclick();
+    const count = i === 1 ? 21 : 19;
+    ui.receive({
+      type: "inspection",
+      number: i + 1,
+      proposals: Array(count).fill([0]),
+      outcomes: Array(count).fill([0, 0]),
+    });
+    assert.equal(ui.auditPrediction.textContent, relative ? "Rank score" : "Predicted mean");
+    assert.equal(ui.auditRows.children[0].children[2].textContent, i === 2 ? "+0.0500" : "+0.1000");
+  }
+  ui.save.onclick();
+  const saved = JSON.parse(await ui.download.text());
+  assert.equal(saved.frames[0].model.scoreKind, "rank");
+  assert.equal(saved.frames[0].model.rankAdjustment, 0.02);
+  assert.equal(saved.frames[1].model.correctionFraction, 0.625);
 });

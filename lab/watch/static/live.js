@@ -556,8 +556,19 @@ function instruments(info) {
 
 function updateDetails(f) {
   const m = f.model;
-  el("rewardMix").hidden = !Object.hasOwn(m, "longFraction");
-  if (Object.hasOwn(m, "longFraction")) {
+  el("rewardMix").hidden = !Object.hasOwn(m, "longFraction") && !Object.hasOwn(m, "correctionFraction");
+  if (Object.hasOwn(m, "correctionFraction")) {
+    const percent = 100 * m.correctionFraction;
+    const fraction =
+      percent > 0 && percent < 0.01 ? "<0.01" : percent < 100 && percent > 99.99 ? ">99.99" : percent.toFixed(2);
+    const adjustment = m.rankAdjustment ? ` Added rank adjustment ${signed(m.rankAdjustment, 5)}.` : "";
+    show(
+      "rewardMix",
+      m.scoreKind === "rank"
+        ? `Chosen command · ${fraction}% weight on the correction before ranking.${adjustment}`
+        : `All commands · ${fraction}% weight on the correction. The remaining weight goes to the initial estimate.`,
+    );
+  } else if (Object.hasOwn(m, "longFraction")) {
     const long = Math.round(100 * m.longFraction);
     show(
       "rewardMix",
@@ -588,12 +599,24 @@ function updateDetails(f) {
   }
   show("selection", `Choice ${m.chosen + 1} of ${m.count}`);
   const ranks = m.adjusted || m.scores;
-  show(
-    "planNote",
-    m.adjusted
-      ? "These scores include a cost for large commands when past forecasts were inaccurate. Check other commands to see the raw reward predictions."
-      : `Each bar shows the predicted reward over two commands (${2 * decisionMs()} ms). The model chose the highest total.`,
-  );
+  const unit = m.adjusted
+    ? "adjusted rank score"
+    : m.scoreKind === "rank"
+      ? "rank score"
+      : m.scoreKind === "mean"
+        ? "mean predicted reward"
+        : "total predicted reward";
+  chart.setAttribute("aria-label", `Each proposed command’s ${unit}`);
+  let note = `Each bar shows the predicted reward over two commands (${2 * decisionMs()} ms). The model chose the highest total.`;
+  if (m.adjusted) {
+    note =
+      "These scores include a cost for large commands when past forecasts were inaccurate. Check other commands to see the raw reward predictions.";
+  } else if (m.scoreKind === "rank") {
+    note = `Bars rank commands relative to the other options. The highest score wins. Base forecast shows the original model’s corrected reward estimate for the next ${decisionMs()} ms.`;
+  } else if (m.scoreKind === "mean") {
+    note = `Each bar shows the mean predicted reward over two commands (${2 * decisionMs()} ms). The model chose the highest mean.`;
+  }
+  show("planNote", note);
   if (chart.children.length !== m.count) {
     chart.replaceChildren(
       ...m.scores.map(() => {
@@ -608,7 +631,7 @@ function updateDetails(f) {
   ranks.forEach((v, i) => {
     const node = chart.children[i];
     node.className = i === m.chosen ? "selected" : "";
-    node.title = `Command ${i + 1} · ${signed(v, 5)} ${m.adjusted ? "adjusted rank score" : "total predicted reward"}`;
+    node.title = `Command ${i + 1} · ${signed(v, 5)} ${unit}`;
     node.firstChild.style.height = `${hi === lo ? 100 : (100 * (v - lo)) / (hi - lo)}%`;
   });
 }
@@ -702,6 +725,7 @@ function result(f, fromHistory = false) {
   show("progress", f.step + " / " + menu.steps);
   show("crashes", `${a.crashes} vs ${b.crashes}`);
   show("reward", signed(a.reward, 3));
+  show("predictionLabel", a.scoreKind === "rank" ? "Base forecast" : "Predicted reward");
   show("prediction", signed(a.prediction, 3));
   show("decisionMode", a.explore ? "Exploring" : a.count + " proposals");
   el("reversal").hidden = !f.reversed;
@@ -878,6 +902,7 @@ function begin(ws, info) {
   prepareChart();
   for (const id of ["modelMean", "controlMean", "advantage", "reward", "prediction", "crashes", "selection"])
     show(id, "—");
+  show("predictionLabel", "Predicted reward");
   show("plans", "Waiting for the first command.");
   show("planNote", "");
   show("decisionMode", "Waiting");
@@ -1201,13 +1226,16 @@ function showAudit(data) {
     "auditCaption",
     `The live decision covers ${ms} ms.${delay} These extra simulations cannot change the run or train the network.`,
   );
+  show("auditPrediction", f.model.scoreKind === "rank" ? "Rank score" : "Predicted mean");
+  // Older controllers send sums. Round 10 sends two-step means or ranking scores.
+  const divisor = f.model.scoreKind ? 1 : 2;
   const order = values.map((_, i) => i).sort((a, b) => values[b] - values[a]);
   el("auditRows").replaceChildren(
     ...order.map((i) => {
       const row = document.createElement("tr");
       row.classList.toggle("selected", i === chosen);
       row.classList.toggle("best", winners[i] && !winners.every(Boolean));
-      const prediction = f.model.scores ? signed(f.model.scores[i] / 2, 4) : "—";
+      const prediction = f.model.scores ? signed(f.model.scores[i] / divisor, 4) : "—";
       const text = [
         String(i + 1) + (i === chosen ? " · chosen" : ""),
         proposals[i].map((v) => signed(v, 2)).join(" / "),

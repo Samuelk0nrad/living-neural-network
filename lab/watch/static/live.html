@@ -22,6 +22,24 @@
               <option value="gpu">Large 341 vs Adaptive 341 · rover</option>
               <option value="adaptive">Adaptive 341 vs fit 460 · rover</option>
             </optgroup>
+            <optgroup label="Round 10 · Experimental controls">
+              <option value="r10-original">Original vs prior · reaching arm</option>
+              <option value="r10-prior">Prior vs original · connected tanks</option>
+            </optgroup>
+            <optgroup label="Round 10 · Experimental models">
+              <option value="r10-switch-value">Switch by value · rover</option>
+              <option value="r10-sequence-value">Sequence by value · delayed tracker</option>
+              <option value="r10-relative-regret">Relative ranking · cart and pole</option>
+            </optgroup>
+            <optgroup label="Round 10 · Experimental follow-ups">
+              <option value="r10-sequence-margin">Sequence by margin · telescoping arm</option>
+              <option value="r10-relative-direction">Relative direction · delayed arm</option>
+              <option value="r10-switch-win">Switch by wins · delayed rover</option>
+            </optgroup>
+            <optgroup label="Round 10 · Experimental repeat">
+              <option value="r10-rank">Rank vs Noisy · cart and pole</option>
+              <option value="r10-noisy">Noisy vs Rank · delayed rover</option>
+            </optgroup>
             <optgroup label="Round 9 · Learning reward">
               <option value="r9-980-fit-cross">Sensor correction · reaching arm</option>
               <option value="r9-980-original">Sensor correction · connected tanks</option>
@@ -298,7 +316,7 @@
             <div class="motors" id="motors"></div>
             <dl class="estimate">
               <div id="forecast">
-                <dt>Predicted reward</dt>
+                <dt id="predictionLabel">Predicted reward</dt>
                 <dd id="prediction">—</dd>
               </div>
               <div>
@@ -329,7 +347,7 @@
                   <tr>
                     <th>Choice</th>
                     <th>Motor commands</th>
-                    <th>Predicted mean</th>
+                    <th id="auditPrediction">Predicted mean</th>
                     <th id="auditFirst">First command</th>
                     <th id="auditNext">Next command</th>
                     <th>Actual mean</th>

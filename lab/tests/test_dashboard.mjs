@@ -2,8 +2,18 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 
-import { downloadData, nav, noteHref, notes, pages, parseRoute, render } from "../watch/static/dashboard.js";
+import {
+  availableNotes,
+  downloadData,
+  nav,
+  noteHref,
+  notes,
+  pages,
+  parseRoute,
+  render,
+} from "../watch/static/dashboard.js";
 import { markdown } from "../watch/static/markdown.js";
+import { researchTrials } from "../watch/static/live-core.js";
 import { bars, bodies, generated, labBodies, num, rule, tasks } from "../watch/static/study-ui.js";
 
 const get = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -186,11 +196,12 @@ test("the notebook lists every document and resolves real study links", () => {
         .map((file) => folder + "/" + file),
     );
   }
-  assert.deepEqual(files.sort(), Object.keys(notes).sort());
+  if (data.trust) files.push(...round10Notes());
+  assert.deepEqual(files.sort(), Object.keys(availableNotes(data)).sort());
   for (const file of files) {
     const html = view(`#notes?file=${file}`);
     assert.ok(html.includes(`data-file="${file}"`));
-    const rendered = markdown(get((file.startsWith("round-") ? "../../research/" : study) + file));
+    const rendered = markdown(get((file.includes("/") ? "../../research/" : study) + file));
     assert.match(rendered, /<h2>/);
     assert.doesNotMatch(rendered, /<h1>|<script>/);
     for (const [, raw] of rendered.matchAll(/href="([^"]+)"/g)) {
@@ -830,7 +841,7 @@ test("decision research only compares short choices on identical histories and u
   assert.equal(Object.keys(menuConfirm.rows).length, 5);
   assert.equal(Object.keys(stagesConfirm.rows).length, 9);
   assert.equal(menus.reference, "zero-" + data.research.example.model);
-  assert.equal(view("#research"), view("#research?group=adaptationConfirm"));
+  assert.equal(view("#research"), view(data.trust ? "#research?group=trust" : "#research?group=adaptationConfirm"));
   for (const [group, study] of Object.entries({
     menuConfirm,
     stagesConfirm,
@@ -1019,7 +1030,7 @@ test("reward studies keep shared decisions apart from driving and link the exact
       }
     }
   }
-  assert.equal(view("#notes"), view("#notes?file=round-9/README.md"));
+  assert.equal(view("#notes"), view("#notes?file=" + (data.trust ? "round-10/README.md" : "round-9/README.md")));
   assert.equal(noteHref("../round-9/live.md", "round-8/live.md"), "#notes?file=round-9/live.md");
   assert.ok(
     noteHref("../../lab/continual/adaptation/", "round-9/reproduce.md").endsWith(
@@ -1084,5 +1095,225 @@ test("reward examples show the history, adjustment and commands for all four bod
         assert.ok(!html.includes("NaN"));
       }
     }
+  }
+});
+
+function round10Notes() {
+  return [
+    ...readdirSync(new URL("../../research/round-10/", import.meta.url))
+      .filter((s) => s.endsWith(".md"))
+      .map((s) => "round-10/" + s),
+    "external/when-to-trust-feedback.md",
+  ];
+}
+
+function sampleTrust() {
+  const base = {
+    label: "Original",
+    primary: false,
+    main: 0.015,
+    shuffle: 0.015,
+    transfer: 0.012,
+    wins: 0,
+    pass: null,
+    reward: 0.3,
+    delayed: 0.2,
+    ordinaryWins: 0,
+    delayedWins: 0,
+    cable: 0.2,
+    reversal: -0.07,
+    failures: { raw_drone: 15, quad: 8, cartpole: 2 },
+    checks: { main: false, delayed: false, promote: false, losses: [], increased: [] },
+  };
+  return {
+    fits: 12,
+    starts: 96,
+    decisions: 10752,
+    transfer: 6144,
+    notes: round10Notes(),
+    methods: {
+      original: base,
+      prior: { ...base, label: "Prior alone" },
+      "switch-value": { ...base, label: "Switch", primary: true, pass: false, shuffle: 0.02 },
+      "sequence-value": { ...base, label: "Sequence", primary: true, pass: false },
+      "relative-regret": {
+        ...base,
+        label: "Relative ranking",
+        primary: true,
+        main: 0.01491,
+        shuffle: 0.01486,
+        transfer: 0.01201,
+        wins: 11,
+        pass: true,
+        reward: 0.302,
+        delayed: 0.196,
+        ordinaryWins: 8,
+        delayedWins: 6,
+        cable: 0.1,
+        reversal: 0.07,
+        failures: { raw_drone: 14, quad: 9, cartpole: 2 },
+        checks: { ...base.checks, increased: ["quad"], losses: ["moving_benefit"] },
+      },
+      "sequence-margin": { ...base, label: "Sequence margin" },
+      "switch-win": { ...base, label: "Switch by wins" },
+      "relative-direction": { ...base, label: "Relative direction" },
+      "relative-residual": { ...base, label: "Relative residual", checks: { ...base.checks, promote: true } },
+    },
+  };
+}
+
+test("Round 10 separates missed reward, history pairing, driving, cable and ordinary failures", () => {
+  const trust = sampleTrust();
+  const current = { ...data, trust };
+  const page = render(current, "#research");
+  assert.match(render(current, "#overview"), /href="#research\?group=trust"/);
+  assert.equal(page, render(current, "#research?group=trust&first=relative-regret"));
+  for (const invalid of ["original", "__proto__", "%3Cscript%3E", "not-a-controller"]) {
+    assert.equal(page, render(current, "#research?group=trust&first=" + invalid + "&ref=prior"));
+  }
+  assert.equal(downloadData(current, "#research"), trust);
+  assert.equal(downloadData(current, "#research?group=trust&first=prior"), trust);
+  assert.equal(page.match(/<h1>/g).length, 1);
+  assert.match(page, /Round 10/);
+  assert.match(page, /Relative ranking vs Original/);
+  assert.match(page, /gap to the best command shrank by 0.60%/);
+  assert.match(page, /Passed the decision test/);
+  assert.match(page, /Did not pass the driving checks/);
+  assert.match(page, /The live default is unchanged/);
+  assert.match(page, /10,752 decisions and 6,144 transfer decisions/);
+  assert.match(page, /96 starts per body/);
+  assert.match(page, /Reassigning history missed less reward/);
+  assert.match(page, /Moving target feedback/);
+  assert.match(page, /More failures<\/strong> · Quadcopter/);
+  for (const n of ["11 / 12", "8 / 12", "6 / 12"]) assert.ok(page.includes(n));
+  const measure = (label) => page.split('scope="row">' + label + "</th>")[1].split("</tr>")[0];
+  assert.equal(measure("Seven main bodies"), '<td>0.014910</td><td>0.015000</td><td class="up">−0.000090</td>');
+  assert.equal(measure("Reassigned history"), '<td>0.014860</td><td>0.015000</td><td class="up">−0.000140</td>');
+  assert.match(measure("Four transfer bodies"), /class="down">\+0.000010/);
+  assert.match(measure("Ordinary motors"), /class="up">\+0.00200/);
+  assert.match(measure("40 ms motor delay"), /class="down">−0.00400/);
+  assert.match(measure("Reversed goal · final 10 s"), /class="up">\+0.14000/);
+  assert.match(measure("Cable · 64 commands"), /class="down">−0.10000/);
+  assert.match(measure("Planar drone crashes"), /class="up">−1/);
+  assert.match(measure("Quadcopter crashes"), /class="down">\+1/);
+  assert.match(measure("Cart and pole falls"), /class="">0/);
+  const control = render(current, "#research?group=trust&first=switch-value");
+  assert.match(control, /The original pairing missed less reward/);
+  assert.match(control, /Did not pass the decision test/);
+  const exploratory = render(current, "#research?group=trust&first=relative-residual");
+  assert.match(exploratory, /Outside the primary test/);
+  assert.match(exploratory, /Passed the driving checks/);
+  assert.match(exploratory, /The live default is unchanged/);
+  assert.doesNotMatch(exploratory, /href="live\.html\?/);
+  const older = { ...current, trust: undefined };
+  assert.equal(render(older, "#research"), render(older, "#research?group=adaptationConfirm"));
+  assert.equal(render(older, "#notes"), render(older, "#notes?file=round-9/README.md"));
+  assert.equal(downloadData(older, "#research?group=trust").rows, data.research.groups.adaptationConfirm.rows);
+  const partial = { ...current, trust: { ...trust, notes: ["round-10/live.md"] } };
+  assert.match(render(partial, "#notes"), /data-file="round-10\/live.md"/);
+  assert.doesNotMatch(render(partial, "#notes"), /round-10\/protocol.md/);
+  assert.doesNotMatch(render(partial, "#research"), /round-10\/decisions.md/);
+});
+
+test("Round 10 keeps paired observations, repeat fits and installed files distinct", () => {
+  const { pairs, repeat, reliability, recovery, installed } = data.trust;
+  const page = view("#research?group=trust&first=relative-regret");
+  assert.match(page, /3,072 distinct pairs/);
+  assert.match(page, /4,608 fixed paths/);
+  assert.ok(page.includes(num(pairs.methods["relative-regret"].D[2][0], 6)));
+  assert.equal(pairs.methods["relative-regret"].different[0][0], 0);
+  assert.equal(reliability.responses.length, reliability.reports.length + 1);
+  assert.equal(reliability.responses[1].clean, reliability.responses[1].noisy);
+  assert.equal(page.match(/class="reliability-row"/g).length, reliability.reports.length + 1);
+  for (const row of reliability.responses) {
+    for (const key of ["clean", "noisy"]) {
+      assert.ok(row[key] >= 0 && row[key] <= 1);
+      assert.ok(page.includes(num(100 * row[key], 1, false) + "%"));
+    }
+  }
+  assert.match(page, /Did ranking work on 12 new fits/);
+  assert.equal(Object.keys(repeat.methods).length, 6);
+  for (const [key, row] of Object.entries(repeat.methods)) {
+    assert.ok(page.includes(num(row.missed, 6, false)));
+    if (key === "original") continue;
+    for (const metric of ["main", "delayed", "reversal"]) {
+      const wins = row.drivingWins[metric];
+      assert.ok(Number.isInteger(wins) && wins >= 0 && wins <= repeat.fits);
+      assert.ok(page.includes(num(row[metric], 5, false) + " (" + wins + ")"));
+    }
+  }
+  assert.deepEqual(repeat.methods.rank.drivingWins, { main: 8, delayed: 9, reversal: 12 });
+  assert.deepEqual(repeat.methods.noisy.drivingWins, { main: 7, delayed: 8, reversal: 11 });
+  assert.equal(installed.starts, 96);
+  assert.equal(recovery.steps, 64);
+  assert.equal(recovery.paths, 4608);
+  assert.equal(Object.keys(recovery.rewards).length, 7);
+  assert.match(page, /What happened when the models steered/);
+  for (const group of Object.values(recovery.rewards)) {
+    assert.equal(Object.keys(group).length, 6);
+    for (const reward of Object.values(group)) assert.ok(page.includes(num(reward, 5, false)));
+  }
+  assert.equal(Object.keys(installed.presets).length, 3);
+  for (const key of ["r10-rank", "r10-noisy"]) {
+    const config = { model: key, ...researchTrials[key], stop: 1 };
+    assert.equal(config.seed, 180000);
+    assert.ok(page.includes("live.html?" + new URLSearchParams(config).toString().replaceAll("&", "&amp;")));
+  }
+  for (const row of Object.values(installed.presets)) {
+    assert.ok(page.includes(num(row.main, 5, false)));
+    assert.ok(page.includes(num(row.delayed_transfer, 5, false)));
+  }
+  const other = view("#research?group=trust&first=prior");
+  assert.doesNotMatch(other, /Did ranking work|class="reliability-row"/);
+  assert.match(other, /Comparison of three fixed viewer presets/);
+  for (const key of Object.keys(data.trust.methods)) {
+    if (key !== "original") {
+      const current = view("#research?group=trust&first=" + key);
+      assert.equal(current.includes("Action matching after a surprising reward"), Object.hasOwn(pairs.methods, key));
+    }
+  }
+});
+
+test("Round 10 selected methods use the exact available live presets and saved note paths", () => {
+  const trust = data.trust ?? sampleTrust();
+  const current = { ...data, trust };
+  const files = round10Notes();
+  assert.deepEqual([...trust.notes].sort(), files.toSorted());
+  for (const file of files) {
+    const page = render(current, "#notes?file=" + file);
+    assert.ok(page.includes('data-file="' + file + '"'), file);
+    assert.ok(page.includes('href="/api/notes/' + file + '"'), file);
+    assert.match(page, /Round 10/);
+  }
+  const external = "external/when-to-trust-feedback.md";
+  assert.equal(noteHref("../" + external, "round-10/protocol.md"), "#notes?file=" + external);
+  assert.equal(
+    noteHref("#what-the-literature-adds", external),
+    "#notes?file=" + external + "&section=what-the-literature-adds",
+  );
+  assert.equal(noteHref("../round-10/live.md", "round-9/live.md"), "#notes?file=round-10/live.md");
+  assert.match(
+    render(current, "#notes?file=round-10/replication-plan.md"),
+    /notes\?file=round-10\/replication-plan.md/,
+  );
+  assert.match(render(current, "#notes?file=round-10/stress-design.md"), /notes\?file=round-10\/stress-design.md/);
+  for (const key of Object.keys(trust.methods)) {
+    if (key === "original") continue;
+    const html = render(current, "#research?group=trust&first=" + key);
+    assert.doesNotMatch(html, /undefined|NaN|Infinity|<script|onerror=|javascript:/i, key);
+    assert.ok(html.includes('value="' + key + '" selected'), key);
+    const model = "r10-" + key;
+    const trial = researchTrials[model];
+    const url = html.match(/href="live\.html\?([^"]+)"/)?.[1];
+    if (!trial) {
+      assert.equal(url, undefined, key);
+      continue;
+    }
+    const params = new URLSearchParams(url.replaceAll("&amp;", "&"));
+    assert.deepEqual(
+      Object.fromEntries(params),
+      Object.fromEntries(new URLSearchParams({ ...trial, model, stop: 1 })),
+      key,
+    );
   }
 });

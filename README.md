@@ -6,6 +6,17 @@ tests the same 4,058 weights on eleven simulated bodies. The model
 gets anonymous readings, motor commands and reward. It learns from
 generated physics and uses recent outcomes to adapt during a trial.
 
+**[Round 10](research/round-10/README.md) asks when to trust recent feedback.**
+One shared ranker learned how strongly to correct the score of each
+command. It improved reward after a hidden goal reversal in all 24
+paired fits across two studies. Its ordinary driving gains were less
+consistent, so Fit 460 stays the live default.
+
+[Explore the results](http://127.0.0.1:8770/dashboard.html#research?group=trust)
+· [Watch Noisy vs Rank](http://127.0.0.1:8770/live.html?body=rover&model=r10-noisy&reference=r10-rank&seed=180000&delay=40&stop=1)
+· [Try ten Live 3D comparisons](research/round-10/live.md)
+· [Reproduce the evidence](research/round-10/reproduce.md)
+
 **[Round 9](research/round-9/README.md) tests how a model should
 learn from recent rewards and from relationships between sensors.**
 Matching the entire live calculation in training increased missed

@@ -19,6 +19,7 @@ import {
 import { mountRover, roverPlot, roverState } from "./study-rover.js";
 import { illustration } from "./study-figure.js";
 import { markdown } from "./markdown.js";
+import { researchTrials } from "./live-core.js";
 
 let snapshot = null;
 const repository = "https://github.com/Samuelk0nrad/living-neural-network";
@@ -43,9 +44,9 @@ const footnote = (msg) => `<p class="caption">${msg}</p>`;
 const openData = (label = "View data") =>
   `<button type="button" class="button" id="export">${icon("download")}${label}</button>`;
 
-function liveLink(config) {
+function liveLink(config, label = "Watch live in 3D") {
   if (snapshot) return "";
-  return `<a class="arrow watch-now" href="live.html?${esc(new URLSearchParams(config).toString())}">Watch live in 3D ↗</a>`;
+  return `<a class="arrow watch-now" href="live.html?${esc(new URLSearchParams(config).toString())}">${esc(label)} ↗</a>`;
 }
 
 const sets = {
@@ -320,7 +321,7 @@ function historyTransfer(study, body) {
   </details>`;
 }
 
-function transferView(d, filter, panel) {
+function transferView(d, filter, panel, spotlight) {
   const { model, references, seed, title, note, question, description, limit, body: initialBody } = experiments[panel];
   const names = ["polar", "arm", "rover", "tracker", "cartpole", "raw_drone", "quad", "tray"];
   if (d.names.crane) names.push("crane");
@@ -416,7 +417,7 @@ function transferView(d, filter, panel) {
             condition || "ordinary",
           )
         : "";
-  return `${section("Research overview", question)}
+  return `${section("Research overview", question)}${spotlight}
   <section class="feature latest">
     <article class="panel comparisons">
       ${figureHead(title, groupTabs(panel))}
@@ -497,7 +498,10 @@ function overviewSet(data, filter) {
 }
 function overview(data, filter) {
   const panel = overviewSet(data, filter);
-  if (Object.hasOwn(experiments, panel)) return transferView(data[panel], filter, panel);
+  const spotlight = data.trust
+    ? `<a class="trust-link" href="#research?group=trust"><span>Round 10</span>When should feedback change a decision? ${icon("arrow")}</a>`
+    : "";
+  if (Object.hasOwn(experiments, panel)) return transferView(data[panel], filter, panel, spotlight);
   const names = panel === "lab" ? labBodies : generated;
   const body = valid(filter.body, names, names[0]);
   const lab = panel === "lab";
@@ -531,7 +535,7 @@ function overview(data, filter) {
   const rover = data.studies.fresh.panels.find((p) => p.title === "Learned reward · slow · Returns").rows[
     "Learned memory"
   ];
-  return `${section("Research overview", "Can one neural network learn to control different bodies and remember what it learned?")}
+  return `${section("Research overview", "Can one neural network learn to control different bodies and remember what it learned?")}${spotlight}
   <section class="feature">
     <article class="panel comparisons">
       ${figureHead("Does the model help?", groupTabs(panel))}
@@ -1693,6 +1697,7 @@ const freshStudy = (title, study, text, reference = "control") => ({
 });
 
 const researchViews = {
+  trust: { title: "Round 10 · When to trust feedback", round: 10 },
   adaptationConfirm: {
     title: "Round 9 · Learning from recent rewards",
     round: 9,
@@ -1974,12 +1979,18 @@ function researchDemo(group, first, ref, delay, rows) {
   return live + footnote(caption);
 }
 
-function studyGroup(data, group) {
+function researchGroups(data) {
   const keys = Object.keys(data.research.groups);
+  if (data.trust) keys.unshift("trust");
+  return keys;
+}
+
+function studyGroup(data, group) {
+  const keys = researchGroups(data);
   return valid(
     group,
     keys,
-    ["adaptationConfirm", "menuConfirm", "files"].find((k) => keys.includes(k)),
+    ["trust", "adaptationConfirm", "menuConfirm", "files"].find((k) => keys.includes(k)),
   );
 }
 
@@ -2144,9 +2155,306 @@ function rewardHeadline(left, right) {
     <p>Lower is better here. This comparison combines both timings. The visit chart and detailed tables below use the selected timing.</p></aside>`;
 }
 
+const trustControls = ["prior", "fit-cross", "fixed", "extended", "recent"];
+
+function trustPicker(methods, first) {
+  const groups = { "Primary tests": [], Controls: [], "Exploratory tests": [] };
+  for (const [key, row] of entries(methods)) {
+    if (key === "original") continue;
+    const group = row.primary ? "Primary tests" : trustControls.includes(key) ? "Controls" : "Exploratory tests";
+    groups[group].push(`<option value="${esc(key)}"${key === first ? " selected" : ""}>${esc(row.label)}</option>`);
+  }
+  return `<label class="picker">Method<select id="first" data-filter="first">${entries(groups)
+    .filter(([, values]) => values.length)
+    .map(([group, values]) => `<optgroup label="${group}">${values.join("")}</optgroup>`)
+    .join("")}</select></label>`;
+}
+
+function trustMeasures(data, row) {
+  const base = data.methods.original;
+  const line = (label, a, b, digits, lower = false) => {
+    const difference = a - b;
+    const direction = lower ? -difference : difference;
+    const tone = Number(Math.abs(difference).toFixed(digits)) === 0 ? "" : direction > 0 ? "up" : "down";
+    const format = (v) => (digits ? num(v, digits, false) : count(v));
+    return `<tr><th scope="row">${label}</th><td>${format(a)}</td><td>${format(b)}</td><td class="${tone}">${num(difference, digits)}</td></tr>`;
+  };
+  const group = (title, hint) =>
+    `<tr class="trust-group"><th colspan="4" scope="rowgroup">${title} <span>${hint}</span></th></tr>`;
+  return `<table class="trust-measures" aria-label="Selected method compared with Original">
+    <thead><tr><th scope="col">Measure</th><th scope="col">${esc(row.label)}</th><th scope="col">Original</th><th scope="col">Change</th></tr></thead>
+    <tbody>${group("Reward missed in 160 ms", "Lower is better")}
+      ${line("Seven main bodies", row.main, base.main, 6, true)}
+      ${line("Reassigned history", row.shuffle, base.shuffle, 6, true)}
+      ${line("Four transfer bodies", row.transfer, base.transfer, 6, true)}
+    </tbody>
+    <tbody>${group("Mean reward over 20 seconds", "Higher is better")}
+      ${line("Ordinary motors", row.reward, base.reward, 5)}
+      ${line("40 ms motor delay", row.delayed, base.delayed, 5)}
+    </tbody>
+    <tbody>${group("True reward after a change", "Higher is better")}
+      ${line("Reversed goal · final 10 s", row.reversal, base.reversal, 5)}
+      ${line("Cable · 64 commands", row.cable, base.cable, 5)}
+    </tbody>
+    <tbody>${group("Crashes and falls", "Fewer is better")}
+      ${line("Planar drone crashes", row.failures.raw_drone, base.failures.raw_drone, 0, true)}
+      ${line("Cart and pole falls", row.failures.cartpole, base.failures.cartpole, 0, true)}
+      ${line("Quadcopter crashes", row.failures.quad, base.failures.quad, 0, true)}
+    </tbody>
+  </table>`;
+}
+
+function trustOutcome(data, row) {
+  const fields = {
+    ...bodies,
+    polar: "Telescoping arm",
+    rover: "Rover",
+    ring: "Ring goal",
+    feedback: "Ring feedback",
+    reversal: "Reversed goal",
+    moving: "Moving target",
+    moving_benefit: "Moving target feedback",
+    tanks_after: "Tanks after the target swap",
+    early: "First 2 s after motor reversal",
+    late: "Last 10 s after motor reversal",
+    long: "60 ms delay",
+    change: "Unexpected delay",
+  };
+  const labels = (keys) =>
+    esc(
+      new Intl.ListFormat("en").format(
+        keys.map((k) => (Object.hasOwn(fields, k) ? fields[k] : k.replaceAll("_", " "))),
+      ),
+    );
+  const { losses, increased, promote } = row.checks;
+  const decision =
+    row.pass == null
+      ? "Outside the primary test"
+      : row.pass
+        ? "Passed the decision test"
+        : "Did not pass the decision test";
+  const history =
+    row.main < row.shuffle
+      ? "The original pairing missed less reward."
+      : row.main > row.shuffle
+        ? "Reassigning history missed less reward."
+        : "The two costs were equal.";
+  const wins = [
+    ["Decisions", row.wins],
+    ["Ordinary motors", row.ordinaryWins],
+    ["40 ms motor delay", row.delayedWins],
+  ];
+  return `<aside class="panel trust-outcome">
+    <h2>Training runs ahead</h2>
+    <p class="caption">Wins over Original, out of ${data.fits} paired runs.</p>
+    <dl class="trust-wins">${wins.map(([label, n]) => `<div><dt>${label}</dt><dd>${n} / ${data.fits}</dd><dd class="trust-track" aria-hidden="true"><span style="width:${(100 * n) / data.fits}%"></span></dd></div>`).join("")}</dl>
+    <h3>${decision}</h3>
+    <p>${row.pass == null ? "Only the three primary methods entered the decision test." : "The average gap must shrink, with at least ten wins and both statistical checks passed."}</p>
+    <h3>${promote ? "Passed the driving checks" : "Did not pass the driving checks"}</h3>
+    <p>Mean reward must rise with at least ten wins at each timing. More failures or consistent losses rule a method out.</p>
+    ${losses.length ? `<p><strong>Consistent losses</strong> · ${labels(losses)}</p>` : ""}
+    ${increased.length ? `<p><strong>More failures</strong> · ${labels(increased)}</p>` : ""}
+    <h3>Did the right history help?</h3>
+    <p>${history} We shifted histories between starts and averaged all eight pairings, including the original. Each menu kept its own forecasts.</p>
+  </aside>`;
+}
+
+function pairedGoals(study, key) {
+  const pairs = study.pairs;
+  const row = pairs?.methods[key];
+  if (!row) return "";
+  const gains = pairs.reports.map((reports, i) => ({
+    title: reports === 1 ? "First report" : reports + " reports",
+    value: row.D[i][0],
+    text: num(row.D[i][0], 5),
+  }));
+  const details = pairs.reports.map((reports, i) => [
+    reports,
+    num(row.different[i][0] * 100, 1, false) + "%",
+    num(row.D[i][0], 6),
+    num(pairs.methods.original.D[i][0], 6),
+    num(row.history_gain[i][0], 6),
+  ]);
+  return `<details class="paired-goals">
+    <summary>When could the controller tell two goals apart?</summary>
+    <p>Two bodies make the same movements. One gets a false reward once. The other’s goal reverses. The first report is identical. Later reports can reveal the difference.</p>
+    <h3>Reward gained by matching the commands to the right worlds</h3>
+    <p class="caption">At each checkpoint we compare the proposed commands with the result of swapping them between the two worlds. Positive values mean each choice better suited its own goal on average.</p>
+    ${bars(gains, { label: "Reward gained over swapping the proposed commands" })}
+    ${table(["Reports", "Different actions", "Selected gain", "Original gain", "History benefit"], details, "Action matching after a surprising reward")}
+    <p class="caption">History benefit measures how much reward the selected scorer gains by using the right extra records instead of exchanging them. Each current menu keeps its own forecasts. This diagnostic uses ${count(pairs.count)} distinct pairs and 12 fits. A good match can still miss a better available action.</p>
+    ${link("notes?file=round-10/twins.md", "See the uncertainty and the independent repeat")}
+  </details>`;
+}
+
+function recoveryResults(study) {
+  const test = study.recovery;
+  if (!test) return "";
+  const row = test.rewards.All;
+  const names = ["original", "prior", "rank", "menu", "noisy", "noisy-menu"];
+  const rows = entries(test.rewards).map(([k, values]) => [
+    esc(k),
+    ...names.map((name) => num(values[name], 5, false)),
+  ]);
+  return `<h3>What happened when the models steered?</h3>
+    <p>On ${count(test.paths)} new cable paths, mean reward was <strong>${num(row.original, 5, false)}</strong> for Original, <strong>${num(row.rank, 5, false)}</strong> for ranking and <strong>${num(row.noisy, 5, false)}</strong> for ranking trained with noisy reports.</p>
+    <details class="paired-goals">
+      <summary>Compare clean reports, unreliable reports and motor delays</summary>
+      <p>Higher is better. Each controller made ${test.steps} decisions after a shared start. The arrows show the reporting channel before and after each controller took over. We scored the true goal even when the reports were wrong.</p>
+      ${table(["Condition", "Original", "Prior", "Rank", "Menu only", "Noisy", "Noisy · menu only"], rows, "True reward when the controller steers after a change in report quality")}
+      <p class="caption">Menu only removes the extra 16 records during training and use. Both forecasts still appear on the menu. The prior ignores reported reward. The delay rows average over the four channels.</p>
+    </details>`;
+}
+
+function feedbackReliability(study) {
+  const test = study.reliability;
+  if (!test) return "";
+  const [all, ...rows] = test.responses;
+  const percent = (v) => num(100 * v, 1, false) + "%";
+  const series = (x, label, style) =>
+    `<span class="reliability-value ${style}"><span class="reliability-track" aria-hidden="true"><i style="width:${100 * x}%"></i></span><span class="number"><span class="sr-only">${label} </span>${percent(x)}</span></span>`;
+  return `<section class="panel reliability">
+    <h2>Did the model trust reliable feedback more?</h2>
+    <p>On the same command menu, the ranker followed the corrected forecast <strong>${percent(all.clean)}</strong> of the time with clean records and <strong>${percent(all.noisy)}</strong> with unreliable records.</p>
+    <div class="reliability-grid" role="group" aria-label="How often the ranker followed the corrected forecast">
+      <div class="reliability-row"><strong>Reports</strong><strong>Clean</strong><strong>Unreliable</strong></div>
+      ${rows.map((row, i) => `<div class="reliability-row"><span>${test.reports[i]}</span>${series(row.clean, "Clean", "clean")}${series(row.noisy, "Unreliable", "noisy")}</div>`).join("")}
+    </div>
+    <p class="caption">Only decisions where the initial and corrected forecasts picked different commands count. Before the switch, the records match. After it, the unreliable channel replaces half the reports on average.</p>
+    <p class="caption">This test used ${count(test.paths)} fixed paths and the 12 repeat fits. Swapping the extra records leaves the menu unchanged. Each row averages the rates for the 12 fits.</p>
+    ${recoveryResults(study)}
+    <div class="more-notes">${link("notes?file=round-10/reliability.md", "See how the test works")}${link("notes?file=round-10/recovery.md", "What if each model steers?")}</div>
+  </section>`;
+}
+
+function freshRanking(study) {
+  if (!study.repeat) return "";
+  const { fits, methods } = study.repeat;
+  const labels = {
+    original: "Original",
+    rank: "Ranking",
+    menu: "Menu only",
+    average: "Four-tick mean",
+    "average-menu": "Mean · menu only",
+    noisy: "Noisy training",
+  };
+  const rows = entries(labels).map(([key, title]) => {
+    const r = methods[key];
+    const result = (value, places, wins) => num(value, places, false) + (key === "original" ? "" : ` (${wins})`);
+    return [
+      title,
+      result(r.missed, 6, r.wins),
+      ...["main", "delayed", "reversal"].map((metric) => result(r[metric], 5, r.drivingWins[metric])),
+    ];
+  });
+  return `<details class="paired-goals">
+    <summary>Did ranking work on ${fits} new fits?</summary>
+    <p>Each new fit used a fresh base network shared across methods. Menu only keeps both forecasts and removes the extra record of recent outcomes. The other versions changed how we generated feedback in training.</p>
+    ${table(["Method", "Missed", "Ordinary", "40 ms delay", "Reversed"], rows, "Repeat using new fits and starts")}
+    <p class="caption">Parentheses count fits ahead of Original out of ${fits}. Lower missed reward is better. Higher is better for the last three columns, which show reward when each model drives itself. The driving checks require at least ten wins at each motor timing.</p>
+    ${link("notes?file=round-10/replication.md", "Compare all three formal tests")}
+  </details>`;
+}
+
+function installedRanking(study) {
+  if (!study.installed) return "";
+  const { starts, presets } = study.installed;
+  const names = {
+    candidate: "Default · 460",
+    "r10-original": "Original · 1000",
+    "r10-relative-regret": "Ranking · 1000",
+  };
+  const rows = entries(names).map(([key, title]) => [
+    title,
+    ...["main", "delayed", "transfer", "delayed_transfer", "reversal"].map((k) => num(presets[key][k], 5, false)),
+  ]);
+  return `<details class="paired-goals">
+    <summary>How do the saved viewer models compare?</summary>
+    <p>Mean reward on ${starts} different paired starts. Higher is better. The first two scores use the seven main bodies. Transfer covers the four extra bodies at both timings. Reversed scores the final ten seconds after the goal flips.</p>
+    ${table(["Saved file", "Ordinary", "40 ms delay", "Transfer", "Transfer · 40 ms", "Reversed"], rows, "Comparison of three fixed viewer presets")}
+    <p class="caption">Each row uses one file. Only the two fit 1000 rows share a predictor. A single file cannot show how often a training method succeeds.</p>
+    ${link("notes?file=round-10/installed.md", "Check failures, intervals and replays")}
+  </details>`;
+}
+
+function trustPage(data, f, picker) {
+  const study = data.trust;
+  const first = valid(
+    f.first,
+    Object.keys(study.methods).filter((k) => k !== "original"),
+    "relative-regret",
+  );
+  const row = study.methods[first];
+  const model = "r10-" + first;
+  const trial = researchTrials[model];
+  const live = trial && !snapshot ? liveLink({ model, ...trial, stop: 1 }) : "";
+  const baseline = study.methods.original.main;
+  const missed = row.main - baseline;
+  const percent = baseline > 0 ? Math.abs((missed * 100) / baseline) : 0;
+  const magnitude = percent >= 0.01 ? percent.toFixed(2) + "%" : num(Math.abs(missed), 8, false);
+  const effect =
+    missed === 0
+      ? "Both methods missed the same reward on the main choices."
+      : `The average gap to the best command ${missed < 0 ? "shrank" : "grew"} by ${magnitude}.`;
+  const related = [
+    ["README", "Full findings"],
+    ["decisions", "Decision test"],
+    ["driving", "Driving checks"],
+    ["stress", "Cable tests"],
+    ["twins", "Paired surprises"],
+    ["selectivity", "Which commands changed?"],
+    ["replication", "Fresh training runs"],
+    ["installed", "Compare with Fit 460"],
+    ["live", "All 3D demos"],
+  ];
+  return `${section("When should feedback change a decision?", "Original always uses recent rewards to correct its prediction. Can a learned rule decide when that correction helps?")}
+    <div class="toolbar research-tools trust-tools">${picker}${trustPicker(study.methods, first)}</div>
+    <div class="feature trust-results">
+      <article class="panel">
+        ${figureHead(esc(row.label) + " vs Original", openData("Save this test"))}
+        <p class="dek"><strong>${effect}</strong> The table shows changes from Original. Green marks improvements.</p>
+        ${trustMeasures(study, row)}
+        ${footnote(`The models see the same ${count(study.decisions)} decisions and ${count(study.transfer)} transfer decisions. In full visits each drives itself on ${study.starts} starts per body. Failure counts include every restart with ordinary motors.`)}
+        ${pairedGoals(study, first)}
+        ${first === "relative-regret" ? freshRanking(study) : ""}
+      </article>
+      ${trustOutcome(study, row)}
+    </div>
+    ${first === "relative-regret" ? feedbackReliability(study) : ""}
+    <aside class="explain"><h2>The live default is unchanged</h2>
+      <p>Original is the control for this study. A separate set of fresh starts compares the installed Fit 460 with two experimental files.</p>
+      ${installedRanking(study)}
+      ${live ? `<div class="more-notes">${live}<span>Fit 1000 · ${esc(trial.body === "polar" ? "Telescoping arm" : (bodies[trial.body] ?? "Rover"))}${trial.delay ? " · 40 ms delay" : ""} · start ${trial.seed}</span></div>` : ""}
+      ${
+        first === "relative-regret" && study.repeat && !snapshot
+          ? `<p>Compare the two training recipes from fit 1020. The viewer gives each model ordinary feedback.</p>
+        <div class="more-notes">${["r10-rank", "r10-noisy"]
+          .map((k) =>
+            liveLink(
+              { model: k, ...researchTrials[k], stop: 1 },
+              k === "r10-rank" ? "Rank vs Noisy · Cart and pole" : "Noisy vs Rank · Delayed rover",
+            ),
+          )
+          .join("")}</div>`
+          : ""
+      }
+      <div class="more-notes">${related
+        .filter(([key]) => study.notes?.includes(`round-10/${key}.md`))
+        .map(([key, title]) => link(`notes?file=round-10/${key}.md`, title))
+        .join("")}</div>
+    </aside>`;
+}
+
 function researchPage(data, f) {
   const { groups, bodies: labels } = data.research;
   const group = studyGroup(data, f.group);
+  const picker = select(
+    "group",
+    "Test",
+    Object.fromEntries(researchGroups(data).map((k) => [k, researchViews[k].title])),
+    group,
+  );
+  if (group === "trust") return trustPage(data, f, picker);
   const { rows, starts, candidate, reference, eligible } = groups[group];
   const view = { first: candidate ?? Object.keys(rows)[0], reference, ...researchViews[group] },
     files = group === "files" || group === "gpuFiles";
@@ -2200,7 +2508,7 @@ function researchPage(data, f) {
       : researchDemo(group, first, ref, i, rows);
   return `${section("Model research", "Choose a test, compare two models and see where a gain came from. Each pair faces the same simulator starts and motor choices.")}
   <div class="toolbar research-tools">
-   ${select("group", "Test", Object.fromEntries(Object.keys(groups).map((k) => [k, researchViews[k].title])), group)}
+   ${picker}
    ${tabs("Motor timing", "timing", { now: "Ordinary", late: "40 ms delay" }, timing)}
   </div>
   <div class="panel research-controls">
@@ -2284,9 +2592,40 @@ function researchPage(data, f) {
   <div class="more-notes">${link("notes?file=" + folder + "README.md", "Research notebook")}${link("overview?set=gpu", "Large 341 on 96 fresh starts")}${link("overview?set=adaptive", "Adaptive 341 on 96 fresh starts")}</div>`;
 }
 
-const latestNote = "round-9/README.md";
-const notePath = (file) => (file.startsWith("round-") ? file : "round-5/" + file);
+const notePath = (file) => (file.includes("/") ? file : "round-5/" + file);
+const trustNotes = {
+  "round-10/README.md": "Round 10 · When should feedback change a decision?",
+  "round-10/decisions.md": "Reward missed on identical commands",
+  "round-10/driving.md": "How the controllers drive for 20 seconds",
+  "round-10/stress.md": "What happens when feedback is misleading?",
+  "round-10/twins.md": "Can the same movements reveal two different goals?",
+  "round-10/selectivity.md": "Which useful and harmful corrections survived?",
+  "round-10/reliability.md": "Switch between clean and unreliable reports",
+  "round-10/recovery.md": "Steer while the reliability of reports changes",
+  "round-10/live.md": "Watch ten experimental controllers in Live 3D",
+  "round-10/installed.md": "How the viewer models compare with Fit 460",
+  "external/when-to-trust-feedback.md": "What researchers learned about feedback",
+  "round-10/audit.md": "Audit the evidence behind the training decision",
+  "round-10/relative.md": "Learn a correction for each command",
+  "round-10/sequence.md": "Learn from the order of recent outcomes",
+  "round-10/share.md": "Smoothly update two forecast weights",
+  "round-10/paired-training.md": "Train with two goals on the same path",
+  "round-10/switch.md": "Learn when to switch forecasts",
+  "round-10/diversity.md": "Changing the mix of generated worlds",
+  "round-10/balance-pilot.md": "Balance the training examples",
+  "round-10/integrated.md": "Average feedback over four physics ticks",
+  "round-10/replication.md": "Repeat the feedback test on fresh fits",
+  "round-10/timing.md": "How long each decision takes on the CPU",
+  "round-10/training.md": "Round 10 training costs",
+  "round-10/protocol.md": "Round 10 study design",
+  "round-10/confirmation.md": "Which results count as evidence?",
+  "round-10/stress-design.md": "How to simulate false and changing feedback",
+  "round-10/diversity-plan.md": "How to compare different simulated worlds",
+  "round-10/replication-plan.md": "How to repeat the feedback test",
+  "round-10/reproduce.md": "Reproduce Round 10",
+};
 export const notes = {
+  ...trustNotes,
   "round-9/README.md": "Round 9 · Where reward learning helped and failed",
   "round-9/decisions.md": "Reward missed on the same commands",
   "round-9/visits.md": "Reward and failures across complete visits",
@@ -2530,7 +2869,18 @@ export const notes = {
   "retention.md": "Protecting old knowledge",
   "meta.md": "Learning speed during a life",
 };
+export function availableNotes(data) {
+  const available = new Set(data.trust?.notes);
+  return Object.fromEntries(entries(notes).filter(([file]) => !Object.hasOwn(trustNotes, file) || available.has(file)));
+}
+
 function designFor(file) {
+  if (Object.hasOwn(trustNotes, file)) {
+    if (file.includes("stress")) return "round-10/stress-design.md";
+    if (file.includes("replication")) return "round-10/replication-plan.md";
+    if (file.includes("diversity")) return "round-10/diversity-plan.md";
+    return "round-10/protocol.md";
+  }
   if (file.startsWith("round-9/")) {
     if (file.includes("deployment")) return "round-9/deployment-protocol.md";
     if (file.includes("swap")) return "round-9/swap-protocol.md";
@@ -2554,16 +2904,19 @@ function designFor(file) {
 }
 
 function notebook(data, f) {
-  const file = valid(f.file, Object.keys(notes), latestNote);
+  const list = availableNotes(data);
+  const files = Object.keys(list);
+  const file = valid(f.file, files, files[0]);
+  const design = designFor(file);
   return `${section("Research notebook", "The experiments, design choices and failures behind the charts.")}
-    <div class="toolbar">${select("file", "Open a note", notes, file)}
+    <div class="toolbar">${select("file", "Open a note", list, file)}
       ${
         snapshot
           ? `<a class="arrow" href="data:text/markdown;charset=utf-8,${encodeURIComponent(snapshot.notes[file])}" download="${file.replaceAll("/", "-")}">Save Markdown</a>`
           : `<a class="arrow" href="/api/notes/${notePath(file)}" target="_blank" rel="noopener">Open source ↗</a>`
       }</div>
     <article class="panel prose" id="note" data-file="${file}" aria-live="polite"><p>Loading this note…</p></article>
-    <div class="more-notes"><button type="button" class="button" id="top">Back to top</button>${link("notes?file=" + designFor(file), "Experiment design")}<a href="${researchLink("TREE.md")}">Research tree ↗</a>
+    <div class="more-notes"><button type="button" class="button" id="top">Back to top</button>${Object.hasOwn(list, design) ? link("notes?file=" + design, "Experiment design") : ""}<a href="${researchLink("TREE.md")}">Research tree ↗</a>
       <a href="${researchLink("round-4/README.md")}">Earlier pilot ↗</a></div>`;
 }
 const renderers = {
@@ -2601,28 +2954,32 @@ export function render(data, hash) {
     : page === "notes" || (page === "experiments" && !study)
       ? "Saved research"
       : "Simulation only";
+  const files = page === "notes" ? Object.keys(availableNotes(data)) : [];
+  const note = valid(filters.file, files, files[0]);
+  const round = page === "research" ? researchViews[studyGroup(data, filters.group)].round : null;
+  const trust = round === 10 || (page === "notes" && Object.hasOwn(trustNotes, note));
   const rewards =
     (page === "model" && modelExample(filters) === "alternatives" && rewardExample(data.research, filters)) ||
-    (page === "research" && researchViews[studyGroup(data, filters.group)].round === 9) ||
-    (page === "notes" && valid(filters.file, Object.keys(notes), latestNote).startsWith("round-9/"));
+    round === 9 ||
+    (page === "notes" && note.startsWith("round-9/"));
   const decisions =
-    (page === "research" && researchViews[studyGroup(data, filters.group)].round === 8) ||
+    round === 8 ||
     (page === "model" && ["phases", "alternatives"].includes(modelExample(filters))) ||
-    (page === "notes" && valid(filters.file, Object.keys(notes), latestNote).startsWith("round-8/"));
+    (page === "notes" && note.startsWith("round-8/"));
   const research =
     page === "research" ||
     (page === "overview" && overviewSet(data, filters) === "gpu") ||
-    (page === "notes" && valid(filters.file, Object.keys(notes), latestNote).startsWith("round-7/"));
+    (page === "notes" && note.startsWith("round-7/"));
   const latest =
     (page === "overview" && Object.hasOwn(experiments, overviewSet(data, filters))) ||
     (page === "model" && modelExample(filters) === "planning") ||
-    (page === "notes" && valid(filters.file, Object.keys(notes), latestNote).startsWith("round-6/"));
-  return `<div class="eyebrow"><span>Round ${rewards ? 9 : decisions ? 8 : research ? 7 : latest ? 6 : 5}</span><span class="slash">/</span><span>${pages[page]}</span><span class="scope">${scope}</span></div>${renderers[page](data, filters)}`;
+    (page === "notes" && note.startsWith("round-6/"));
+  return `<div class="eyebrow"><span>Round ${trust ? 10 : rewards ? 9 : decisions ? 8 : research ? 7 : latest ? 6 : 5}</span><span class="slash">/</span><span>${pages[page]}</span><span class="scope">${scope}</span></div>${renderers[page](data, filters)}`;
 }
 
 export function noteHref(href, file = "README.md") {
   // Allow same-folder notebook pages, other project research notes and source links.
-  if (!href || href.startsWith("#") || /[\u0000-\u0020\\]/.test(href)) return "";
+  if (!href || (href.startsWith("#") && !/^#[\p{L}\d_-]+$/u.test(href)) || /[\u0000-\u0020\\]/.test(href)) return "";
   let url;
   try {
     url = new URL(href, "https://lab.invalid/research/" + notePath(file));
@@ -2715,11 +3072,10 @@ async function loadNote(node, section) {
 
 export function downloadData(data, hash) {
   const { page, filters: f } = parseRoute(hash);
-  if (page === "research")
-    return {
-      bodies: data.research.bodies,
-      ...data.research.groups[studyGroup(data, f.group)],
-    };
+  if (page === "research") {
+    const group = studyGroup(data, f.group);
+    return group === "trust" ? data.trust : { bodies: data.research.bodies, ...data.research.groups[group] };
+  }
   if (page === "experiments") return Object.hasOwn(data.studies, f.study) ? data.studies[f.study] : data.studies;
   if (page === "model" && modelExample(f) === "planning") return data.planning_decision;
   if (page === "model" && f.memory === "phases")
@@ -2827,6 +3183,7 @@ function start(data) {
     if (key === "group") {
       params.delete("first");
       params.delete("ref");
+      if (value === "trust") params.delete("timing");
     }
     if (key === "swap") {
       params.set("first", value);

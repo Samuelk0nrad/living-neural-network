@@ -7,6 +7,57 @@ What is not written here is forgotten.
 The project lead (the AI that runs the builds) keeps this file up to date: whenever a
 branch is started, parked, measured or closed, and whenever new ideas arrive.
 
+**22 December 2026 · [Round 10](round-10/README.md) · learning when to use feedback**
+
+The [feedback review](external/when-to-trust-feedback.md) found that
+the correction often reduced raw prediction error even when it led to
+a worse choice. We froze the joint predictor and [trained the scoring
+rule](round-10/training.md) on alternative actions. No body or hidden
+change labels enter the controller.
+
+- **Forecast switching and sequence.** The two primary rules that
+  respectively chose between the two recommended actions and blended
+  all commands equally did not improve the [main comparison](round-10/decisions.md).
+  Replanning labels, error weighting and a separate [forecast sharing
+  rule](round-10/share.md) did not establish reliable timing of updates.
+- **Relative ranking.** One shared scorer combines centered predictions
+  per command. It cut missed reward by 1.81% and 2.54% in separate
+  groups of twelve fits. [Third actions](round-10/selectivity.md) explained
+  much of that gain. Ordinary history reassignment tests were inconclusive.
+  Reward after a goal reversal rose in all 24 fits. In the [repeat](round-10/replication.md),
+  the extra records also beat a matched ranker trained without them on
+  that reversal test in all twelve fits.
+- **Experience and transfer.** The reward gained from ordinary corrections
+  exceeded losses fivefold during training but fell below losses on
+  both groups of evaluation bodies. [Changing the data](round-10/diversity.md),
+  [pairing worlds](round-10/paired-training.md) and [balancing the
+  examples](round-10/balance-pilot.md) exposed trade-offs. Use the
+  [paired goal](round-10/twins.md), [report quality](round-10/reliability.md)
+  and [autonomous recovery](round-10/recovery.md) tests to distinguish
+  using evidence from having a stronger starting policy. With each
+  model steering, the extra records helped both ordinary and noise-trained
+  ranking in all twelve repeat fits. The noise-trained ranker led overall
+  in this test, yet trailed the prior while reports were unreliable.
+
+**Decision.** Keep relative ranking as the research candidate. In the
+first [driving study](round-10/driving.md) it led on six paired fits
+with ordinary motors and seven with delayed motors. In the repeat it
+led on eight and nine. The decision requires ten at each timing, and
+the first group also saw more drone crashes and pole falls. Fit 460
+remains the live default. Test the next data recipe against both normal
+control and recovery, including combinations of bodies and feedback
+conditions absent from training.
+
+**Open question for future work.** The current external sampler offers
+only 19 or 21 commands per decision. Good ranking cannot recover an
+action that was never proposed. Could one model generate continuous
+motor commands for unfamiliar bodies with different numbers of motors?
+One possible comparison would refine learned proposals using predicted
+consequences and compare with the current sampler at equal compute.
+This idea remains untested. No proposal method has been selected.
+
+[Reproduce Round 10](round-10/reproduce.md) · [Watch the saved models](round-10/live.md) · [Compare with Fit 460](round-10/installed.md)
+
 **22 December 2026 · [Round 9](round-9/README.md) · learning the value of sensor readings**
 
 We isolated the two reward questions before starting the other

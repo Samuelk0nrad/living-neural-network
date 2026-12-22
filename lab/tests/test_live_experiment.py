@@ -8,6 +8,7 @@ import numpy as np
 
 from lab.continual.lifetime import STEPS
 from lab.continual.results import FOLDER, STATIC, read
+from lab.continual.trust import live_files as trust_files
 from lab.transfer import TICKS
 from lab.watch.experiment import (
     ADAPTATION,
@@ -15,6 +16,7 @@ from lab.watch.experiment import (
     DECISIONS,
     MODELS,
     TRANSFER,
+    TRUST,
     Experiment,
     bodies,
     menu,
@@ -303,11 +305,13 @@ class LiveExperimentTests(unittest.TestCase):
         json.dumps(routes, allow_nan=False)
         self.assertEqual(set(MODELS), set(routes["models"]))
         self.assertEqual(
-            {m.path for m in MODELS.values()},
+            # The repeat predictor is shared by Rank and Noisy without a separate demo.
+            {m.path for m in MODELS.values()} | {TRUST / cfg["base_file"] for cfg in trust_files.SPECS.values()},
             {p for folder in (FOLDER, TRANSFER) for p in folder.glob("*.npz")}
             | set(ATTENTION.rglob("*.npz"))
             | set(DECISIONS.rglob("*.npz"))
-            | set(ADAPTATION.rglob("*.npz")),
+            | set(ADAPTATION.rglob("*.npz"))
+            | set((TRUST / "live").glob("*.npz")),
         )
         for key in MODELS:
             if key == "gpu" or MODELS[key].research_id is not None:

@@ -45,6 +45,7 @@ class OfflineTests(unittest.TestCase):
         cls.page = Contents(cls.html)
 
     def test_inlines_assets_and_preserves_every_module(self):
+        self.assertIn("#notes?file=round-10/reproduce.md", self.page.links)
         self.assertIn("#notes?file=round-9/reproduce.md", self.page.links)
         self.assertTrue(self.page.assets)
         self.assertTrue(all(url.startswith("data:") for url in self.page.assets))
@@ -54,7 +55,7 @@ class OfflineTests(unittest.TestCase):
             [base64.b64decode(m, validate=True) for m in modules],
             [
                 (STATIC.parent / f).read_bytes()
-                for f in ("study-figure.js", "study-ui.js", "study-rover.js", "markdown.js")
+                for f in ("study-figure.js", "study-ui.js", "study-rover.js", "markdown.js", "live-core.js")
             ],
         )
         self.assertNotIn('src="dashboard.js"', self.html)
@@ -65,8 +66,11 @@ class OfflineTests(unittest.TestCase):
         payload = json.loads(self.page.payload)
         self.assertEqual(payload["study"], json.loads(STATIC.read_text()))
         expected = {p.name: p.read_text() for p in FOLDER.glob("*.md")}
-        for folder in ("round-6", "round-7", "round-8", "round-9"):
+        for folder in ("round-6", "round-7", "round-8", "round-9", "round-10"):
             expected.update({f"{folder}/{p.name}": p.read_text() for p in FOLDER.with_name(folder).glob("*.md")})
+        expected["external/when-to-trust-feedback.md"] = (
+            FOLDER.with_name("external") / "when-to-trust-feedback.md"
+        ).read_text()
         self.assertEqual(payload["notes"], expected)
 
     def test_standalone_build_is_deterministic(self):

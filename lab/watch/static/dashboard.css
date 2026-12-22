@@ -2100,3 +2100,233 @@ button.choice-row[aria-pressed="true"] {
     padding-inline: 3px;
   }
 }
+
+/* Round 10 keeps short decisions and complete visits in their own units. */
+.trust-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -4px 0 20px;
+  padding: 14px 18px;
+  color: var(--green);
+  background: var(--green-soft);
+  border-radius: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.trust-link:hover {
+  background: var(--mint);
+}
+.trust-link span {
+  font-size: 0.8rem;
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+.trust-link .icon {
+  margin-left: auto;
+  flex: none;
+}
+.trust-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-content: start;
+}
+.trust-tools select {
+  flex: 1;
+}
+.trust-results .panel-head h2,
+.trust-measures th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.trust-results .dek {
+  margin-bottom: 14px;
+}
+.paired-goals h3 {
+  margin: 20px 0 6px;
+}
+.paired-goals .caption {
+  margin: 10px 0;
+}
+.paired-goals .table-wrap {
+  margin-top: 16px;
+}
+.paired-goals a {
+  font-size: 0.9rem;
+}
+.reliability {
+  margin-top: 20px;
+}
+.reliability p {
+  max-width: 84ch;
+  margin-top: 10px;
+}
+.reliability h3 {
+  margin-top: 24px;
+}
+.reliability-grid {
+  margin: 20px 0;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+.reliability-row {
+  display: grid;
+  gap: clamp(8px, 3vw, 36px);
+  grid-template-columns: 4.5em repeat(2, minmax(0, 1fr));
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.reliability-value {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 4em;
+  gap: 6px;
+  text-align: right;
+}
+.reliability-value .number {
+  font-size: inherit;
+}
+.reliability-track {
+  border-radius: 2px;
+  background: var(--rule);
+  height: 9px;
+}
+.reliability-track i {
+  display: block;
+  border-radius: inherit;
+  height: 100%;
+  background: var(--green);
+}
+.noisy .reliability-track i {
+  background: var(--orange);
+}
+.reliability .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .reliability-row {
+    font-size: 0.8rem;
+  }
+  .reliability-value {
+    grid-template-columns: 1fr;
+    gap: 3px;
+    text-align: left;
+  }
+  .reliability-track {
+    height: 5px;
+  }
+}
+.trust-measures {
+  table-layout: fixed;
+}
+.trust-measures :is(th, td) {
+  padding: 8px;
+}
+.trust-measures thead th:first-child {
+  width: 35%;
+}
+.trust-measures td {
+  font: 0.86rem var(--mono);
+}
+.trust-measures .trust-group th {
+  padding-top: 20px;
+  font-size: 0.96rem;
+  font-weight: 600;
+}
+.trust-group span {
+  display: inline-block;
+  margin-left: 6px;
+  font-weight: 400;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.trust-outcome p {
+  margin-top: 7px;
+  font-size: 0.89rem;
+  overflow-wrap: anywhere;
+}
+.trust-outcome h3 {
+  margin-top: 22px;
+  font-size: 1rem;
+}
+.trust-wins > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 16px;
+  font-size: 0.89rem;
+}
+.trust-wins dd {
+  font-family: var(--mono);
+}
+.trust-track {
+  grid-column: 1 / -1;
+  background: var(--rule);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.trust-track span {
+  display: block;
+  background: var(--green);
+  height: 7px;
+}
+@media (max-width: 700px) {
+  .trust-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trust-tools select {
+    width: 100%;
+  }
+}
+@media (max-width: 560px) {
+  .trust-link {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+  .trust-link span {
+    grid-column: 1 / -1;
+  }
+  .trust-measures,
+  .trust-measures thead,
+  .trust-measures tbody,
+  .trust-group,
+  .trust-group th {
+    display: block;
+  }
+  .trust-measures tr:not(.trust-group) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .trust-measures thead th:first-child {
+    display: none;
+  }
+  .trust-measures :is(th, td) {
+    text-align: center;
+    font-size: 0.8rem;
+    padding-inline: 1px;
+  }
+  .trust-measures tbody th {
+    grid-column: 1 / -1;
+    text-align: left;
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .trust-group span {
+    display: block;
+    margin-left: 0;
+  }
+}
+@media (max-width: 1200px) {
+  .trust-measures td {
+    padding-inline: 2px;
+    font-size: 0.78rem;
+  }
+}

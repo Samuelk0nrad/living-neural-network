@@ -40,6 +40,7 @@ from ..continual.polar import PolarArm
 from ..continual.rover import Rover
 from ..continual.tanks import Tanks
 from ..continual.tray import TiltTray
+from ..continual.trust import live_files as trust_files
 from ..continual.value import ValueAgent
 from ..continual.wheel import Wheel
 from ..continual.wire_memory import WireAgent
@@ -76,6 +77,9 @@ class Checkpoint:
         return self.folder / self.file
 
     def installed(self):
+        trial = trust_files.SPECS.get(self.research_id)
+        if trial and not (self.folder / trial["base_file"]).is_file():
+            return False
         return self.path.is_file() and (
             self.research_id != "r7-transformer" or (self.folder / live_files.BASE_FILE).is_file()
         )
@@ -87,6 +91,8 @@ class Checkpoint:
             if self.research_id is not None:
                 registry, _ = RESEARCH_FILES[self.research_id]
                 net = registry.load(self.research_id, self.folder)
+                if registry is trust_files:
+                    return net.make_agent(seed)
             else:
                 from ..continual.attention import gpu_files
 
@@ -115,9 +121,15 @@ TRANSFER = demo.FOLDER.with_name("round-6")
 ATTENTION = demo.FOLDER.with_name("round-7")
 DECISIONS = demo.FOLDER.with_name("round-8")
 ADAPTATION = demo.FOLDER.with_name("round-9")
+TRUST = demo.FOLDER.with_name("round-10")
 RESEARCH_FILES = {
     key: (registry, folder)
-    for registry, folder in ((adaptation_files, ADAPTATION), (live_files, ATTENTION), (decision_files, DECISIONS))
+    for registry, folder in (
+        (trust_files, TRUST),
+        (adaptation_files, ADAPTATION),
+        (live_files, ATTENTION),
+        (decision_files, DECISIONS),
+    )
     for key in registry.SPECS
 }
 RESEARCH = {key: registry.SPECS[key] for key, (registry, _) in RESEARCH_FILES.items()}
@@ -651,6 +663,8 @@ class Pilot:
             self.duration = {"ticks": self.ticks}
         self.last = [0.0] * len(names)
         self.parameters = sum(w.size for w in self.agent.model.weights) if self.agent else 0
+        if model in trust_files.SPECS:
+            self.parameters = trust_files.SPECS[model]["parameters"]
         self.total_crashes = 0
 
     def reading(self):
@@ -687,7 +701,14 @@ class Pilot:
         # The same two-step decision as ValueAgent.choose and demo.trace. During
         # exploration score only the command already drawn, without replacing it.
         options = command[None] if explore else choices
-        if isinstance(self.agent, command_scale.ScaleAgent):
+        details = {}
+        issued = None
+        if self.model in trust_files.SPECS:
+            # The rule chooses and retains the issued command for the next observation.
+            issued = self.agent.choose(before, options, horizon=2)
+            chosen = self.agent.last_index
+            rank, first, details = trust_files.trace(self.agent)
+        elif isinstance(self.agent, command_scale.ScaleAgent):
             self.agent.choose(before, options, horizon=2)
             chosen, means, adjusted = self.agent.decision
             rank = 2 * means
@@ -698,6 +719,7 @@ class Pilot:
             chosen = int(rank.argmax())
             first = forecasts[chosen, 0]
         trace = {
+            **details,
             "explore": bool(explore),
             "readings": before[:-1].tolist(),
             "prediction": float(first),
@@ -721,7 +743,7 @@ class Pilot:
             window = self.agent.model.reward_window
             gain = self.agent.model.adjust(self.agent.memory[-window:], self.agent.past)[-1]
             trace["gains"] = gain[:, 0].tolist()
-        return options[chosen].copy(), trace
+        return (options[chosen].copy() if issued is None else issued), trace
 
     def record(self, before, command, reward):
         self.last[self.index] = reward

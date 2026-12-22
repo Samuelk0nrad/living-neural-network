@@ -5,6 +5,10 @@ import { test } from "node:test";
 import { modelGroups, researchDemo, researchTrials, specification } from "../watch/static/live-core.js";
 
 const groups = {
+  "Round 10 · Experimental controls": ["r10-original", "r10-prior"],
+  "Round 10 · Experimental models": ["r10-switch-value", "r10-sequence-value", "r10-relative-regret"],
+  "Round 10 · Experimental follow-ups": ["r10-sequence-margin", "r10-relative-direction", "r10-switch-win"],
+  "Round 10 · Experimental repeat": ["r10-rank", "r10-noisy"],
   "Round 9 · Reward adaptation": [
     "r9-original",
     "r9-ridge",
@@ -35,7 +39,7 @@ for (const [group, keys] of Object.entries(groups)) {
       group,
       label: id,
       parameters: 4073,
-      study: "round-" + id[1],
+      study: "round-" + id.slice(1, id.indexOf("-")),
       report: id.startsWith("r7-") ? "scale.md" : "live.md",
       control: true,
       timing: true,
@@ -124,7 +128,7 @@ test("the two widest quadcopter controllers distinguish elapsed time from simula
 });
 
 test("every research preset is selectable and matches its live guide", () => {
-  const guide = [7, 8, 9]
+  const guide = [7, 8, 9, 10]
     .map((round) => readFileSync(new URL(`../../research/round-${round}/live.md`, import.meta.url), "utf8"))
     .join("\n");
   const links = new Map(
@@ -136,6 +140,14 @@ test("every research preset is selectable and matches its live guide", () => {
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r7-")).length, 7);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r8-")).length, 9);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r9-")).length, 7);
+  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r10-")).length, 10);
+  for (const [model, reference] of [
+    ["r10-relative-regret", "r10-original"],
+    ["r10-noisy", "r10-rank"],
+    ["candidate", "r10-switch-value"],
+  ]) {
+    assert.equal(researchDemo(menu, trial({ model, reference })).href, "dashboard.html#notes?file=round-10/live.md");
+  }
   assert.equal(
     researchDemo(menu, trial({ model: "r9-cross", reference: "r9-local" })).href,
     "dashboard.html#notes?file=round-9/live.md",
