@@ -22,9 +22,13 @@ export function setMotorDelay(trial, model, delay, onset) {
   }
 }
 
-// Saved weights drive new visits. Phase demos start at the first designated
-// evaluation seed. Development comparisons default to start 44004.
+// Saved weights drive new visits. Study demos use their first evaluation
+// seed. Development comparisons default to start 44004.
 export const researchTrials = {
+  "r9-matched": { body: "rover", reference: "r9-original", seed: 140000 },
+  "r9-ridge-window": { body: "tracker", reference: "r9-original", seed: 140000, delay: 40 },
+  "r9-cross": { body: "rover", reference: "r9-local", seed: 140000 },
+  "r9-matched-cross": { body: "polar", reference: "r9-matched-local", seed: 140000, delay: 40 },
   "r8-pairs": { body: "rover", reference: "r8-zero" },
   "r8-soft": { body: "tracker", reference: "r8-zero", delay: 40 },
   "r8-regret": { body: "cartpole", reference: "r8-zero" },
@@ -49,11 +53,12 @@ export function researchDemo(menu, trial) {
   const model = [trial.model, trial.reference].map((id) => menu.models[id]).find((m) => m?.research);
   if (!model) return null;
   const report = /^[a-z0-9-]+\.md$/.test(model.report) ? model.report : "README.md";
+  const study = ["round-8", "round-9"].includes(model.study) ? model.study : "round-7";
   const weights = model.parameters?.toLocaleString("en-US");
   const heavy =
     trial.body === "quad" && [trial.model, trial.reference].every((id) => menu.models[id]?.parameters >= 1_000_000);
   return {
-    href: "dashboard.html#notes?file=" + (model.study === "round-8" ? "round-8/" : "round-7/") + report,
+    href: `dashboard.html#notes?file=${study}/${report}`,
     text:
       `${model.label}${weights ? " · " + weights + " fixed weights" : ""}. Scores show this live run only. The study compares multiple training runs.` +
       (heavy ? " This pair can play slower than real time. Each step still advances 80 ms in the simulator." : ""),

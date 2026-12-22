@@ -22,7 +22,7 @@ def _records():
     return {**recipes, **visits}
 
 
-def trace(key, plan):
+def trace(key, plan, *, load=None):
     """Derive every command and reward independently of the 3D service."""
 
     def record(models, owner, body, seen, actions, menus, targets, recent_failure, command):
@@ -30,7 +30,7 @@ def trace(key, plan):
         return command.tolist(), float(rewards[0, 0]), endpoints[0, 0], rewards[0, 0]
 
     visit, _, steps = transfer_audit.visit(
-        {key: live_files.load(key)},
+        {key: (load or live_files.load)(key)},
         key,
         plan["body"],
         plan["seed"],

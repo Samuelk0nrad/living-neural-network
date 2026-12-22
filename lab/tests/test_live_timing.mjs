@@ -89,9 +89,11 @@ async function viewer(t, reverseAt = 101) {
   const html = readFileSync(new URL("../watch/static/live.html", import.meta.url), "utf8");
   const ui = Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [id, new Element()]));
   ui.speed.value = "1";
-  ui.example.options = [...html.matchAll(/<option value="(timing\w*|latency|gpu|r[78]-[\w-]+)"/g)].map(([, value]) => ({
-    value,
-  }));
+  ui.example.options = [...html.matchAll(/<option value="(timing\w*|latency|gpu|r[789]-[\w-]+)"/g)].map(
+    ([, value]) => ({
+      value,
+    }),
+  );
   const chart = new Proxy(
     {
       fillText(label, x) {
@@ -283,11 +285,11 @@ test("quick trials restart the pair and clear delay when disabled or leaving Tim
   const ui = await viewer(t);
   ui.begin();
   assert.deepEqual(
-    ui.example.options.map((o) => o.value).filter((value) => !/^r[78]-/.test(value)),
+    ui.example.options.map((o) => o.value).filter((value) => !/^r[789]-/.test(value)),
     ["gpu", "latency", "timing", "timingDelay"],
   );
   assert.equal(ui.example.options.find((item) => item.value === "gpu").disabled, true);
-  assert.ok(ui.example.options.filter((item) => /^r[78]-/.test(item.value)).every((item) => item.disabled));
+  assert.ok(ui.example.options.filter((item) => /^r[789]-/.test(item.value)).every((item) => item.disabled));
   ui.example.value = "timing";
   ui.example.onchange();
   assert.deepEqual(ui.begin(), {
@@ -569,8 +571,12 @@ test("Large 341 has a fixed-weight research trial and links only to matched comp
   assert.equal(reentered.reference, "adaptive");
 });
 
-test("Round 7 and 8 presets use real demo requests, paired research notes, and frozen controls", async (t) => {
+test("Research presets use real demo requests, paired research notes, and frozen controls", async (t) => {
   const cases = [
+    ["r9-matched", "r9-original", "rover", "live.md"],
+    ["r9-ridge-window", "r9-original", "tracker", "live.md"],
+    ["r9-cross", "r9-local", "rover", "live.md"],
+    ["r9-matched-cross", "r9-matched-local", "polar", "live.md"],
     ["r8-pairs", "r8-zero", "rover", "live.md"],
     ["r8-soft", "r8-zero", "tracker", "live.md"],
     ["r8-regret", "r8-zero", "cartpole", "live.md"],
@@ -590,7 +596,7 @@ test("Round 7 and 8 presets use real demo requests, paired research notes, and f
   ];
   const ids = [...new Set([...cases.flatMap(([k, r]) => [k, r]), "candidate", "gpu"])];
   for (const id of ids) {
-    const research = /^r[78]-/.test(id);
+    const research = /^r[789]-/.test(id);
     const [, preferred, , report] = cases.find(([key]) => key === id) ?? [id, "adaptive", "", "scale.md"];
     menu.models[id] = {
       ...menu.models.variable,
@@ -599,7 +605,7 @@ test("Round 7 and 8 presets use real demo requests, paired research notes, and f
       label: id + " label",
       info: id + " description",
       group: id.startsWith("r8-") ? "Round 8 · Training on alternatives" : "Round 7 · Training changes",
-      study: id.startsWith("r8-") ? "round-8" : "round-7",
+      study: research ? "round-" + id[1] : "round-6",
       report,
       parameters: id === "r7-wide" ? 1075130 : 4073,
       bodies: ["arm", "cartpole", "tracker", "rover", "polar", "quad", "raw_drone"],
@@ -614,7 +620,7 @@ test("Round 7 and 8 presets use real demo requests, paired research notes, and f
   });
   const ui = await viewer(t);
   ui.begin();
-  const options = ui.example.options.filter((o) => /^r[78]-/.test(o.value));
+  const options = ui.example.options.filter((o) => /^r[789]-/.test(o.value));
   assert.deepEqual(
     options.map((o) => o.value),
     cases.map(([id]) => id),
@@ -629,9 +635,18 @@ test("Round 7 and 8 presets use real demo requests, paired research notes, and f
       model,
       reference,
       body,
-      seed: report === "stages.md" ? 110000 : 44004,
+      seed: model.startsWith("r9-") ? 140000 : report === "stages.md" ? 110000 : 44004,
       method: "frozen",
-      ...(["r7-wide", "r7-direction", "r8-world", "r8-soft", "r8-effects", "r8-original"].includes(model)
+      ...([
+        "r7-wide",
+        "r7-direction",
+        "r8-world",
+        "r8-soft",
+        "r8-effects",
+        "r8-original",
+        "r9-ridge-window",
+        "r9-matched-cross",
+      ].includes(model)
         ? { delay: 40 }
         : {}),
     });

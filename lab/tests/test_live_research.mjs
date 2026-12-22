@@ -5,6 +5,17 @@ import { test } from "node:test";
 import { modelGroups, researchDemo, researchTrials, specification } from "../watch/static/live-core.js";
 
 const groups = {
+  "Round 9 · Reward adaptation": [
+    "r9-original",
+    "r9-ridge",
+    "r9-window",
+    "r9-ridge-window",
+    "r9-slope",
+    "r9-ridge-slope",
+    "r9-window-slope",
+    "r9-matched",
+  ],
+  "Round 9 · Sensor interactions": ["r9-local", "r9-cross", "r9-matched-local", "r9-matched-cross"],
   "Round 7 · Training changes": ["r7-wide", "r7-practice", "r7-direction", "r7-signed"],
   "Round 7 · Model size": ["r7-small", "r7-medium", "r7-attention", "r7-large-attention", "r7-wide-base"],
   "Round 7 · Sensors and goals": ["r7-sensors", "r7-goals", "r7-mirror"],
@@ -22,8 +33,8 @@ for (const [group, keys] of Object.entries(groups)) {
       group,
       label: id,
       parameters: 4073,
-      study: id.startsWith("r8-") ? "round-8" : "round-7",
-      report: id.startsWith("r8-") ? "live.md" : "scale.md",
+      study: "round-" + id[1],
+      report: id.startsWith("r7-") ? "scale.md" : "live.md",
       control: true,
       timing: true,
       latency: true,
@@ -110,8 +121,8 @@ test("the two widest quadcopter controllers distinguish elapsed time from simula
   assert.doesNotMatch(researchDemo(menu, trial({ ...pair, reference: "r7-small" })).text, /slower/);
 });
 
-test("all seven Round 7 and nine Round 8 presets are selectable and match the live guides", () => {
-  const guide = [7, 8]
+test("every research preset is selectable and matches its live guide", () => {
+  const guide = [7, 8, 9]
     .map((round) => readFileSync(new URL(`../../research/round-${round}/live.md`, import.meta.url), "utf8"))
     .join("\n");
   const links = new Map(
@@ -122,6 +133,11 @@ test("all seven Round 7 and nine Round 8 presets are selectable and match the li
   );
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r7-")).length, 7);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r8-")).length, 9);
+  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r9-")).length, 4);
+  assert.equal(
+    researchDemo(menu, trial({ model: "r9-cross", reference: "r9-local" })).href,
+    "dashboard.html#notes?file=round-9/live.md",
+  );
   for (const [model, reference] of [
     ["r8-pairs", "r8-zero"],
     ["candidate", "r8-original"],

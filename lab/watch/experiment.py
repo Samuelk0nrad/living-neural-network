@@ -28,6 +28,7 @@ from ..continual import (
     timing_check,
     transfer_check,
 )
+from ..continual.adaptation import live_files as adaptation_files
 from ..continual.attention import live_files
 from ..continual.context import ContextAgent
 from ..continual.crane import Crane
@@ -84,7 +85,7 @@ class Checkpoint:
             if method != "frozen":
                 raise ValueError("This research checkpoint uses fixed weights.")
             if self.research_id is not None:
-                registry = decision_files if self.research_id in decision_files.SPECS else live_files
+                registry, _ = RESEARCH_FILES[self.research_id]
                 net = registry.load(self.research_id, self.folder)
             else:
                 from ..continual.attention import gpu_files
@@ -113,7 +114,13 @@ class Checkpoint:
 TRANSFER = demo.FOLDER.with_name("round-6")
 ATTENTION = demo.FOLDER.with_name("round-7")
 DECISIONS = demo.FOLDER.with_name("round-8")
-RESEARCH = {**live_files.SPECS, **decision_files.SPECS}
+ADAPTATION = demo.FOLDER.with_name("round-9")
+RESEARCH_FILES = {
+    key: (registry, folder)
+    for registry, folder in ((adaptation_files, ADAPTATION), (live_files, ATTENTION), (decision_files, DECISIONS))
+    for key in registry.SPECS
+}
+RESEARCH = {key: registry.SPECS[key] for key, (registry, _) in RESEARCH_FILES.items()}
 # Pin the complete nomination here. Loading the viewer needs only the checkpoint,
 # independent of the development archive used by gpu_file_confirm.selected().
 GPU_SPEC = {
@@ -257,7 +264,7 @@ MODELS = {
             LARGE,
             label=spec["label"],
             file=spec["file"],
-            folder=DECISIONS if key in decision_files.SPECS else ATTENTION,
+            folder=RESEARCH_FILES[key][1],
             description=spec["description"],
             reward_history=adaptive_check.CHOSEN if spec["adaptive"] else None,
             gpu_spec=None,
