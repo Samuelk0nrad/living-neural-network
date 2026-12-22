@@ -19,6 +19,7 @@ DECISIONS = {k: SOURCE.with_name(k + ".json") for k in ("decisions", "bridge")}
 OLD = study.CACHE / "anchor/original"
 NEW_DRIVER = "new-original"
 BYPASS = "no-slope/"
+EQUAL = "equal/"
 
 
 class Protocol(transfer_confirm.Protocol):
@@ -93,12 +94,19 @@ def visits(folder, p=PROTOCOL):
     return {"numpy": np.__version__, **p.settings(), "training": rows, "runs": runs}
 
 
+def diagnostic_copies(p):
+    """The extra observers only replay choices. Each is paired with its source weights."""
+    if p.study == "calibration":
+        return {BYPASS + k: k for k in p.PRIMARY}
+    if p.study == "selection":
+        return {EQUAL + k: k for k in p.PRIMARY if k.endswith("select")}
+    return {}
+
+
 def settings(phase, p=PROTOCOL):
     if phase not in p.audits:
         raise ValueError("Unknown decision study")
-    observers = p.PRIMARY
-    if p.study == "calibration":
-        observers = (*observers, *(BYPASS + k for k in p.PRIMARY))
+    observers = (*p.PRIMARY, *diagnostic_copies(p))
     if phase == "bridge":
         observers = (audit.DRIVER, NEW_DRIVER, *observers[1:])
         earlier = confirm.nominated()
@@ -129,12 +137,23 @@ def bypass(net):
     return unscaled
 
 
+def uniform(net):
+    """Keep the projections and both learned feature branches, changing only sensor weights."""
+    if not isinstance(net, model.Interaction) or not net.kind.endswith("select"):
+        raise ValueError("Expected a sensor attention network")
+    averaged = copy(net)
+    averaged.kind = net.kind.removesuffix("select") + "uniform"
+    return averaged
+
+
 def observe(cfg, init, body, folder, old, resume, p=PROTOCOL):
     nets, hashes = {}, {}
+    copies = diagnostic_copies(p)
     for key in cfg["observers"]:
-        if key.startswith(BYPASS):
-            role = key.removeprefix(BYPASS)
-            nets[key], hashes[key] = bypass(nets[role]), hashes[role]
+        if key in copies:
+            role = copies[key]
+            edit = bypass if key.startswith(BYPASS) else uniform
+            nets[key], hashes[key] = edit(nets[role]), hashes[role]
         elif key == audit.DRIVER and cfg["phase"] == "bridge":
             file = motion.checkpoint(old, model.BASE, init - 100)
             nets[key] = scale.load(file, model.BASE, "adaptive")

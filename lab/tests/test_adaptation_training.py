@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 from lab.continual import adaptive_reward, context_learning
-from lab.continual.adaptation import model
+from lab.continual.adaptation import evaluate, model
 from lab.continual.attention import streams
 
 
@@ -50,8 +50,6 @@ class FeaturesTests(unittest.TestCase):
             np.testing.assert_array_equal(long[:8, :-1, -1].sum(axis=1), [3, 7, 11, 15, 18, 18, 18, 18])
 
     def test_only_bypass_slope_on_diagnostic_copy(self):
-        from lab.continual.adaptation import evaluate
-
         recipe = model.CASES["matched"]
         net, m, p, x = fixture(recipe)
         alt = evaluate.bypass(net)
@@ -87,8 +85,51 @@ class FeaturesTests(unittest.TestCase):
             np.testing.assert_array_equal(expected, changed)
         np.testing.assert_array_equal(h[:, :, :1], model.modulate(h[:, :, :1], np.eye(24), "cross"))
 
+    def test_selection_start_controls_and_inference_copy(self):
+        for k, spec in model.SELECTION.items():
+            if k == "original":
+                continue
+            net = model.factory(32, spec.architecture)
+            self.assertEqual(sum(w.size for w in net.weights), 4649)
+            np.testing.assert_array_equal(net.matrix, model.selection_matrix(32))
+            base = model.factory(32, model.BASE)
+            _, m, p, x = fixture(spec)
+            a = net.score(x[0], net.adjust(m[6], p[6]))
+            b = base.score(x[0], base.adjust(m[6], p[6]))
+            np.testing.assert_array_equal(a, b)
+            if k.endswith("select"):
+                net, _, _, _ = fixture(spec)
+                copy = evaluate.uniform(net)
+                self.assertIs(net.weights, copy.weights)
+                self.assertEqual(net.kind, k)
+                self.assertEqual(copy.kind, k.replace("select", "uniform"))
+                pair = [n.score(x[0], n.adjust(m[6], p[6])) for n in (net, copy)]
+                self.assertFalse(np.array_equal(*pair))
+
+    def test_selection_locality_and_known_two_sensor_result(self):
+        rng = np.random.default_rng(413)
+        h = rng.normal(size=(2, 4, 5, 24))
+        w = rng.normal(size=(24, 24))
+        probe = h.copy()
+        probe[0, 1, 1] += 1
+        for kind in model.WEIGHTING:
+            before, after = [model.modulate(x, w, kind) for x in (h, probe)]
+            changed = np.any(before != after, axis=-1)
+            mask = np.zeros_like(changed)
+            mask[0, 1, 1 if kind == "self" else slice(None)] = True
+            np.testing.assert_array_equal(changed, mask)
+        # One other wire has probability one, independently of the content.
+        for n in (1, 2):
+            subset = h[:, :, :n]
+            np.testing.assert_allclose(
+                model.select(subset, w, "select"), model.select(subset, w, "uniform"), atol=1e-13
+            )
+        self.assertFalse(np.allclose(model.select(h, w, "select"), model.select(h, w, "uniform")))
+        with np.errstate(over="raise", invalid="raise"):
+            self.assertTrue(np.isfinite(model.select(h * 100, w, "select")).all())
+
     def test_renaming_wires_and_queries(self):
-        for kind in ("matched-local", "matched-cross", *tuple(model.INTERACTIONS)[1:]):
+        for kind in ("matched-local", "matched-cross", *tuple(model.INTERACTIONS)[1:], *tuple(model.SELECTION)[1:]):
             recipe = model.RECIPES[kind]
             net, memory, past, readings = fixture(recipe)
             p = [4, 2, 0, 3, 1]
@@ -221,7 +262,7 @@ class TrainingTests(unittest.TestCase):
 
     def test_interactions_affect_only_the_registered_features_and_gradients(self):
         t = self.torch
-        for k, recipe in model.INTERACTIONS.items():
+        for k, recipe in (model.INTERACTIONS | model.SELECTION).items():
             if k == "original":
                 continue
             with self.subTest(case=k):
@@ -245,6 +286,26 @@ class TrainingTests(unittest.TestCase):
                 w[-8] = t.zeros_like(w[-8])
                 for actual, expected in zip(self.t.features(x, h, w, k), baseline, strict=True):
                     self.assertTrue(t.equal(actual, expected))
+
+    def test_selection_gradients_and_mask(self):
+        t = self.torch
+        rng = np.random.default_rng(901)
+        w = t.tensor(rng.normal(scale=0.25, size=(24, 24)), dtype=t.float64, requires_grad=True)
+        for n in (1, 2, 7):
+            h = t.tensor(rng.normal(size=(2, 5, n, 24)), dtype=t.float64)
+            for mode in model.WEIGHTING:
+                result = self.t.modulate(h, w, mode)
+                expected = model.modulate(h.numpy(), w.detach().numpy(), mode)
+                np.testing.assert_allclose(result.detach().numpy(), expected, atol=1e-12, rtol=1e-12)
+                if n > 2:
+                    grad = t.autograd.grad(result.square().mean(), w)[0]
+                    for part in t.tensor_split(grad, (6, 12), dim=1):
+                        self.assertGreater(t.linalg.norm(part).item(), 1e-7)
+
+                    def transform(matrix, h=h, mode=mode):
+                        return self.t.modulate(h, matrix, mode)
+
+                    self.assertTrue(t.autograd.gradcheck(transform, (w,), fast_mode=True))
 
     def test_gradient_controls(self):
         torch = self.torch

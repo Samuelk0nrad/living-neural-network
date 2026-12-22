@@ -20,6 +20,7 @@ COHORTS = {
     "adaptation": (model.CASES, (900, 140000, 9109), "fresh"),
     "calibration": (model.CALIBRATION, (920, 144000, 9219), "calibration"),
     "sensors": (model.INTERACTIONS, (940, 148000, 9409), "sensors"),
+    "selection": (model.SELECTION, (960, 152000, 9619), "selection"),
 }
 INITS = tuple(range(900, 912))
 BLOCKS, PASSES, BATCH, _ = scale.REGIMES["small"]
@@ -87,7 +88,12 @@ def check_fit(row, init, case, file=None):
         raise ValueError("Wrong training treatment or example prefix")
     if file is not None:
         net = model.load(file, case)
-        if spec.features != "plain" and not np.any(net.matrix):
+        if case in model.SELECTION and case != "original":
+            initial = model.selection_matrix(init)
+            for x, y in zip(np.split(net.matrix, 2, axis=1), np.split(initial, 2, axis=1), strict=True):
+                if np.allclose(x, y):
+                    raise ValueError("Untrained sensor projection")
+        elif spec.features != "plain" and not np.any(net.matrix):
             raise ValueError("Feature transform was never trained")
 
 

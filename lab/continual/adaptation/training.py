@@ -9,7 +9,25 @@ from . import model
 from .study import HISTORY, MOTION
 
 
+def select(h, matrix, kind):
+    """Use the same projections, products and softmax for each weighting control."""
+    n = h.shape[-2]
+    if n == 1 and kind != "self":
+        return h
+    a, b = matrix.chunk(2, dim=-1)
+    z = h @ a
+    q, k = z.chunk(2, dim=-1)
+    scale = 1 / math.sqrt(q.shape[-1]) if kind == "select" else 0.0
+    logits = (q @ k.transpose(-2, -1)) * scale
+    diagonal = torch.eye(n, dtype=torch.bool, device=logits.device)
+    mask = torch.logical_not(diagonal) if kind == "self" else diagonal
+    attention = logits.masked_fill(mask, -torch.inf).softmax(-1)
+    return h * (1 + ((attention @ z.tanh()) @ b.T).tanh())
+
+
 def modulate(h, matrix, kind):
+    if kind in model.WEIGHTING:
+        return select(h, matrix, kind)
     if kind == "local":
         context = h
     elif kind == "cross":

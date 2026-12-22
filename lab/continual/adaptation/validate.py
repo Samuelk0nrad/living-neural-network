@@ -96,20 +96,22 @@ def observations(phase, raw, rows, *, folder=None, old=None, p=P):
         raise ValueError("Archived decisions differ from cached records")
     bridge = phase == "bridge"
     files = {}
+    copies = {original: key for key, original in evaluate.diagnostic_copies(p).items()}
     for (case, i), r in rows.items():
         name = evaluate.NEW_DRIVER if bridge and case == audit.DRIVER else case
         files[name + "-" + model.BASE, i] = r["sha256"]
-        if p.study == "calibration":
-            files[evaluate.BYPASS + name + "-" + model.BASE, i] = r["sha256"]
+        if name in copies:
+            files[copies[name] + "-" + model.BASE, i] = r["sha256"]
     if bridge:
         drivers, reference = _bridge(cfg, files, old)
     else:
         drivers = {(model.BASE, i): rows[audit.DRIVER, i] for i in p.INITS}
     result = audit_results.measurements(raw, cfg, files, drivers)
-    if p.study == "calibration":
+    for original, copy in copies.items():
         values = result[1]["motion_mse"]
-        if not np.array_equal(values[..., : len(p.PRIMARY)], values[..., len(p.PRIMARY) :]):
-            raise ValueError("Bypassing the slope changed predicted motion")
+        a, b = (cfg["observers"].index(k) for k in (original, copy))
+        if not np.array_equal(values[..., a], values[..., b]):
+            raise ValueError("A diagnostic observer changed predicted motion")
     if bridge:
         for k in (*audit.COMMON, *audit.SCORES):
             a, b = reference[1][k], result[1][k]

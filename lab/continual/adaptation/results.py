@@ -72,6 +72,7 @@ def reliable(row):
 
 
 INTERACTION_CONTROLS = {"prior-cross": ("prior-local",), "fit-cross": ("fit-local",), "prior-pool": ("prior-local",)}
+SELECTION_CONTROLS = {prefix + "select": (prefix + "self", prefix + "uniform") for prefix in model.POSITIONS}
 PRIMARY_CONTROLS = {k: () if k == "matched" else OTHERS[k] for k in PRIMARY}
 
 
@@ -101,6 +102,11 @@ def comparisons(p=P):
     if p.study == "calibration":
         yield from RECOVERY.items()
         yield "stop-both", "matched"
+    if p.study == "selection":
+        for candidate, refs in SELECTION_CONTROLS.items():
+            for ref in refs:
+                yield candidate, ref
+            yield refs[1], refs[0]
     if p.study == "sensors":
         yield "cross", "local"
         for k, refs in INTERACTION_CONTROLS.items():
@@ -134,6 +140,8 @@ def choice_checks(contrasts, p):
         return correction_checks(contrasts)
     if p.study == "sensors":
         return criteria(contrasts, INTERACTION_CONTROLS)
+    if p.study == "selection":
+        return criteria(contrasts, SELECTION_CONTROLS)
     return criteria(contrasts)
 
 
@@ -148,8 +156,8 @@ def decisions(summary, draws, p=P):
     cfg, data = summary
     is_bridge = cfg["phase"] == "bridge"
     names = {k: k for k in p.CASES}
-    if p.study == "calibration":
-        names.update({evaluate.BYPASS + k: evaluate.BYPASS + k for k in p.PRIMARY})
+    copies = evaluate.diagnostic_copies(p)
+    names.update({k: k for k in copies})
     if is_bridge:
         names[ORIGINAL] = evaluate.NEW_DRIVER
         names["old"] = audit.DRIVER
@@ -171,8 +179,7 @@ def decisions(summary, draws, p=P):
         }
     contrasts = {}
     pairs = list(comparisons(p))
-    if p.study == "calibration":
-        pairs.extend((evaluate.BYPASS + k, k) for k in p.PRIMARY)
+    pairs.extend(copies.items())
     if is_bridge:
         pairs.extend((k, "old") for k in model.CASES)
     for k, ref in pairs:

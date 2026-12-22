@@ -72,6 +72,25 @@ class ProtocolTests(TestCase):
             self.assertEqual(r[:3], model.CASES["original"][:3])
             self.assertEqual(r.parameters, 4073 if k == "original" else 4649)
 
+    def test_sensor_selection_requires_both_weighting_controls(self):
+        p = evaluate.Protocol("selection", "original")
+        self.assertEqual(p.allocation, (960, 152000, 9619))
+        cfg = evaluate.settings("decisions", p)
+        self.assertEqual(len(p.PRIMARY), 10)
+        self.assertEqual(len(cfg["observers"]), 13)
+        self.assertEqual(np.array(cfg["seeds"]).ravel().tolist(), list(range(152000, 152096)))
+        draws = results.resample(p.INITS, p.allocation[2])
+        good = results.estimate([-0.01] * 12, draws)
+        flat = results.estimate([0] * 12, draws)
+        pairs = dict.fromkeys(results.comparisons(p), good)
+        self.assertEqual(len(pairs), 18)
+        pairs["prior-select", "prior-uniform"] = flat
+        pairs["fit-select", "fit-self"] = flat
+        checks = results.choice_checks(pairs, p)
+        self.assertTrue(all(c["primary"] for c in checks.values()))
+        self.assertEqual([k for k, c in checks.items() if c["attributed"]], ["select"])
+        self.assertEqual(set(evaluate.diagnostic_copies(p).values()), set(checks))
+
     def test_complete_factorial_and_contrasts(self):
         all_settings = set(product((0.01, 0.001), (False, True), (False, True)))
         self.assertEqual({model.CASES[k][:3] for k in model.ADAPTATION}, all_settings)
