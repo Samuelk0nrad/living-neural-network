@@ -72,3 +72,15 @@ against Original in a second family of four, with the same correction,
 leave-one-body check and full driving requirements. Any increase in
 ordinary planar crashes, cart falls or quad crashes vetoes adoption.
 We will not select an individual file on these starts.
+
+## Secondary check without the slope at prediction time
+
+Added before generating any follow-up fits or results. Alongside
+the seven decision observers, replay a second copy of each file
+with slope calibration bypassed during all four regressions. Keep
+the ridge at 0.001, both windows, held outcomes, gain, weights,
+queries and motion predictions unchanged. Each copy must reproduce
+its partner’s motion error exactly. It can choose a different
+command. This isolates an inference change on the common histories.
+The extra observers do not drive visits and have no vote in either
+family of tests. A lower cost here alone cannot support deployment.
