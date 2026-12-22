@@ -10,7 +10,7 @@ The extra four mechanisms are excluded from the main average.
 
 ### Ordinary
 
-| Model | Polar arm | Arm | Planar drone | Cart | Tracker | Quad | Rover |
+| Training | Polar arm | Arm | Planar drone | Cart | Tracker | Quad | Rover |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Original | +0.6685 | +0.1276 | -0.8655 | -0.0767 | +0.6664 | -0.5215 | +0.5199 |
 | Local | +0.6060 | -0.0028 | -0.8690 | +0.0372 | +0.6369 | -0.5114 | +0.4174 |
@@ -23,7 +23,7 @@ The extra four mechanisms are excluded from the main average.
 
 ### 40 ms
 
-| Model | Polar arm | Arm | Planar drone | Cart | Tracker | Quad | Rover |
+| Training | Polar arm | Arm | Planar drone | Cart | Tracker | Quad | Rover |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Original | +0.4191 | +0.0779 | -0.8625 | -0.1751 | +0.6165 | -0.5366 | +0.4383 |
 | Local | +0.3509 | +0.0197 | -0.8654 | -0.1718 | +0.5728 | -0.5188 | +0.3515 |
@@ -36,7 +36,7 @@ The extra four mechanisms are excluded from the main average.
 
 ### 60 ms
 
-| Model | Polar arm | Arm | Planar drone | Cart | Tracker | Quad | Rover |
+| Training | Polar arm | Arm | Planar drone | Cart | Tracker | Quad | Rover |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Original | -0.2081 | +0.0092 | -0.8657 | -0.2388 | +0.5796 | -0.5412 | +0.3655 |
 | Local | -0.2134 | -0.0330 | -0.8703 | -0.2144 | +0.5229 | -0.5211 | +0.2995 |
@@ -49,7 +49,7 @@ The extra four mechanisms are excluded from the main average.
 
 ### 60 ms begins halfway
 
-| Model | Polar arm | Arm | Planar drone | Cart | Tracker | Quad | Rover |
+| Training | Polar arm | Arm | Planar drone | Cart | Tracker | Quad | Rover |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Original | +0.0410 | -0.0031 | -0.8627 | -0.3315 | +0.5766 | -0.5719 | +0.7904 |
 | Local | -0.0129 | -0.0838 | -0.8634 | -0.2637 | +0.5299 | -0.5668 | +0.6893 |
@@ -64,7 +64,7 @@ The extra four mechanisms are excluded from the main average.
 
 ### Ordinary
 
-| Model | Tray | Crane | Tanks | Wheel |
+| Training | Tray | Crane | Tanks | Wheel |
 | --- | ---: | ---: | ---: | ---: |
 | Original | -0.7484 | -0.8148 | +0.6808 | -0.5883 |
 | Local | -0.6068 | -0.6882 | +0.6458 | -0.5321 |
@@ -77,7 +77,7 @@ The extra four mechanisms are excluded from the main average.
 
 ### 40 ms
 
-| Model | Tray | Crane | Tanks | Wheel |
+| Training | Tray | Crane | Tanks | Wheel |
 | --- | ---: | ---: | ---: | ---: |
 | Original | -0.8463 | -0.8007 | +0.6694 | -0.5485 |
 | Local | -0.8384 | -0.6833 | +0.6300 | -0.5148 |
@@ -90,7 +90,7 @@ The extra four mechanisms are excluded from the main average.
 
 ### 60 ms
 
-| Model | Tray | Crane | Tanks | Wheel |
+| Training | Tray | Crane | Tanks | Wheel |
 | --- | ---: | ---: | ---: | ---: |
 | Original | -0.9234 | -0.7473 | +0.6566 | -0.6445 |
 | Local | -0.8776 | -0.6463 | +0.6106 | -0.6052 |
@@ -103,7 +103,7 @@ The extra four mechanisms are excluded from the main average.
 
 ### 60 ms begins halfway
 
-| Model | Tray | Crane | Tanks | Wheel |
+| Training | Tray | Crane | Tanks | Wheel |
 | --- | ---: | ---: | ---: | ---: |
 | Original | -0.8388 | -0.7696 | +0.5355 | -0.9341 |
 | Local | -0.8073 | -0.6544 | +0.5051 | -0.8711 |
@@ -121,7 +121,7 @@ reward signals. Early and late are the first two and last ten
 seconds after changing the motor wiring. Tanks after uses the
 second half of the ordinary tank visit. These are separate tests.
 
-| Model | Ring | Feedback | Reversed | Moving | Feedback on moving | Early | Late | Tanks after |
+| Training | Ring | Feedback | Reversed | Moving | Feedback on moving | Early | Late | Tanks after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Original | +0.6259 | +1.0188 | +0.4317 | +0.4235 | +0.1556 | +0.2572 | +0.4623 | +0.5627 |
 | Local | +0.6524 | +1.0489 | +0.5078 | +0.4362 | +0.1681 | +0.1704 | +0.3915 | +0.5367 |
@@ -131,6 +131,31 @@ second half of the ordinary tank visit. These are separate tests.
 | Fit local | +0.7068 | +1.1063 | +0.5344 | +0.4581 | +0.1857 | +0.1820 | +0.3891 | +0.5596 |
 | Fit cross | +0.7529 | +1.1474 | +0.4964 | +0.4611 | +0.1924 | +0.2709 | +0.4870 | +0.5718 |
 | Prior pool | +0.6525 | +1.0376 | +0.4968 | +0.4556 | +0.1865 | +0.1968 | +0.3998 | +0.5825 |
+
+## Paired goal changes from Original
+
+Both runs start with the same generated body and the same sequence
+of possible commands. On Ring the goal is a fixed distance from the
+center. For Ring and Moving we score each goal twice. First give
+the controller the correct feedback. Then give it feedback for
+reaching the center. The first score minus the second tells us how
+much the correct feedback helped. On Reversed the target changes
+sign halfway through a visit. All five scores use the last ten seconds.
+
+Subtract Original for each fit before averaging. A positive
+change is better. Brackets give descriptive 95% intervals from
+20,000 paired resamples of twelve training seeds. Parentheses
+count fits with a higher score. These are secondary outcomes.
+
+| Training | Ring | Ring feedback | Reversed | Moving | Moving feedback |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Local | +0.02648 [-0.00148, +0.05402] (8) | +0.03010 [+0.00372, +0.05579] (9) | +0.07608 [+0.06421, +0.08727] (12) | +0.01268 [-0.01691, +0.04278] (8) | +0.01243 [-0.01581, +0.04213] (8) |
+| Cross | +0.10667 [+0.08704, +0.12674] (12) | +0.10953 [+0.09129, +0.12968] (12) | +0.10828 [+0.08435, +0.13226] (12) | +0.05251 [+0.02183, +0.08324] (11) | +0.04572 [+0.01731, +0.07359] (10) |
+| Prior local | -0.00940 [-0.02923, +0.01121] (5) | -0.03280 [-0.05761, -0.00827] (3) | -0.00485 [-0.02310, +0.01670] (5) | -0.00365 [-0.03281, +0.02541] (5) | -0.00420 [-0.03727, +0.02884] (5) |
+| Prior cross | +0.01685 [-0.00625, +0.03903] (8) | +0.01689 [-0.00447, +0.03720] (7) | +0.05985 [+0.03957, +0.08024] (11) | +0.02664 [+0.00272, +0.04722] (10) | +0.02463 [+0.00338, +0.04515] (10) |
+| Fit local | +0.08090 [+0.05860, +0.10529] (12) | +0.08751 [+0.06509, +0.11053] (12) | +0.10272 [+0.07416, +0.12885] (12) | +0.03456 [+0.01304, +0.05508] (10) | +0.03008 [+0.00879, +0.05053] (9) |
+| Fit cross | +0.12697 [+0.11060, +0.14499] (12) | +0.12860 [+0.11322, +0.14404] (12) | +0.06471 [+0.04704, +0.08146] (12) | +0.03759 [+0.01158, +0.06254] (10) | +0.03680 [+0.00869, +0.06344] (10) |
+| Prior pool | +0.02655 [+0.00765, +0.04432] (8) | +0.01881 [+0.00124, +0.03694] (9) | +0.06505 [+0.04372, +0.08625] (11) | +0.03211 [+0.01950, +0.04409] (11) | +0.03087 [+0.01521, +0.04553] (9) |
 
 ## Crashes and falls
 

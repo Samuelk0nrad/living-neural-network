@@ -297,7 +297,7 @@ def body_page(data, *, followup=None, names=NAMES, column="Training"):
             ("60 ms", "long_"),
             ("60 ms begins halfway", "change_"),
         ):
-            lines.extend(["### " + condition, "", *header("Model", *(BODIES[b] for b in body_group))])
+            lines.extend(["### " + condition, "", *header(column, *(BODIES[b] for b in body_group))])
             for k, row in scores.items():
                 lines.append(table(names[k], *(f"{row[prefix + b]:+.4f}" for b in body_group)))
             lines.append("")
@@ -311,7 +311,7 @@ def body_page(data, *, followup=None, names=NAMES, column="Training"):
             "second half of the ordinary tank visit. These are separate tests.",
             "",
             *header(
-                "Model", "Ring", "Feedback", "Reversed", "Moving", "Feedback on moving", "Early", "Late", "Tanks after"
+                column, "Ring", "Feedback", "Reversed", "Moving", "Feedback on moving", "Early", "Late", "Tanks after"
             ),
         ]
     )
@@ -331,6 +331,40 @@ def body_page(data, *, followup=None, names=NAMES, column="Training"):
                         "late",
                         "tanks_after",
                     )
+                ),
+            )
+        )
+    lines.extend(
+        [
+            "",
+            f"## Paired goal changes from {names[BASE]}",
+            "",
+            "Both runs start with the same generated body and the same sequence",
+            "of possible commands. On Ring the goal is a fixed distance from the",
+            "center. For Ring and Moving we score each goal twice. First give",
+            "the controller the correct feedback. Then give it feedback for",
+            "reaching the center. The first score minus the second tells us how",
+            "much the correct feedback helped. On Reversed the target changes",
+            "sign halfway through a visit. All five scores use the last ten seconds.",
+            "",
+            f"Subtract {names[BASE]} for each fit before averaging. A positive",
+            "change is better. Brackets give descriptive 95% intervals from",
+            "20,000 paired resamples of twelve training seeds. Parentheses",
+            "count fits with a higher score. These are secondary outcomes.",
+            "",
+            *header(column, "Ring", "Ring feedback", "Reversed", "Moving", "Moving feedback"),
+        ]
+    )
+    for k in scores:
+        if k == BASE:
+            continue
+        paired = full["contrasts"][k, BASE]
+        lines.append(
+            table(
+                names[k],
+                *(
+                    f"{interval(paired[m], 'gain', 5)} ({paired[m]['positive']})"
+                    for m in ("ring", "feedback", "reversal", "moving", "moving_benefit")
                 ),
             )
         )
