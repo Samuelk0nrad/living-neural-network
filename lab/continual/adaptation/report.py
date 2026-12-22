@@ -33,6 +33,11 @@ NAMES = {
     "fit-local": "Fit local",
     "fit-cross": "Fit cross",
     "prior-pool": "Prior pool",
+    **{
+        prefix + k: label + title
+        for prefix, label in (("", ""), ("prior-", "Prior · "), ("fit-", "Fit · "))
+        for k, title in (("self", "Self"), ("uniform", "Uniform"), ("select", "Select"))
+    },
 }
 BODIES = {
     "polar": "Polar arm",
@@ -683,9 +688,6 @@ def calibration_page(data):
 
 
 def sensor_page(data):
-    fresh = data["fresh"]
-    delta = fresh["contrasts"]
-    control = data["driving"]
     lines = [
         "# In which part of the estimator do interactions help?",
         "",
@@ -703,6 +705,57 @@ def sensor_page(data):
         "",
         *followup_table(data, model.INTERACTIONS),
     ]
+    return lines + interaction_details(data, "sensors", model.INTERACTIONS, "sensor", "Local")
+
+
+def selection_page(data):
+    lines = [
+        "# Can the model learn which sensors matter to each other?",
+        "",
+        "These ten models trained from seeds 960–971. Original drove the",
+        "10,752 paired decisions on starts 152000–152095. Lower cost means",
+        "less reward missed per decision. Each network also drove full",
+        "visits, where higher reward is better.",
+        "",
+        "Self uses only its own reading. Uniform averages the other readings.",
+        "Select learns a separate weight for each other reading. All three",
+        "use 576 extra weights and the same projection. Prior changes only",
+        "the starting prediction. Fit changes only how the correction compares",
+        "sensor readings. Names without a prefix change both.",
+        "",
+        *followup_table(data, model.SELECTION),
+        "",
+        "## Did the learned weights matter at inference?",
+        "",
+        "Freeze each Select network and force all other sensors to have",
+        "equal weight at prediction time. Keep every learned feature and",
+        "all motion forecasts. A negative change favors removing selection.",
+        "These diagnostic copies did not drive. Uniform in the main table",
+        "trained with equal weights from the beginning.",
+        "",
+        *header("Model", "Cost", "Forced equal", "Difference [95% interval]", "Better with equal weights"),
+    ]
+    fresh = data["fresh"]
+    for k in results.SELECTION_CONTROLS:
+        alt = evaluate.EQUAL + k
+        d = fresh["contrasts"][alt, k]
+        lines.append(
+            table(
+                NAMES[k],
+                *(f"{fresh['scores'][key]['mean']['menu_regret']:.6f}" for key in (k, alt)),
+                interval(d),
+                d["lower"],
+            )
+        )
+    lines.extend(["", "[Time per decision on four layouts](selection-times.md)"])
+    return lines + interaction_details(data, "selection", model.SELECTION, "selection", "Self and Uniform")
+
+
+def interaction_details(data, name, roles, protocol, controls):
+    fresh = data["fresh"]
+    delta = fresh["contrasts"]
+    control = data["driving"]
+    lines = []
     lines.extend(
         [
             "",
@@ -712,8 +765,8 @@ def sensor_page(data):
             "## Three planned checks against Original",
             "",
             "Negative changes save reward. The sign tests adjust for three",
-            "comparisons using Holm. Attribution requires beating the Local",
-            "control at the same size too. The last column gives the largest",
+            f"comparisons using Holm. A gain also needs to beat {controls}",
+            "at the same size. The last column gives the largest",
             "mean cost difference when leaving out one body at a time.",
             "",
             *header(
@@ -722,7 +775,7 @@ def sensor_page(data):
                 "Wins",
                 "Holm p",
                 "Beat Original",
-                "Beat Local",
+                "Beat " + controls,
                 "Worst omission",
             ),
         ]
@@ -763,8 +816,8 @@ def sensor_page(data):
             ),
         ]
     )
-    for (k, ref), d in delta.items():
-        v = control["contrasts"][k, ref]
+    for (k, ref), v in control["contrasts"].items():
+        d = delta[k, ref]
         lines.append(
             table(
                 contrast(k, ref),
@@ -787,12 +840,12 @@ def sensor_page(data):
             *header("Training", *(BODIES[b] for b in screen.BODIES)),
         ]
     )
-    for k in tuple(model.INTERACTIONS)[1:]:
+    for k in tuple(roles)[1:]:
         lines.append(table(NAMES[k], *(f"{v:+.5f}" for v in delta[k, BASE]["body"].values())))
     lines.extend(
         [
             "",
-            "[Follow-up design](sensor-protocol.md) · [Transfer and failures](sensors-transfer.md) · [Recorded choices](data/sensors-decisions.json) · [Recorded visits](data/sensors.json)",
+            f"[Follow-up design]({protocol}-protocol.md) · [Transfer and failures]({name}-transfer.md) · [Recorded choices](data/{name}-decisions.json) · [Recorded visits](data/{name}.json)",
             "",
             LINKS,
         ]
@@ -803,7 +856,7 @@ def sensor_page(data):
 def pages(summary, raw):
     name = raw["study"]
     if name != "adaptation":
-        page = {"calibration": calibration_page, "sensors": sensor_page}[name]
+        page = {"calibration": calibration_page, "sensors": sensor_page, "selection": selection_page}[name]
         return {f"{name}.md": page(summary), f"{name}-transfer.md": body_page(summary, followup=name)}
     return {
         "decisions.md": decision_page(summary),
