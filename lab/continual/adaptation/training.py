@@ -52,6 +52,8 @@ def fit(x, prior, rewards, valid, eye, recipe):
     a, b = center(prior), center(rewards)
     slope = (a * b).sum(dim=-1, keepdim=True) / (a.square().sum(dim=-1, keepdim=True) + 0.001)
     fraction = (1 - slope).clamp(0, 1)
+    if recipe.gradient in ("stop-slope", "stop-both"):
+        fraction = fraction.detach()
     weight, bias = coefficients[..., :-1], coefficients[..., -1:]
     # At zero or one sample, the centered prior is zero and fraction is one.
     mean_x = design[..., :-1].sum(dim=-2) / count
@@ -89,6 +91,8 @@ def calibrate(x, prior, memory, eyes, recipe):
     a, b = (apply_fit(x[:, -2:], prior[:, -2:], c[:, 0]) for c in (short, long))
     eligible = valid[:, :-10].sum(dim=1, keepdim=True) > 0
     weight = mix(a, b, rewards[:, -2:], eligible)
+    if recipe.gradient == "stop-both":
+        weight = weight.detach()
     # Match the exact endpoint choice for weights zero and one.
     final = short[:, 1] + weight * (long[:, 1] - short[:, 1])
     return torch.where(weight == 1, long[:, 1], final), weight
@@ -114,6 +118,14 @@ def objective(weights, batch, mode, recipe, eyes, *, details=False):
     _, past, readings, forecasts, movement = accelerated.forecast_pair(weights, short, actions, target, mode)
     memory = packed[:, :-1, past.shape[-1] :]
     predicted, _ = scores(memory, past, readings, weights, recipe, eyes)
+    if recipe.gradient == "anchored":
+        standard = accelerated.scores(memory, past, readings, weights, eyes[0], model.CASES["original"].ridge)
+        # One forecast, two reward losses. Averaging the predictions would train a different objective.
+        loss = 0.5 * (
+            accelerated.pair_loss(standard, target, movement, 60.0, forecasts, False)
+            + accelerated.pair_loss(predicted, target, movement, 60.0, forecasts, False)
+        )
+        return (loss, forecasts, predicted) if details else loss
     return accelerated.pair_loss(predicted, target, movement, 60.0, forecasts, details)
 
 
@@ -121,6 +133,8 @@ class Trainer(accelerated.Trainer):
     """Keep the original optimizer, per-layout CUDA graphs and independent motion context."""
 
     def __init__(self, net, recipe, *, device="cuda", dtype=torch.float32):
+        if recipe not in model.RECIPES.values():
+            raise ValueError("Unregistered training rule")
         self.recipe = recipe
         super().__init__(net, device, dtype)
         self.packed_history = HISTORY if recipe.window else MOTION

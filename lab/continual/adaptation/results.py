@@ -22,6 +22,7 @@ OTHERS = {
     "matched-cross": ("matched-local", "matched", "cross"),
 }
 PROTECTED = ("tanks", "tanks_after", "wheel")
+RECOVERY = {"stop-slope": "slope", "stop-matched": "matched", "stop-both": "stop-matched", "anchored": "matched"}
 
 
 def resample(inits=P.INITS, seed=P.allocation[2]):
@@ -87,12 +88,32 @@ def criteria(contrasts):
     return result
 
 
-def comparisons():
-    for k in model.CASES:
+def comparisons(p=P):
+    for k in p.CASES:
         if k != ORIGINAL:
             yield k, ORIGINAL
-        for ref in OTHERS.get(k, ()):
-            yield k, ref
+        if p.study == "adaptation":
+            for ref in OTHERS.get(k, ()):
+                yield k, ref
+    if p.study == "calibration":
+        yield from RECOVERY.items()
+        yield "stop-both", "matched"
+
+
+def family(contrasts, references):
+    values = {k: contrasts[k, ref] for k, ref in references.items()}
+    probabilities = holm({k: v["p"] for k, v in values.items()})
+    return {
+        k: {"reference": references[k], "holm": probabilities[k], "passed": reliable(row) and probabilities[k] <= 0.05}
+        for k, row in values.items()
+    }
+
+
+def correction_checks(contrasts):
+    return {
+        "recovery": family(contrasts, RECOVERY),
+        "replacement": family(contrasts, dict.fromkeys(RECOVERY, ORIGINAL)),
+    }
 
 
 def factors():
@@ -102,10 +123,12 @@ def factors():
         yield key, [(by_recipe[r._replace(**{key: on})], k) for r, k in by_recipe.items() if getattr(r, key) == off]
 
 
-def decisions(summary, draws):
+def decisions(summary, draws, p=P):
     cfg, data = summary
     is_bridge = cfg["phase"] == "bridge"
-    names = {k: k for k in model.CASES}
+    names = {k: k for k in p.CASES}
+    if p.study == "calibration":
+        names.update({evaluate.BYPASS + k: evaluate.BYPASS + k for k in p.PRIMARY})
     if is_bridge:
         names[ORIGINAL] = evaluate.NEW_DRIVER
         names["old"] = audit.DRIVER
@@ -126,7 +149,9 @@ def decisions(summary, draws):
             "hit": audit_results.best_when_different(means["best_rate"], flat),
         }
     contrasts = {}
-    pairs = list(comparisons())
+    pairs = list(comparisons(p))
+    if p.study == "calibration":
+        pairs.extend((evaluate.BYPASS + k, k) for k in p.PRIMARY)
     if is_bridge:
         pairs.extend((k, "old") for k in model.CASES)
     for k, ref in pairs:
@@ -139,28 +164,28 @@ def decisions(summary, draws):
         contrasts[k, ref] = row
     effects = {
         name: estimate(np.mean([result[k]["by_fit"] - result[j]["by_fit"] for k, j in pairs], axis=0), draws)
-        for name, pairs in factors()
+        for name, pairs in (factors() if p.study == "adaptation" else ())
     }
     return {
         "scores": result,
         "contrasts": contrasts,
         "effects": effects,
-        "tests": {} if is_bridge else criteria(contrasts),
+        "tests": {} if is_bridge else criteria(contrasts) if p.study == "adaptation" else correction_checks(contrasts),
         "common": {k: float(data[k].mean()) for k in audit.COMMON},
     }
 
 
-def driving(rows, draws):
+def driving(rows, draws, p=P):
     values, failures = {}, {}
-    for k in P.CASES:
-        block, failures[k] = latency_results.measurements(rows, k, protocol=P)
-        block.update(control_results.after_swap([rows[k, i] for i in P.INITS]))
+    for k in p.CASES:
+        block, failures[k] = latency_results.measurements(rows, k, protocol=p)
+        block.update(control_results.after_swap([rows[k, i] for i in p.INITS]))
         values[k] = block
     scores = {k: {name: float(v.mean()) for name, v in block.items()} for k, block in values.items()}
     contrasts, checks = {}, {}
-    for k, ref in comparisons():
+    for k, ref in comparisons(p):
         contrasts[k, ref] = metrics = {
-            name: transfer_results.paired(v, values[ref][name], draws, inits=P.INITS) for name, v in values[k].items()
+            name: transfer_results.paired(v, values[ref][name], draws, inits=p.INITS) for name, v in values[k].items()
         }
         checks[k, ref] = latency_results.adoption(
             {"original": metrics}, {"original": failures[ref], k: failures[k]}, k, PROTECTED
@@ -172,26 +197,31 @@ def driving(rows, draws):
             )
             for metric in ("main", "delayed", "both")
         }
-        for key, pairs in factors()
+        for key, pairs in (factors() if p.study == "adaptation" else ())
     }
     return {"scores": scores, "failures": failures, "checks": checks, "contrasts": contrasts, "effects": effects}
 
 
-def summarize(raw, rows, observations):
-    draws = resample()
-    full = driving(rows, draws)
-    fresh = decisions(observations["decisions"], draws)
-    bridge = decisions(observations["bridge"], draws)
+def summarize(raw, rows, observations, p=P):
+    draws = resample(p.INITS, p.allocation[2])
+    full = driving(rows, draws, p)
+    fresh = decisions(observations["decisions"], draws, p)
+    bridge = decisions(observations["bridge"], draws, p) if "bridge" in observations else None
     qualifies = []
-    for k, check in fresh["tests"].items():
+    tests = fresh["tests"]
+    if p.study == "calibration":
+        votes = {k: v["passed"] for k, v in tests["replacement"].items()}
+    else:
+        votes = {k: v["attributed"] for k, v in tests.items()}
+    for k, passed in votes.items():
         if (
-            check["attributed"]
+            passed
             and max(fresh["contrasts"][k, ORIGINAL]["omitting"].values()) < 0
             and full["checks"][k, ORIGINAL]["promote"]
         ):
             qualifies.append(k)
     timing = {}
-    for k in model.CASES:
+    for k in p.CASES:
         fits = [r for r in raw["training"] if r["role"] == k]
         timing[k] = {
             "setup": float(np.median([r["time"]["setup_s"] for r in fits])),

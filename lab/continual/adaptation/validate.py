@@ -27,13 +27,13 @@ def _digest(value):
     return value
 
 
-def fits(training, *, rebuild=False):
+def fits(training, *, rebuild=False, p=P):
     """Check all four layouts, example lengths and identical updates within each seed."""
     scale_choice.costs(
-        {"training": training}, [row["time"] for row in training], cases={r.architecture for r in model.CASES.values()}
+        {"training": training}, [row["time"] for row in training], cases={r.architecture for r in p.recipes.values()}
     )
     files, samples = {}, {}
-    for (k, i), row in zip(product(P.CASES, P.INITS), training, strict=True):
+    for (k, i), row in zip(product(p.CASES, p.INITS), training, strict=True):
         study.check_fit(row, i, k)
         files[k, i] = _digest(row["sha256"])
         data = tuple(_digest(row[key]) for key in ("short_data", "long_data", "schedule"))
@@ -51,16 +51,16 @@ def fits(training, *, rebuild=False):
     return files
 
 
-def controls(raw, *, folder=None, rebuild=False):
-    _check_settings(raw, P.settings())
-    files = fits(raw["training"], rebuild=rebuild)
-    rows = latency_results.indexed(raw, protocol=P)
+def controls(raw, *, folder=None, rebuild=False, p=P):
+    _check_settings(raw, p.settings())
+    files = fits(raw["training"], rebuild=rebuild, p=p)
+    rows = latency_results.indexed(raw, protocol=p)
     for (k, i), row in rows.items():
-        if row["sha256"] != files[k, i] or tuple(row["recipe"]) != P.CASES[k]:
+        if row["sha256"] != files[k, i] or tuple(row["recipe"]) != p.CASES[k]:
             raise ValueError("Visits used the wrong checkpoint or inference recipe")
     if folder is not None:
         # Regenerated timings can differ. The measurements, weights and losses must be exact.
-        cache = evaluate.visits(folder)
+        cache = evaluate.visits(folder, p)
         for key in ("runs", "training"):
             for a, b in zip(raw[key], cache[key], strict=True):
                 recorded = a if key == "runs" else {**a, "time": b["time"]}
@@ -89,21 +89,27 @@ def _bridge(cfg, files, old):
     return drivers, reference
 
 
-def observations(phase, raw, rows, *, folder=None, old=None):
-    cfg = evaluate.settings(phase)
+def observations(phase, raw, rows, *, folder=None, old=None, p=P):
+    cfg = evaluate.settings(phase, p)
     _check_settings(raw, cfg)
-    if folder is not None and evaluate.audits(phase, folder)["runs"] != raw["runs"]:
+    if folder is not None and evaluate.audits(phase, folder, p)["runs"] != raw["runs"]:
         raise ValueError("Archived decisions differ from cached records")
     bridge = phase == "bridge"
     files = {}
     for (case, i), r in rows.items():
         name = evaluate.NEW_DRIVER if bridge and case == audit.DRIVER else case
         files[name + "-" + model.BASE, i] = r["sha256"]
+        if p.study == "calibration":
+            files[evaluate.BYPASS + name + "-" + model.BASE, i] = r["sha256"]
     if bridge:
         drivers, reference = _bridge(cfg, files, old)
     else:
-        drivers = {(model.BASE, i): rows[audit.DRIVER, i] for i in P.INITS}
+        drivers = {(model.BASE, i): rows[audit.DRIVER, i] for i in p.INITS}
     result = audit_results.measurements(raw, cfg, files, drivers)
+    if p.study == "calibration":
+        values = result[1]["motion_mse"]
+        if not np.array_equal(values[..., : len(p.PRIMARY)], values[..., len(p.PRIMARY) :]):
+            raise ValueError("Bypassing the slope changed predicted motion")
     if bridge:
         for k in (*audit.COMMON, *audit.SCORES):
             a, b = reference[1][k], result[1][k]
@@ -115,24 +121,24 @@ def observations(phase, raw, rows, *, folder=None, old=None):
     return result
 
 
-def read(*, folder=None, old=None, rebuild=False, collect=False):
+def read(*, folder=None, old=None, rebuild=False, collect=False, p=P):
     if collect and folder is None:
         raise ValueError("Collect requires the completed measurements")
-    raw = evaluate.visits(folder) if collect else json.loads(evaluate.SOURCE.read_text())
+    raw = evaluate.visits(folder, p) if collect else json.loads(p.source.read_text())
     # JSON serialization also checks for nonfinite values before any publication.
     if collect:
         raw = json.loads(json.dumps(raw, allow_nan=False))
-    rows = controls(raw, folder=None if collect else folder, rebuild=rebuild)
+    rows = controls(raw, folder=None if collect else folder, rebuild=rebuild, p=p)
     records, summaries = {}, {}
-    for phase, path in evaluate.DECISIONS.items():
-        doc = evaluate.audits(phase, folder) if collect else json.loads(path.read_text())
+    for phase, path in p.audits.items():
+        doc = evaluate.audits(phase, folder, p) if collect else json.loads(path.read_text())
         if collect:
             doc = json.loads(json.dumps(doc, allow_nan=False))
         records[path] = doc
-        summaries[phase] = observations(phase, doc, rows, folder=None if collect else folder, old=old)
+        summaries[phase] = observations(phase, doc, rows, folder=None if collect else folder, old=old, p=p)
     if collect:
-        evaluate.SOURCE.parent.mkdir(parents=True, exist_ok=True)
-        for path, doc in {evaluate.SOURCE: raw, **records}.items():
+        p.source.parent.mkdir(parents=True, exist_ok=True)
+        for path, doc in {p.source: raw, **records}.items():
             scale.save_json(path, doc)
     return raw, rows, summaries
 
@@ -144,14 +150,17 @@ if __name__ == "__main__":
     )
     parser.add_argument("--cache", action="store_true", help="Match every local file against the published records")
     parser.add_argument("--rebuild", action="store_true", help="Regenerate all training examples and update schedules")
-    parser.add_argument("--folder", type=Path, default=study.CACHE / "fresh")
+    parser.add_argument("--folder", type=Path)
+    parser.add_argument("--cohort", choices=study.COHORTS, default="adaptation")
     parser.add_argument("--old", type=Path, default=evaluate.OLD)
     args = parser.parse_args()
     verify = args.collect or args.cache
+    p = evaluate.Protocol(args.cohort, "original")
     raw, rows, observations_by_phase = read(
-        folder=args.folder if verify else None,
+        folder=(args.folder or p.folder) if verify else None,
         old=args.old if verify else None,
         rebuild=args.rebuild,
         collect=args.collect,
+        p=p,
     )
-    print(f"Verified {len(rows)} fits and their visits, including both decision sets.")
+    print(f"Verified {len(rows)} fits and their visits with {len(observations_by_phase)} decision sets.")

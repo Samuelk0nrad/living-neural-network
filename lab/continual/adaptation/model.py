@@ -15,6 +15,13 @@ class Recipe(NamedTuple):
     window: bool = False
     slope: bool = False
     features: str = "plain"
+    gradient: str = "full"
+
+    def settings(self):
+        value = self._asdict()
+        if self.gradient == "full":
+            value.pop("gradient")
+        return value
 
     @property
     def architecture(self):
@@ -39,6 +46,16 @@ CASES = {
     "matched-local": Recipe(0.001, True, True, "local"),
     "matched-cross": Recipe(0.001, True, True, "cross"),
 }
+CALIBRATION = {
+    "original": CASES["original"],
+    "slope": CASES["slope"],
+    "stop-slope": CASES["slope"]._replace(gradient="stop-slope"),
+    "matched": CASES["matched"],
+    "stop-matched": CASES["matched"]._replace(gradient="stop-slope"),
+    "stop-both": CASES["matched"]._replace(gradient="stop-both"),
+    "anchored": CASES["matched"]._replace(gradient="anchored"),
+}
+RECIPES = {**CASES, **CALIBRATION}
 ADAPTATION = tuple(k for k, r in CASES.items() if r.features == "plain")
 SENSORS = tuple(k for k, r in CASES.items() if r.features != "plain")
 
@@ -82,12 +99,12 @@ def factory(seed, architecture):
 
 
 def path(folder, case, init):
-    return motion.checkpoint(folder / case, CASES[case].architecture, init)
+    return motion.checkpoint(folder / case, RECIPES[case].architecture, init)
 
 
 def load(file, case):
     """All treatment arms use the unmodified live adaptation, regardless of training settings."""
-    recipe = CASES[case]
+    recipe = RECIPES[case]
     net = scale.load(file, recipe.architecture, "adaptive", factory=factory)
     if (net.history, net.reward_window, net.window, net.held, net.variant, net.penalty) != (
         8,

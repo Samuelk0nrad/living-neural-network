@@ -49,6 +49,21 @@ class FeaturesTests(unittest.TestCase):
                 np.testing.assert_array_equal(x, y)
             np.testing.assert_array_equal(long[:8, :-1, -1].sum(axis=1), [3, 7, 11, 15, 18, 18, 18, 18])
 
+    def test_only_bypass_slope_on_diagnostic_copy(self):
+        from lab.continual.adaptation import evaluate
+
+        recipe = model.CASES["matched"]
+        net, m, p, x = fixture(recipe)
+        alt = evaluate.bypass(net)
+        self.assertEqual(
+            (alt.penalty, net.penalty, net.variant, alt.window, alt.held), (0.001, 0.001, "full-slope", 16, 2)
+        )
+        self.assertIs(net.weights, alt.weights)
+        for i in (0, 11, 18, 42):
+            actual = alt.score(x[i], alt.adjust(m[i], p[i]))
+            expected, _ = deployed(net, model.CASES["ridge-window"], m[i], p[i], x[i])
+            np.testing.assert_array_equal(actual, expected)
+
     def test_equal_start_and_capacity(self):
         for kind in ("local", "cross"):
             net = model.factory(32, model.CASES[kind].architecture)
@@ -105,7 +120,7 @@ class TrainingTests(unittest.TestCase):
         cls.eyes = tuple(torch.eye(n, dtype=torch.float64) for n in (8, 16))
 
     def test_match_live(self):
-        for case, recipe in model.CASES.items():
+        for case, recipe in model.RECIPES.items():
             with self.subTest(case=case):
                 net, memory, past, readings = fixture(recipe)
                 expected, ratios = zip(
@@ -204,13 +219,44 @@ class TrainingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.t.Trainer(cross, model.CASES["local"], device="cpu")
 
+    def test_gradient_controls(self):
+        torch = self.torch
+        r = model.CALIBRATION
+        for base, stopped in (("slope", "stop-slope"), ("matched", "stop-matched"), ("stop-matched", "stop-both")):
+            net, m, p, x = fixture(r[base])
+            w = self.a.parameters(net, "cpu", torch.float64)
+            batch = self.a.tensors((m, p, x), "cpu", torch.float64)
+            a, wa = self.t.scores(*batch, w, r[base], self.eyes)
+            b, wb = self.t.scores(*batch, w, r[stopped], self.eyes)
+            self.assertTrue(torch.equal(a, b))
+            if wa is not None:
+                self.assertTrue(torch.equal(wa, wb))
+                self.assertTrue(wa.requires_grad)
+                self.assertEqual(wb.requires_grad, stopped != "stop-both")
+            g, h = (torch.autograd.grad(score.sum(), w[-7:]) for score in (a, b))
+            self.assertTrue(all(torch.isfinite(y).all() for y in h))
+            self.assertTrue(any(not torch.allclose(ga, gb) for ga, gb in zip(g, h, strict=True)))
+
+    def test_anchor_averages_entire_losses_and_gradients(self):
+        t = self.torch
+        r = model.CALIBRATION
+        net, *_ = fixture(r["matched"])
+        w = self.a.parameters(net, "cpu", t.float64)
+        batch = self.a.tensors(streams.pack(streams.labelled(23, 1, 8, 32), 18), "cpu", t.float64)
+        a, b, c = [
+            self.t.objective(w, batch, "attention", r[k], self.eyes) for k in ("original", "matched", "anchored")
+        ]
+        t.testing.assert_close(c, 0.5 * (a + b), rtol=1e-12, atol=1e-12)
+        for actual, expected in zip(t.autograd.grad(c, w), t.autograd.grad(0.5 * (a + b), w), strict=True):
+            t.testing.assert_close(actual, expected, rtol=1e-10, atol=1e-10)
+
     def test_cuda_replay(self):
         torch = self.torch
         if not torch.cuda.is_available():
             self.skipTest("CUDA required")
         data = streams.labelled(342, 1, 16, 32)
         plan = [(0, np.arange(i, i + 16)) for i in range(0, 8, 2)]
-        for case, recipe in model.CASES.items():
+        for case, recipe in model.RECIPES.items():
             with self.subTest(case=case):
                 packed = [streams.pack(data, 18 if recipe.window else 8)]
 

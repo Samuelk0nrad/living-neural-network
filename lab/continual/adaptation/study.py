@@ -16,10 +16,31 @@ from . import model
 
 FOLDER = trust.FOLDER.with_name("round-9")
 CACHE = trust.CACHE.with_name("r9")
+COHORTS = {
+    "adaptation": (model.CASES, (900, 140000, 9109), "fresh"),
+    "calibration": (model.CALIBRATION, (920, 144000, 9219), "calibration"),
+}
 INITS = tuple(range(900, 912))
 BLOCKS, PASSES, BATCH, _ = scale.REGIMES["small"]
 MOTION = 8
 HISTORY = 18
+
+
+def arguments(parser):
+    parser.add_argument("--cohort", choices=COHORTS, default="adaptation")
+    parser.add_argument("--folder", type=Path)
+    parser.add_argument("--cases", nargs="+", choices=model.RECIPES)
+    parser.add_argument("--inits", nargs="+", type=int)
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args()
+    cases, (first, _, _), folder = COHORTS[args.cohort]
+    args.folder = args.folder or CACHE / folder
+    args.inits = args.inits or tuple(range(first, first + 12))
+    if (args.cases and (not set(args.cases) <= cases.keys() or len(set(args.cases)) != len(args.cases))) or (
+        len(set(args.inits)) != len(args.inits) or not set(args.inits) <= set(range(first, first + 12))
+    ):
+        parser.error("Use the designated training methods and seeds once each")
+    return args
 
 
 def fingerprint(groups):
@@ -47,7 +68,7 @@ def plan(init):
 def metadata(case, digests, order):
     return {
         "role": case,
-        "training_rule": model.CASES[case]._asdict(),
+        "training_rule": model.RECIPES[case].settings(),
         "short_data": digests[0],
         "long_data": digests[1],
         "schedule": order,
@@ -55,11 +76,11 @@ def metadata(case, digests, order):
 
 
 def check_fit(row, init, case, file=None):
-    spec = model.CASES[case]
+    spec = model.RECIPES[case]
     scale.verify_row(row, init, spec.architecture, file, parameters=spec.parameters)
     if (
         row["role"] != case
-        or row["training_rule"] != spec._asdict()
+        or row["training_rule"] != spec.settings()
         or row["data"] != row["long_data" if spec.window else "short_data"]
     ):
         raise ValueError("Wrong training treatment or example prefix")
@@ -72,7 +93,7 @@ def check_fit(row, init, case, file=None):
 def fit(folder, case, init, examples, digests, schedule, order, resume):
     from ..attention import accelerated
 
-    spec = model.CASES[case]
+    spec = model.RECIPES[case]
     file = model.path(folder, case, init)
     extra = metadata(case, digests, order)
     if resume and file.with_suffix(".json").exists():
@@ -142,19 +163,17 @@ def records(folder, cases, inits):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=("reproduce", "train"))
-    parser.add_argument("--folder", type=Path, default=CACHE / "fresh")
-    parser.add_argument("--cases", nargs="+", choices=model.CASES, default=list(model.CASES))
-    parser.add_argument("--inits", type=int, nargs="+", choices=INITS, default=INITS)
-    parser.add_argument("--resume", action="store_true")
     parser.add_argument(
         "--all-drivers", action="store_true", help="Reproduce all twelve original drivers for the bridge"
     )
-    args = parser.parse_args()
+    args = arguments(parser)
     if args.phase == "reproduce":
+        if args.cohort != "adaptation" or args.cases or tuple(args.inits) != INITS:
+            parser.error("Reproduce uses fixed Round 8 comparison files")
         gpu()
         for i in confirm.nominated().INITS if args.all_drivers else [800]:
             reproduce(args.folder.parent / "anchor", args.resume, i)
     elif args.all_drivers:
         parser.error("--all-drivers requires reproduce")
     else:
-        train(args.folder, args.cases, args.inits, args.resume)
+        train(args.folder, args.cases or COHORTS[args.cohort][0], args.inits, args.resume)

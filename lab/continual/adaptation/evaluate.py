@@ -2,10 +2,10 @@
 
 import argparse
 import json
+from copy import copy
 from functools import partial
 from itertools import product
 from pathlib import Path
-from typing import ClassVar
 
 import numpy as np
 
@@ -18,19 +18,51 @@ SOURCE = study.FOLDER / "data/visits.json"
 DECISIONS = {k: SOURCE.with_name(k + ".json") for k in ("decisions", "bridge")}
 OLD = study.CACHE / "anchor/original"
 NEW_DRIVER = "new-original"
+BYPASS = "no-slope/"
 
 
 class Protocol(transfer_confirm.Protocol):
-    allocation = (study.INITS[0], 140000, 9109)
-    PRIMARY = tuple(model.CASES)
-    gpu: ClassVar[dict] = {k: (k, r.architecture, "adaptive") for k, r in model.CASES.items()}
-    CASES: ClassVar[dict] = {
-        k: (f"{k}/{r.architecture}", 4, "adaptive", "radius-square") for k, r in model.CASES.items()
-    }
-
     def __post_init__(self):
-        if (self.study, self.chosen) != ("adaptation", "original") or self.INITS != study.INITS:
-            raise ValueError("Unexpected baseline or training seeds")
+        if self.study not in study.COHORTS or self.chosen != "original":
+            raise ValueError("Unexpected baseline or study")
+
+    @property
+    def recipes(self):
+        return study.COHORTS[self.study][0]
+
+    @property
+    def allocation(self):
+        return study.COHORTS[self.study][1]
+
+    @property
+    def folder(self):
+        return study.CACHE / study.COHORTS[self.study][2]
+
+    @property
+    def name(self):
+        return "visits" if self.study == "adaptation" else self.study
+
+    @property
+    def source(self):
+        return SOURCE.with_name(self.name + ".json")
+
+    @property
+    def audits(self):
+        if self.study == "adaptation":
+            return DECISIONS
+        return {"decisions": self.source.with_name(self.name + "-decisions.json")}
+
+    @property
+    def PRIMARY(self):
+        return tuple(self.recipes)
+
+    @property
+    def gpu(self):
+        return {k: (k, r.architecture, "adaptive") for k, r in self.recipes.items()}
+
+    @property
+    def CASES(self):
+        return {k: (f"{k}/{r.architecture}", 4, "adaptive", "radius-square") for k, r in self.recipes.items()}
 
 
 PROTOCOL = Protocol("adaptation", "original")
@@ -41,16 +73,14 @@ def controller(protocol, folder, init, case):
     return model.load(file, case), file_trials.fingerprint(file)
 
 
-def visit(folder, cases, inits, jobs, resume):
+def visit(folder, cases, inits, jobs, resume, p=PROTOCOL):
     study.records(folder, cases, inits)
-    p = PROTOCOL
     work = {(k, i, j): (p, folder, k, i, j, resume) for k, i in product(cases, inits) for j in p.seeds(i)}
     transfer_confirm.execute(partial(transfer_confirm.assess, loader=controller), work, jobs)
 
 
-def visits(folder):
+def visits(folder, p=PROTOCOL):
     """Reuse the per-start files only when their seeds, recipe and weights agree."""
-    p = PROTOCOL
     rows = study.records(folder, p.CASES, p.INITS)
     runs = []
     for fit in rows:
@@ -63,11 +93,12 @@ def visits(folder):
     return {"numpy": np.__version__, **p.settings(), "training": rows, "runs": runs}
 
 
-def settings(phase):
-    if phase not in DECISIONS:
+def settings(phase, p=PROTOCOL):
+    if phase not in p.audits:
         raise ValueError("Unknown decision study")
-    p = PROTOCOL
     observers = p.PRIMARY
+    if p.study == "calibration":
+        observers = (*observers, *(BYPASS + k for k in p.PRIMARY))
     if phase == "bridge":
         observers = (audit.DRIVER, NEW_DRIVER, *observers[1:])
         earlier = confirm.nominated()
@@ -88,28 +119,41 @@ def settings(phase):
     }
 
 
-def observe(cfg, init, body, folder, old, resume):
+def bypass(net):
+    """Use the unscaled ridge coefficients without applying a new constructor penalty."""
+    if net.variant != "full-slope" or net.penalty != 0.001:
+        raise ValueError("Expected the live regressor")
+    unscaled = copy(net)
+    # CalibratedProbe.adjust returns immediately after the ridge fit for this setting.
+    unscaled.variant = "ridge"
+    return unscaled
+
+
+def observe(cfg, init, body, folder, old, resume, p=PROTOCOL):
     nets, hashes = {}, {}
     for key in cfg["observers"]:
-        if key == audit.DRIVER and cfg["phase"] == "bridge":
+        if key.startswith(BYPASS):
+            role = key.removeprefix(BYPASS)
+            nets[key], hashes[key] = bypass(nets[role]), hashes[role]
+        elif key == audit.DRIVER and cfg["phase"] == "bridge":
             file = motion.checkpoint(old, model.BASE, init - 100)
             nets[key] = scale.load(file, model.BASE, "adaptive")
             hashes[key] = file_trials.fingerprint(file)
         else:
             role = audit.DRIVER if key == NEW_DRIVER else key
-            nets[key], hashes[key] = controller(PROTOCOL, folder, init, role)
+            nets[key], hashes[key] = controller(p, folder, init, role)
     return audit.measure_loaded(cfg, model.BASE, init, body, folder, nets, hashes, resume)
 
 
-def decisions(phase, folder, old, inits, jobs, resume):
-    cfg = settings(phase)
-    study.records(folder, model.CASES, inits)
-    work = {(i, b): (cfg, i, b, folder, old, resume) for _, i, b in audit.keys(cfg) if i in inits}
+def decisions(phase, folder, old, inits, jobs, resume, p=PROTOCOL):
+    cfg = settings(phase, p)
+    study.records(folder, p.CASES, inits)
+    work = {(i, b): (cfg, i, b, folder, old, resume, p) for _, i, b in audit.keys(cfg) if i in inits}
     transfer_confirm.execute(observe, work, jobs)
 
 
-def audits(phase, folder):
-    cfg = settings(phase)
+def audits(phase, folder, p=PROTOCOL):
+    cfg = settings(phase, p)
     files = [folder / ("audit-" + phase) / f"{k}-{i}-{b}.json" for k, i, b in audit.keys(cfg)]
     return {**cfg, "runs": [json.loads(file.read_text()) for file in files]}
 
@@ -117,16 +161,13 @@ def audits(phase, folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=("visit", *DECISIONS))
-    parser.add_argument("--folder", type=Path, default=study.CACHE / "fresh")
     parser.add_argument("--old", type=Path, default=OLD)
-    parser.add_argument("--inits", nargs="+", type=int, choices=study.INITS, default=study.INITS)
-    parser.add_argument("--cases", nargs="+", choices=model.CASES)
     parser.add_argument("--jobs", type=int, default=1)
-    parser.add_argument("--resume", action="store_true")
-    args = parser.parse_args()
+    args = study.arguments(parser)
+    p = Protocol(args.cohort, "original")
     if args.phase == "visit":
-        visit(args.folder, args.cases or model.CASES, args.inits, args.jobs, args.resume)
+        visit(args.folder, args.cases or p.CASES, args.inits, args.jobs, args.resume, p)
     else:
-        if args.cases:
-            parser.error("Decision observers must be kept together")
-        decisions(args.phase, args.folder, args.old, args.inits, args.jobs, args.resume)
+        if args.cases or args.phase not in p.audits:
+            parser.error("Use a registered decision test with all observers")
+        decisions(args.phase, args.folder, args.old, args.inits, args.jobs, args.resume, p)

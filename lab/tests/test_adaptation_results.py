@@ -28,6 +28,28 @@ class ProtocolTests(TestCase):
             self.assertEqual(p.CASES[k], (k + "/" + r.architecture, 4, "adaptive", "radius-square"))
             self.assertEqual(p.conditions(k), ("trials", "delayed", "long", "change"))
 
+    def test_new_calibration_drivers_and_separate_adjustments(self):
+        p = evaluate.Protocol("calibration", "original")
+        self.assertFalse(set(p.INITS) & set(study.INITS))
+        self.assertEqual(p.INITS, tuple(range(920, 932)))
+        self.assertEqual(p.allocation, (920, 144000, 9219))
+        cfg = evaluate.settings("decisions", p)
+        self.assertEqual(np.array(cfg["seeds"]).ravel().tolist(), list(range(144000, 144096)))
+        self.assertEqual(len(cfg["observers"]), 14)
+        self.assertEqual(len(p.PRIMARY), 7)
+        with self.assertRaises(ValueError):
+            evaluate.settings("bridge", p)
+        sample = results.resample(p.INITS, p.allocation[2])
+        good = results.estimate([-0.02] * 12, sample)
+        bad = results.estimate([0.01] * 12, sample)
+        pairs = dict.fromkeys(results.comparisons(p), bad)
+        for k, r in results.RECOVERY.items():
+            pairs[k, r] = good
+        tests = results.correction_checks(pairs)
+        self.assertTrue(all(v["passed"] for v in tests["recovery"].values()))
+        self.assertTrue(all(not v["passed"] for v in tests["replacement"].values()))
+        self.assertTrue(all(v["holm"] == 4 / 4096 for v in tests["recovery"].values()))
+
     def test_complete_factorial_and_contrasts(self):
         all_settings = set(product((0.01, 0.001), (False, True), (False, True)))
         self.assertEqual({model.CASES[k][:3] for k in model.ADAPTATION}, all_settings)
