@@ -71,13 +71,16 @@ def reliable(row):
     return row["delta"] < 0 and row["high"] < 0 and row["lower"] >= 10
 
 
-def criteria(contrasts):
-    adjusted = holm({k: contrasts[k, ORIGINAL]["p"] for k in PRIMARY})
+INTERACTION_CONTROLS = {"prior-cross": ("prior-local",), "fit-cross": ("fit-local",), "prior-pool": ("prior-local",)}
+PRIMARY_CONTROLS = {k: () if k == "matched" else OTHERS[k] for k in PRIMARY}
+
+
+def criteria(contrasts, matches=PRIMARY_CONTROLS):
+    adjusted = holm({k: contrasts[k, ORIGINAL]["p"] for k in matches})
     result = {}
-    for k in PRIMARY:
+    for k, against in matches.items():
         primary = contrasts[k, ORIGINAL]
         passed = reliable(primary) and adjusted[k] <= 0.05
-        against = () if k == "matched" else OTHERS[k]
         controls = {ref: reliable(contrasts[k, ref]) for ref in against}
         result[k] = {
             "holm": adjusted[k],
@@ -98,6 +101,16 @@ def comparisons(p=P):
     if p.study == "calibration":
         yield from RECOVERY.items()
         yield "stop-both", "matched"
+    if p.study == "sensors":
+        yield "cross", "local"
+        for k, refs in INTERACTION_CONTROLS.items():
+            for ref in refs:
+                yield k, ref
+        for branch in ("prior", "fit"):
+            for kind in ("cross", "local"):
+                yield f"{branch}-{kind}", kind
+        yield "prior-pool", "prior-cross"
+        yield "prior-pool", "cross"
 
 
 def family(contrasts, references):
@@ -114,6 +127,14 @@ def correction_checks(contrasts):
         "recovery": family(contrasts, RECOVERY),
         "replacement": family(contrasts, dict.fromkeys(RECOVERY, ORIGINAL)),
     }
+
+
+def choice_checks(contrasts, p):
+    if p.study == "calibration":
+        return correction_checks(contrasts)
+    if p.study == "sensors":
+        return criteria(contrasts, INTERACTION_CONTROLS)
+    return criteria(contrasts)
 
 
 def factors():
@@ -170,7 +191,7 @@ def decisions(summary, draws, p=P):
         "scores": result,
         "contrasts": contrasts,
         "effects": effects,
-        "tests": {} if is_bridge else criteria(contrasts) if p.study == "adaptation" else correction_checks(contrasts),
+        "tests": {} if is_bridge else choice_checks(contrasts, p),
         "common": {k: float(data[k].mean()) for k in audit.COMMON},
     }
 

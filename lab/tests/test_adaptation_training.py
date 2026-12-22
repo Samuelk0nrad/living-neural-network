@@ -88,8 +88,8 @@ class FeaturesTests(unittest.TestCase):
         np.testing.assert_array_equal(h[:, :, :1], model.modulate(h[:, :, :1], np.eye(24), "cross"))
 
     def test_renaming_wires_and_queries(self):
-        for kind in ("matched-local", "matched-cross"):
-            recipe = model.CASES[kind]
+        for kind in ("matched-local", "matched-cross", *tuple(model.INTERACTIONS)[1:]):
+            recipe = model.RECIPES[kind]
             net, memory, past, readings = fixture(recipe)
             p = [4, 2, 0, 3, 1]
             for i in (0, 5, 11, 22, 44):
@@ -218,6 +218,33 @@ class TrainingTests(unittest.TestCase):
             trainer.reset(cross)
         with self.assertRaises(ValueError):
             self.t.Trainer(cross, model.CASES["local"], device="cpu")
+
+    def test_interactions_affect_only_the_registered_features_and_gradients(self):
+        t = self.torch
+        for k, recipe in model.INTERACTIONS.items():
+            if k == "original":
+                continue
+            with self.subTest(case=k):
+                net, memory, past, _ = fixture(recipe)
+                w = self.a.parameters(net, "cpu", t.float64)
+                x, h = self.a.tensors((memory[..., :-2], past), "cpu", t.float64)
+                out = self.t.features(x, h, w, k)
+                baseline = self.t.features(x, h, w, "plain")
+                w_shared = [w[-7], w[-6], *w[-3:]]
+                for i, branch in enumerate(("fit", "prior")):
+                    if not k.startswith(branch + "-"):
+                        self.assertFalse(t.equal(out[i], baseline[i]))
+                        continue
+                    self.assertTrue(t.equal(out[i], baseline[i]))
+                    actual = t.autograd.grad(out[i].sum(), w_shared, retain_graph=True)
+                    expected = t.autograd.grad(baseline[i].sum(), w_shared, retain_graph=True)
+                    for a, b in zip(actual, expected, strict=True):
+                        self.assertTrue(t.equal(a, b))
+                    self.assertIsNone(t.autograd.grad(out[i].sum(), w[-8], allow_unused=True, retain_graph=True)[0])
+                # At zero the added map must have no effect on either branch.
+                w[-8] = t.zeros_like(w[-8])
+                for actual, expected in zip(self.t.features(x, h, w, k), baseline, strict=True):
+                    self.assertTrue(t.equal(actual, expected))
 
     def test_gradient_controls(self):
         torch = self.torch

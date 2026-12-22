@@ -50,6 +50,28 @@ class ProtocolTests(TestCase):
         self.assertTrue(all(not v["passed"] for v in tests["replacement"].values()))
         self.assertTrue(all(v["holm"] == 4 / 4096 for v in tests["recovery"].values()))
 
+    def test_sensor_study_separates_locations_and_capacity(self):
+        p = evaluate.Protocol("sensors", "original")
+        self.assertEqual(p.allocation, (940, 148000, 9409))
+        self.assertEqual(len(p.PRIMARY), 8)
+        cfg = evaluate.settings("decisions", p)
+        self.assertEqual(cfg["observers"], tuple(p.CASES))
+        self.assertEqual(np.array(cfg["seeds"]).ravel().tolist(), list(range(148000, 148096)))
+        draws = results.resample(p.INITS, p.allocation[2])
+        good = results.estimate([-0.01] * 12, draws)
+        flat = results.estimate([0] * 12, draws)
+        pairs = dict.fromkeys(results.comparisons(p), good)
+        self.assertEqual(len(pairs), len(list(results.comparisons(p))))
+        pairs["prior-pool", "prior-local"] = flat
+        checks = results.choice_checks(pairs, p)
+        self.assertEqual(set(checks), {"prior-cross", "prior-pool", "fit-cross"})
+        self.assertTrue(checks["prior-pool"]["primary"])
+        self.assertFalse(checks["prior-pool"]["attributed"])
+        self.assertTrue(checks["fit-cross"]["attributed"])
+        for k, r in p.recipes.items():
+            self.assertEqual(r[:3], model.CASES["original"][:3])
+            self.assertEqual(r.parameters, 4073 if k == "original" else 4649)
+
     def test_complete_factorial_and_contrasts(self):
         all_settings = set(product((0.01, 0.001), (False, True), (False, True)))
         self.assertEqual({model.CASES[k][:3] for k in model.ADAPTATION}, all_settings)

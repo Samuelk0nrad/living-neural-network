@@ -29,10 +29,19 @@ def features(x, past, weights, kind):
     logits = (movement @ w + b).tanh() @ v
     gain = 1 + (logits - logits.mean(dim=-1, keepdim=True)).tanh()
     h = (x[..., None] * slope + bias).tanh() * gain[:, None, :, None]
-    if kind != "plain":
-        h = modulate(h, weights[-8], kind)
-    prior = (h.sum(dim=-2) / math.sqrt(sensors) @ out + intercept).tanh()
-    return prior, h.flatten(-2) / math.sqrt(sensors * slope.numel())
+    branch, _, gate = kind.rpartition("-")
+    hidden = design = h
+    if gate not in ("plain", "pool"):
+        changed = modulate(h, weights[-8], gate)
+        if branch != "prior":
+            design = changed
+        if branch != "fit":
+            hidden = changed
+    pooled = hidden.sum(dim=-2) / math.sqrt(sensors)
+    if gate == "pool":
+        pooled = pooled * (1 + (h.mean(dim=-2) @ weights[-8]).tanh())
+    prior = (pooled @ out + intercept).tanh()
+    return prior, design.flatten(-2) / math.sqrt(sensors * slope.numel())
 
 
 def fit(x, prior, rewards, valid, eye, recipe):

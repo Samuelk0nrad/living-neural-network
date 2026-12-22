@@ -55,7 +55,11 @@ CALIBRATION = {
     "stop-both": CASES["matched"]._replace(gradient="stop-both"),
     "anchored": CASES["matched"]._replace(gradient="anchored"),
 }
-RECIPES = {**CASES, **CALIBRATION}
+INTERACTIONS = {
+    **{k: CASES[k] for k in ("original", "local", "cross")},
+    **{k: Recipe(features=k) for k in ("prior-local", "prior-cross", "fit-local", "fit-cross", "prior-pool")},
+}
+RECIPES = {**CASES, **CALIBRATION, **INTERACTIONS}
 ADAPTATION = tuple(k for k, r in CASES.items() if r.features == "plain")
 SENSORS = tuple(k for k, r in CASES.items() if r.features != "plain")
 
@@ -78,7 +82,7 @@ class Interaction(scale.Predictor):
 
     def __init__(self, init, architecture):
         kind = architecture.removeprefix(BASE + "-")
-        if kind not in ("local", "cross") or architecture != BASE + "-" + kind:
+        if kind not in INTERACTIONS or kind == "original" or architecture != BASE + "-" + kind:
             raise ValueError("Invalid interaction checkpoint")
         width, projection, _ = scale.dimensions(BASE)
         super().__init__(init, width, 8, projection, scale.CASES[BASE][1])
@@ -89,9 +93,17 @@ class Interaction(scale.Predictor):
     def _features(self, x, gain):
         slope, bias, out, intercept = self.readout
         hidden = np.tanh(x[..., None] * slope + bias)
-        adjusted = modulate(hidden * gain, self.matrix, self.kind)
-        pooled = adjusted.sum(axis=-2) / np.sqrt(x.shape[-1])
-        return np.tanh(pooled @ out + intercept), hidden, adjusted, pooled
+        h = hidden * gain
+        branch, _, gate = self.kind.rpartition("-")
+        if gate == "pool":
+            pooled = h.sum(axis=-2) / np.sqrt(x.shape[-1])
+            pooled *= 1 + np.tanh(h.mean(axis=-2) @ self.matrix)
+            design = h
+        else:
+            changed = modulate(h, self.matrix, gate)
+            design = h if branch == "prior" else changed
+            pooled = (h if branch == "fit" else changed).sum(axis=-2) / np.sqrt(x.shape[-1])
+        return np.tanh(pooled @ out + intercept), hidden, design, pooled
 
 
 def factory(seed, architecture):

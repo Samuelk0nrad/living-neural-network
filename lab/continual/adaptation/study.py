@@ -19,6 +19,7 @@ CACHE = trust.CACHE.with_name("r9")
 COHORTS = {
     "adaptation": (model.CASES, (900, 140000, 9109), "fresh"),
     "calibration": (model.CALIBRATION, (920, 144000, 9219), "calibration"),
+    "sensors": (model.INTERACTIONS, (940, 148000, 9409), "sensors"),
 }
 INITS = tuple(range(900, 912))
 BLOCKS, PASSES, BATCH, _ = scale.REGIMES["small"]
