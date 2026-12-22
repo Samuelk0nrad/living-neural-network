@@ -7,6 +7,16 @@ What is not written here is forgotten.
 The project lead (the AI that runs the builds) keeps this file up to date: whenever a
 branch is started, parked, measured or closed, and whenever new ideas arrive.
 
+**22 December 2026 · [Round 9](round-9/protocol.md) · learning the value of sensor readings**
+
+First isolate training with live reward adaptation, then test
+cross-sensor interactions in the same estimator. The first test
+crosses the ridge penalty, window mixing and slope calibration.
+The second compares a feature conditioned on other sensors with
+a same-size model limited to its own channel. Prioritize regret
+on shared decisions. Check whole visits, transfer and failures
+on fresh seeds. Defer the other proposals from Round 8.
+
 **21 December 2026 · [Round 8](round-8/README.md) · learning from alternative actions**
 
 [Prior work](round-8/evidence.md) led to four decision objectives,
