@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import file_trials, latency_results
-from ..attention import motion, scale, scale_choice
+from ..attention import latency, motion, scale, scale_choice, transfer_audit
 from ..decisions import audit, audit_results, confirm
 from . import evaluate, model, study
 
@@ -67,6 +67,48 @@ def controls(raw, *, folder=None, rebuild=False, p=P):
                 if recorded != json.loads(json.dumps(b)):
                     raise ValueError(f"Different {key} in local cache")
     return rows
+
+
+def renamed_predictions(net, init, sensors, motors):
+    """Rename sensors, motors and the command order on one whole prefix, leaving reward and time fixed."""
+    rng = np.random.default_rng([init, sensors, motors, 9081])
+    steps = 18
+    seen = np.tanh(rng.normal(scale=0.16, size=(steps + 1, sensors + 1)).cumsum(axis=0))
+    seen[:, -1] = rng.uniform(-1, 1, size=steps + 1)
+    actions = rng.uniform(-1, 1, size=(steps, motors))
+    menu = rng.uniform(-1, 1, size=(21, motors))
+
+    def reorder(n):
+        order = rng.permutation(n)
+        if n > 1 and np.array_equal(order, np.arange(n)):
+            return np.roll(order, 1)
+        return order
+
+    wires, outputs, order = map(reorder, (sensors, motors, len(menu)))
+    base = transfer_audit._restore(net, seen, actions)
+    prediction = base.forecasts(seen[-1], menu, horizon=2)
+    renamed = seen[:, [*wires, -1]]
+    other = transfer_audit._restore(net, renamed, actions[:, outputs])
+    new = other.forecasts(renamed[-1], menu[order][:, outputs], horizon=2)
+    restored = new[order.argsort()]
+    difference = np.max(np.abs(prediction - restored))
+    if not np.isfinite(difference) or difference > 1e-8:
+        raise ValueError("Renaming anonymous channels changed a reward prediction")
+    original, alternative = (int(y.mean(1).argmax()) for y in (prediction, restored))
+    return float(difference), int(original != alternative)
+
+
+def wiring(p, folder):
+    """Use actual trained files from the checked cache, including large layouts absent from training."""
+    shapes = tuple(dict.fromkeys((*study.SHAPES, *latency.LAYOUTS.values())))
+    errors, changes = [], 0
+    for key, init in product(p.CASES, p.INITS):
+        net, _ = evaluate.controller(p, folder, init, key)
+        for sensors, motors in shapes:
+            error, changed = renamed_predictions(net, init, sensors, motors)
+            errors.append(error)
+            changes += changed
+    return len(errors), max(errors), changes
 
 
 def _bridge(cfg, files, old):
@@ -152,11 +194,14 @@ if __name__ == "__main__":
     )
     parser.add_argument("--cache", action="store_true", help="Match every local file against the published records")
     parser.add_argument("--rebuild", action="store_true", help="Regenerate all training examples and update schedules")
+    parser.add_argument(
+        "--wiring", action="store_true", help="Replay live predictions under a consistent renaming of channels"
+    )
     parser.add_argument("--folder", type=Path)
     parser.add_argument("--cohort", choices=study.COHORTS, default="adaptation")
     parser.add_argument("--old", type=Path, default=evaluate.OLD)
     args = parser.parse_args()
-    verify = args.collect or args.cache
+    verify = args.collect or args.cache or args.wiring
     p = evaluate.Protocol(args.cohort, "original")
     raw, rows, observations_by_phase = read(
         folder=(args.folder or p.folder) if verify else None,
@@ -166,3 +211,6 @@ if __name__ == "__main__":
         p=p,
     )
     print(f"Verified {len(rows)} fits and their visits with {len(observations_by_phase)} decision sets.")
+    if args.wiring:
+        n, error, changed = wiring(p, args.folder or p.folder)
+        print(f"Checked {n} channel permutations. Largest score change {error:.3g}, changed choices {changed}.")
