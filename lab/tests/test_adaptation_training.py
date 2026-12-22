@@ -181,6 +181,43 @@ class TrainingTests(unittest.TestCase):
                     old = self.a.scores(*data, w, self.eyes[0], recipe.ridge)
                     self.torch.testing.assert_close(result, old, atol=1e-11, rtol=1e-11)
 
+    def test_32_bit_training_preserves_command_gaps_on_real_frozen_features(self):
+        """Use the first training block and the files we ship, including near-ties in history selection."""
+        from lab.continual.adaptation import live_files, study
+        from lab.continual.attention import scale_data
+
+        torch = self.torch
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        previous = torch.get_float32_matmul_precision()
+        self.addCleanup(torch.set_float32_matmul_precision, previous)
+        torch.set_float32_matmul_precision("highest")
+        eyes = tuple(torch.eye(n, device=device, dtype=torch.float32) for n in (8, 16))
+        rows = np.arange(scale_data.PAIRS).reshape(scale_data.EPISODES, -1)[::32].ravel()
+        self.assertEqual(len(rows), study.BATCH)
+        for case in ("matched", "matched-cross"):
+            net = live_files.load("r9-" + case)
+            recipe = model.CASES[case]
+            weights = self.a.parameters(net, device, torch.float32)
+            errors = []
+            for layout in range(len(study.SHAPES)):
+                data = streams.labelled(live_files.INIT, layout, scale_data.EPISODES)
+                batch = streams.pack(data, study.HISTORY, rows=rows)
+                packed, actions, y = self.a.tensors(batch, device, torch.float32)
+                with torch.no_grad():
+                    _, past, readings, _, _ = self.a.forecast_pair(
+                        weights, packed[:, -study.MOTION - 1 :], actions, y, "attention"
+                    )
+                    memory = packed[:, :-1, past.shape[-1] :]
+                    predicted, _ = self.t.scores(memory, past, readings, weights, recipe, eyes)
+                # Isolate the scorer. Give the independent NumPy implementation these exact inputs.
+                inputs = (t.cpu().numpy().astype(np.float64) for t in (memory, past, readings))
+                expected = np.array([deployed(net, recipe, *row)[0] for row in zip(*inputs, strict=True)])
+                difference = predicted.cpu().numpy().astype(np.float64) - expected
+                errors.extend(np.abs(difference[:, :2].mean(1) - difference[:, 2:].mean(1)))
+            with self.subTest(case=case):
+                self.assertLess(np.mean(errors), 1e-5)
+                self.assertLess(np.max(errors), 5e-4)
+
     def test_differentiates_interior_fit(self):
         recipe = model.CASES["matched-cross"]
         net, memory, past, readings = fixture(recipe)
