@@ -121,9 +121,16 @@ def identity(model, init, cfg, folder, controls, protocol):
 
 
 def measure(cfg, model, init, body, folder, controls, protocol, resume):
+    models, hashes = identity(model, init, cfg, folder, controls, protocol)
+    return measure_loaded(cfg, model, init, body, folder, models, hashes, resume)
+
+
+def measure_loaded(cfg, model, init, body, folder, models, hashes, resume):
+    """Audit the ordered observers with one designated, frozen driver."""
+    if tuple(models) != tuple(cfg["observers"]) or hashes.keys() != models.keys():
+        raise ValueError("Unexpected decision observers or file identities")
     phase = cfg["phase"]
     path = folder / ("audit" if phase in SOURCES else "audit-" + phase) / f"{model}-{init}-{body}.json"
-    models, hashes = identity(model, init, cfg, folder, controls, protocol)
     seeds = cfg["seeds"][cfg["inits"].index(init)]
     ident = {"phase": phase, "model": model, "init": init, "body": body, "sha256": hashes, "seeds": seeds}
     if resume and path.exists():

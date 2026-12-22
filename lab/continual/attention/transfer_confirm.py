@@ -299,10 +299,10 @@ def controller(protocol, folder, init, case):
     return net, file_trials.fingerprint(path)
 
 
-def assess(protocol, folder, case, init, seed, resume):
+def assess(protocol, folder, case, init, seed, resume, *, loader=None):
     if seed not in protocol.seeds(init):
         raise ValueError("Unexpected simulator start")
-    net, digest = controller(protocol, folder, init, case)
+    net, digest = (loader or controller)(protocol, folder, init, case)
     recipe = protocol.CASES[case]
     path = folder / f"{case}-{init}-{seed}.json"
     if resume and path.exists():

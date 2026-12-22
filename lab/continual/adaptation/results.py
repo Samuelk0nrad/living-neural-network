@@ -1,0 +1,202 @@
+"""Paired decisions, controls and attribution tests declared before opening the new starts."""
+
+from math import comb
+
+import numpy as np
+
+from .. import control_results, latency_results, transfer_results
+from ..decisions import audit, audit_results
+from . import evaluate, model
+
+P = evaluate.PROTOCOL
+PRIMARY = ("matched", "cross", "matched-cross")
+ORIGINAL = audit.DRIVER
+# Direct contrasts in addition to the comparison with the base training recipe.
+OTHERS = {
+    "ridge-window": ("ridge", "window"),
+    "ridge-slope": ("ridge", "slope"),
+    "window-slope": ("window", "slope"),
+    "matched": ("ridge-window", "ridge-slope", "window-slope"),
+    "cross": ("local",),
+    "matched-local": ("matched", "local"),
+    "matched-cross": ("matched-local", "matched", "cross"),
+}
+PROTECTED = ("tanks", "tanks_after", "wheel")
+
+
+def resample(inits=P.INITS, seed=P.allocation[2]):
+    return np.random.default_rng(seed).integers(len(inits), size=(20000, len(inits)))
+
+
+def sign_test(wins, losses):
+    """One-sided exact binomial tail on the non-tied training seeds."""
+    n = wins + losses
+    if wins < 0 or losses < 0:
+        raise ValueError("Invalid sign counts")
+    return sum(comb(n, k) for k in range(wins, n + 1)) / 2**n
+
+
+def holm(p):
+    """Family-wise adjusted p-values, monotone in the raw p-values."""
+    result = {}
+    previous = 0
+    for j, key in enumerate(sorted(p, key=p.get)):
+        if not 0 <= p[key] <= 1:
+            raise ValueError("Invalid probability")
+        previous = min(1.0, max(previous, (len(p) - j) * p[key]))
+        result[key] = previous
+    return result
+
+
+def estimate(change, draws):
+    """Candidate minus reference, with the training fit as the sampling unit."""
+    delta = np.asarray(change, dtype=float)
+    if delta.shape != (draws.shape[1],) or not np.isfinite(delta).all():
+        raise ValueError("Expected one finite difference per training seed")
+    low, high = np.quantile(delta[draws].mean(axis=1), [0.025, 0.975])
+    wins, losses = int((delta < 0).sum()), int((delta > 0).sum())
+    return {
+        "delta": float(delta.mean()),
+        "low": float(low),
+        "high": float(high),
+        "lower": wins,
+        "higher": losses,
+        "p": sign_test(wins, losses),
+        "diff": delta.tolist(),
+    }
+
+
+def reliable(row):
+    return row["delta"] < 0 and row["high"] < 0 and row["lower"] >= 10
+
+
+def criteria(contrasts):
+    adjusted = holm({k: contrasts[k, ORIGINAL]["p"] for k in PRIMARY})
+    result = {}
+    for k in PRIMARY:
+        primary = contrasts[k, ORIGINAL]
+        passed = reliable(primary) and adjusted[k] <= 0.05
+        against = () if k == "matched" else OTHERS[k]
+        controls = {ref: reliable(contrasts[k, ref]) for ref in against}
+        result[k] = {
+            "holm": adjusted[k],
+            "primary": passed,
+            "controls": controls,
+            "attributed": passed and all(controls.values()),
+        }
+    return result
+
+
+def comparisons():
+    for k in model.CASES:
+        if k != ORIGINAL:
+            yield k, ORIGINAL
+        for ref in OTHERS.get(k, ()):
+            yield k, ref
+
+
+def factors():
+    """Average each adaptation change across the four settings of the other two factors."""
+    by_recipe = {model.CASES[k]: k for k in model.ADAPTATION}
+    for key, off, on in (("ridge", 0.01, 0.001), ("window", False, True), ("slope", False, True)):
+        yield key, [(by_recipe[r._replace(**{key: on})], k) for r, k in by_recipe.items() if getattr(r, key) == off]
+
+
+def decisions(summary, draws):
+    cfg, data = summary
+    is_bridge = cfg["phase"] == "bridge"
+    names = {k: k for k in model.CASES}
+    if is_bridge:
+        names[ORIGINAL] = evaluate.NEW_DRIVER
+        names["old"] = audit.DRIVER
+    flat = float(data["flat"].mean())
+    result = {}
+    for key, observer in names.items():
+        stats = {k: audit_results.by_fit(summary, k, observer) for k in audit.SCORES}
+        means = {k: float(v.mean()) for k, v in stats.items()}
+        body = {k: audit_results.by_fit(summary, "menu_regret", observer, body=k) for k in cfg["bodies"]}
+        timing = {
+            k: float(audit_results.by_fit(summary, "menu_regret", observer, delay=k).mean()) for k in cfg["delays"]
+        }
+        result[key] = {
+            "mean": means,
+            "by_fit": stats["menu_regret"],
+            "timing": timing,
+            "body": body,
+            "hit": audit_results.best_when_different(means["best_rate"], flat),
+        }
+    contrasts = {}
+    pairs = list(comparisons())
+    if is_bridge:
+        pairs.extend((k, "old") for k in model.CASES)
+    for k, ref in pairs:
+        a, b = result[k], result[ref]
+        delta = a["by_fit"] - b["by_fit"]
+        row = estimate(delta, draws)
+        differences = {m: a["body"][m] - b["body"][m] for m in cfg["bodies"]}
+        row["body"] = {m: float(v.mean()) for m, v in differences.items()}
+        row["omitting"] = {m: float(np.mean([v for j, v in differences.items() if j != m])) for m in cfg["bodies"]}
+        contrasts[k, ref] = row
+    effects = {
+        name: estimate(np.mean([result[k]["by_fit"] - result[j]["by_fit"] for k, j in pairs], axis=0), draws)
+        for name, pairs in factors()
+    }
+    return {
+        "scores": result,
+        "contrasts": contrasts,
+        "effects": effects,
+        "tests": {} if is_bridge else criteria(contrasts),
+        "common": {k: float(data[k].mean()) for k in audit.COMMON},
+    }
+
+
+def driving(rows, draws):
+    values, failures = {}, {}
+    for k in P.CASES:
+        block, failures[k] = latency_results.measurements(rows, k, protocol=P)
+        block.update(control_results.after_swap([rows[k, i] for i in P.INITS]))
+        values[k] = block
+    scores = {k: {name: float(v.mean()) for name, v in block.items()} for k, block in values.items()}
+    contrasts, checks = {}, {}
+    for k, ref in comparisons():
+        contrasts[k, ref] = metrics = {
+            name: transfer_results.paired(v, values[ref][name], draws, inits=P.INITS) for name, v in values[k].items()
+        }
+        checks[k, ref] = latency_results.adoption(
+            {"original": metrics}, {"original": failures[ref], k: failures[k]}, k, PROTECTED
+        )
+    effects = {
+        key: {
+            metric: estimate(
+                np.mean([(values[a][metric] - values[b][metric]).mean(axis=1) for a, b in pairs], axis=0), draws
+            )
+            for metric in ("main", "delayed", "both")
+        }
+        for key, pairs in factors()
+    }
+    return {"scores": scores, "failures": failures, "checks": checks, "contrasts": contrasts, "effects": effects}
+
+
+def summarize(raw, rows, observations):
+    draws = resample()
+    full = driving(rows, draws)
+    fresh = decisions(observations["decisions"], draws)
+    bridge = decisions(observations["bridge"], draws)
+    qualifies = []
+    for k, check in fresh["tests"].items():
+        if (
+            check["attributed"]
+            and max(fresh["contrasts"][k, ORIGINAL]["omitting"].values()) < 0
+            and full["checks"][k, ORIGINAL]["promote"]
+        ):
+            qualifies.append(k)
+    timing = {}
+    for k in model.CASES:
+        fits = [r for r in raw["training"] if r["role"] == k]
+        timing[k] = {
+            "setup": float(np.median([r["time"]["setup_s"] for r in fits])),
+            "train": float(np.median([r["time"]["train_s"] for r in fits])),
+            "bytes": max(r["time"]["peak_bytes"] for r in fits),
+            "loss": float(np.mean([r["losses"][-1] for r in fits])),
+        }
+    return {"driving": full, "fresh": fresh, "bridge": bridge, "timing": timing, "qualified": qualifies}

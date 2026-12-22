@@ -89,10 +89,10 @@ def summarize(raw, folder=None):
     return values, rows, choice.choose(rows)
 
 
-def costs(raw, times):
+def costs(raw, times, *, cases=scale.CASES):
     """Timing is descriptive and cannot affect any quality comparison."""
     devices = set()
-    grouped = {case: [] for case in scale.CASES}
+    grouped = {case: [] for case in cases}
     for r, t in zip(raw["training"], times, strict=True):
         if (
             any(r[k] != t[k] for k in ("case", "init", "sha256"))
