@@ -151,6 +151,13 @@ def results(record):
     else:
         reason = "This file passed the eligibility checks and had the best worst margin among eligible files on the development starts."
     rows = record["development"]
+    chosen_missed = min(rows[record["training_recipe"]]["one_wire"].values()) < 0
+    if chosen_missed and not record["mixed_reversals"]:
+        mixed += " A different pilot cleared the floors. The chosen recipe itself missed at least one."
+    one_wire = table(
+        "Single-motor margin|Polar|Tanks|Rover",
+        [(name(k), *(number(rows[k]["one_wire"][b]) for b in trials.WIRES)) for k in (*study.PILOTS, *study.FINAL)],
+    )
     margin_table = table(
         "Development file|Other bodies|Feedback|Tracker|Flight|Worst|Eligible",
         [
@@ -258,7 +265,11 @@ Only the 24 familiar development starts appear below. Higher margins are better.
 
 {margin_table}
 
-The chosen recipe was **{name(record["training_recipe"])}**. {mixed} All four 65,536-update runs started from their own independently trained Long Changing parent. We recorded the recipe first, then locked the file before the fresh rehearsal. The lock includes the complete thresholds' inputs and hashes of the development blocks.
+The next table isolates the individual motor checks. A value below zero means losing more than 0.10 relative to the reference when one wire reverses.
+
+{one_wire}
+
+The chosen recipe was **{name(record["training_recipe"])}**. {mixed} All four 65,536-update runs started from their own independently trained Long Changing parent. We recorded the recipe first, then locked the file before the fresh rehearsal. The lock includes all inputs to the thresholds and hashes of the development blocks.
 
 ## Model card
 
