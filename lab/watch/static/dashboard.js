@@ -2909,6 +2909,8 @@ const loopNotes = {
   "round-12/flight.md": "Time airborne, target distance and the cost to other skills",
   "round-12/flight-budget-design.md": "Will the longer flight practice help eight other networks?",
   "round-12/flight-budget.md": "Flight after retraining and the cost to other skills",
+  "round-12/long-wiring-design.md": "Can long practice also teach recovery when motors reverse?",
+  "round-12/long-wiring.md": "Long practice with changing motors",
   "round-12/blind-design.md": "How to keep two test bodies unseen during training",
   "round-12/blind.md": "What happened on the two hidden bodies?",
   "round-12/refinement-design.md": "Separating practice time, mechanical variety and retention",

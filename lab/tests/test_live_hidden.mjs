@@ -46,6 +46,7 @@ test("the hidden-goal links preserve the requested pair and drop unsupported tim
       "r12-changes-long": { ...model, hiddenReferences: ["r12-changes-short", ...model.hiddenReferences] },
       "r12-action-long": { ...model, hiddenReferences: ["r12-changes-long", ...model.hiddenReferences] },
       "r12-preserve": { ...model, label: "Preserve", hiddenReferences: ["r12-extended", ...model.hiddenReferences] },
+      "r12-flight-long": { ...model, label: "Flight practice", hiddenReferences: ["r12-extended", ...model.hiddenReferences] },
       "r12-focus": { ...model, label: "Focus", hiddenReferences: ["r12-lag", ...model.hiddenReferences] },
       "r12-long-mixed": { ...model, label: "Longer + mixed" },
       "r12-long-changing": {
@@ -57,11 +58,12 @@ test("the hidden-goal links preserve the requested pair and drop unsupported tim
   };
   const guide = readFileSync(new URL("../../research/round-12/live.md", import.meta.url), "utf8");
   const queries = [...guide.matchAll(/live\.html\?(body=hidden-[^)]*)\)/g)];
-  assert.equal(queries.length, 14);
+  assert.equal(queries.length, 15);
   const expectedSeeds = {
     "r12-changes-long": [575000],
     "r12-action-long": [575000],
     "r12-preserve": [1380000],
+    "r12-flight-long": [1280000],
     "r12-focus": [1300000],
     "r12-changing": [460000],
     "r12-long-mixed": [1090000],

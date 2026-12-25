@@ -1,0 +1,21 @@
+# Can longer flight practice cope with motors that change?
+
+[Motor changes](changing-design.md) · [Practice duration](flight-budget-design.md) · [Round 12](README.md)
+
+Our collaborator suggested testing both changes **after enough practice to achieve useful planar flight**. In the first long run more practice improved flight but left slow responses to unexpected motor changes on familiar development starts. The shorter experiments can tell us whether the network learned to react faster at 1,024 updates. They cannot establish that this ability coexists with the flight performance reached after 16,384 updates.
+
+## A separate one-run pilot
+
+Before fitting this additional file we fixed the following comparison. Use the same fit 1240 Long Changing parent, 16,384 updates of 80 worlds lasting 64 intervals, the same base draws, layouts and loss, clipping and full cosine schedule starting at 0.0004 as the long run. Only change the distribution of experience. Apply the [Both changes](changing-design.md) treatment during training. This means independent 15% chances of reversing both signs between consecutive windows of a flight life, plus a 25.5% chance of adding a motor reversal in an otherwise unchanged ordinary world, without adding an impulse. The ordinary world and flight probabilities, timing and seeds stay exactly as defined in the short experiment. Neither file receives any special input at test time. Neither can reset memory at a reversal.
+
+Use the same 64 new starts as the **discovery file** in the [duration replication](flight-budget-design.md). This comparison shares its baseline with that check. Keep its treatment file, visits and interpretation separate from the eight independent runs, the sealed panel, the fixed-file study and any deployment decision. Score both 0 and 40 ms motor delays for 20 and 60 seconds of uninterrupted planar flight. Include crash counts and crash-free visits, the ten other native bodies, the tracker with and without a reversal at ten seconds, and all four hidden goal changes with current and previous feedback. Replay all measurements from the start.
+
+For this pilot an interesting combination requires **both** a mean 20-second flight change of at least −0.10 across the two delays and an improvement of at least +0.20 in the first two seconds after the tracker reverses, against equal-duration ordinary practice. These are exploratory criteria suggested before training. Report paired 95% intervals over the 64 starts with 20,000 common resamples using NumPy default_rng seeded at 1500065. Pair within each start before resampling. These intervals describe variation over starts for two specific files. Even clearing both thresholds would still require retraining to establish reliability. Include the unchanged tracker so an apparent reduction in the reversal penalty cannot hide worse ordinary tracking.
+
+## Check recovery on the aircraft itself
+
+Before training, external review identified a gap. A reversed tracker measures transfer of a skill. It cannot tell us whether the network learned that skill on the aircraft. We added the following descriptive check without changing either pilot criterion.
+
+During a paired 20-second flight, reverse both motor signs starting exactly at 10 seconds. Apply the new sign to the command **when it reaches the motors**, including any command already in the 40 ms queue. Never signal the event. In the control flight leave both signs unchanged. Check the first ten seconds of commands, rewards and crash records for identity. Score reward from 10–12 and 10–20 seconds, crashes after the change, how many flights were clear up to ten seconds and how many of those reached 20 seconds without a crash. Report each delay separately and pool rewards over the two delays within each start.
+
+Use the same 64 starts for the original parent, completed Extended file, and both long schedules at updates 1,024, 2,048, 4,096, 8,192 and 16,384. They give a trajectory of responses during training. No intermediate checkpoint can replace an endpoint. Cross-check unchanged flights against ordinary visits for the parent and three endpoints. A floor in flight control could hide an effect of reversal, so inspect the steady and switched scores together. Short and long delays were both practiced in the new family. This test remains close to training.

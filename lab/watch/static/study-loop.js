@@ -381,6 +381,8 @@ export function loopPage(study, filters, picker, ui) {
       const stepGain = (row) => [num(row.gain, 4), num(row.low, 4) + " to " + num(row.high, 4)];
       return print("Did four times as much practice improve flight?",
         caption("All three schedules start at 0.0004 and reduce the rate over the full run. Each score uses the same 24 starts and the same parent.") +
+        '<div class="more-notes">' + watch("r12-flight-long", "Watch 16,384 vs 4,096") +
+        watch("r12-flight-long", "Try a 40 ms delay", { delay: 40 }) + "</div>" +
         progress(["gentle", "extended", "long_run"], "Separate runs with completed schedules") +
         footnote(`Across both delays, the longest run changed flight reward by ${num(last.gain, 4)} relative to Extended. The 95% interval across starts was ${num(last.low, 4)} to ${num(last.high, 4)}. The change ${last.gain > 0.10 ? "cleared" : "did not clear"} the +0.10 threshold set before training.`) +
         progress(["step_1024", "step_2048", "step_4096", "step_8192", "long_run"], "Five checkpoints on the same long run") +

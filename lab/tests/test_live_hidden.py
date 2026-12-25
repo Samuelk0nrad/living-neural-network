@@ -34,6 +34,7 @@ class HiddenViewer(TestCase):
                 "extended",
                 "preserve",
                 "varied",
+                "flight-long",
             )
         }
         bodies = {"hidden-" + family for family in ring.FAMILIES}

@@ -9,7 +9,7 @@ const groups = {
   "Round 12 · Goal training": ["r12-parent", "r12-visible", "r12-fixed", "r12-changing", "r12-mixed"],
   "Round 12 · Longer training": ["r12-long", "r12-long-mixed", "r12-long-changing"],
   "Round 12 · Learning from alternatives": ["r12-changes-short", "r12-changes-long", "r12-action-long"],
-  "Round 12 · Physical practice": ["r12-lag","r12-focus","r12-extended","r12-preserve","r12-varied"],
+  "Round 12 · Physical practice": ["r12-lag","r12-focus","r12-extended","r12-preserve","r12-varied","r12-flight-long"],
   "Round 12 · Development pilots": ["r12-measured", "r12-prefix", "r12-ongoing", "r12-no-extra"],
   "Round 11 · Action generation": ["r11-direct-select", "r11-refine-slope", "r11-hybrid-utility", "r11-solo"],
   "Round 11 · Longer training targets": [
@@ -151,7 +151,7 @@ test("every research preset is selectable and matches its live guide", () => {
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r9-")).length, 7);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r10-")).length, 10);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r11-")).length, 8);
-  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r12-")).length, 31);
+  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r12-")).length, 32);
   assert.equal(researchDemo(menu, trial({ model: "r12-stream", reference: "r10-rank" })).href, "dashboard.html#notes?file=round-12/live.md");
   assert.equal(
     researchDemo(menu, trial({ model: "r11-solo", reference: "r10-rank" })).href,
@@ -176,6 +176,7 @@ test("every research preset is selectable and matches its live guide", () => {
   }
   for (const [model, options] of Object.entries(researchTrials)) {
     const matches = links.filter((p) => p.get("model") === model &&
+      Number(p.get("delay") ?? 0) === (options.delay ?? 0) &&
       Object.entries(options).every(([key,v]) => p.get(key) === String(v)));
     assert.equal(matches.length, 1, model);
     const [params] = matches;

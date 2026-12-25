@@ -19,6 +19,7 @@ DIGESTS = {
     "extended": "2344b194381f056defd7445d4af08b7e8396dee48e9dee755425df35d98a794a",
     "preserve": "be99dac94d2135fefeeda51e915c1e386a2e83f7feb28eccf773cdc2f7b0d23c",
     "varied": "6c23326fcf2fbc6c069a384265d3da604fab11030f62ff5e60676ac5a363bf0a",
+    "long_run": "64d2fda79760ff3816e599627ea25d918bdc04279d01c15e6a92e5df32afedaa",
     "long_changing": "a5338b9754b1479adf0624921b1346ba6a72af4cb0b1683b6f3a2ee1ca97b37a",
     "long": "c2b27de0563127688a1ed57594277552f81dac8b0d1e4896f4cdae8967b4b345",
     "long_mixed": "b1653e391817b3e8c62aed1f51d3b316ec566592aca68ebca02685b5e2348371",
@@ -109,6 +110,8 @@ def extended(label, name, reference, text):
 def physical(label, name, reference, text):
     spec = entry(label, name, reference, text, full=True)
     root = "coverage" if name in ("lag", "focus") else "refinement"
+    if name == "long_run":
+        root = "batch-scale"
     return dict(
         spec, file=f"{root}/models/{name}-{INIT}.npz", group="Round 12 · Physical practice", online=True, physical=name
     )
@@ -301,6 +304,12 @@ SPECS = {
         "varied",
         "r12-preserve",
         "Half of the flight groups gave way to a sideways drive or a hanging load. The same network still handles all bodies.",
+    ),
+    "r12-flight-long": physical(
+        "Flight practice · 16,384 updates",
+        "long_run",
+        "r12-extended",
+        "Four times the practice of Extended. Both began from the same parent. This is the original discovery file.",
     ),
     "r12-measured": pilot(
         "Practice when to update",

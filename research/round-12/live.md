@@ -120,6 +120,17 @@ All three use the same parent and network as Lag. The examples below use the fir
 | [Preserve vs Extended · changing goal](http://127.0.0.1:8770/live.html?body=hidden-slide&model=r12-preserve&reference=r12-extended&seed=1380000&stop=1) | The controller gets feedback throughout, including after the goal reverses. |
 | [Varied vs Preserve · planar flight](http://127.0.0.1:8770/live.html?body=raw_drone&model=r12-varied&reference=r12-preserve&seed=1380000&stop=1) | Half the flight groups were replaced with different mechanics. |
 
+### Four times the practice of Extended
+
+The [16,384-update file](flight-budget-design.md) comes from training run 1240. These examples use the first of the 24 development starts. Match the body, seed and delay when changing the controller. The first demonstration shows the original discovery file. It cannot represent the eight independent retrainings.
+
+| Watch the same pair | What to look for |
+|---|---|
+| [16,384 vs 4,096 · planar flight](http://127.0.0.1:8770/live.html?body=raw_drone&model=r12-flight-long&reference=r12-extended&seed=1280000&stop=1) | Watch for a recovery after a crash. A good mean score can still include an impact. |
+| [16,384 vs 4,096 · delayed flight](http://127.0.0.1:8770/live.html?body=raw_drone&model=r12-flight-long&reference=r12-extended&seed=1280000&delay=40&stop=1) | Does queuing each command for 40 ms change how long it stays airborne? |
+| [16,384 vs 4,096 · rover](http://127.0.0.1:8770/live.html?body=rover&model=r12-flight-long&reference=r12-extended&seed=1280000&stop=1) | Look for a controller that can drive through turns as well as fly. |
+| [16,384 vs 4,096 · changing goal](http://127.0.0.1:8770/live.html?body=hidden-slide&model=r12-flight-long&reference=r12-extended&seed=1280000&stop=1) | Only feedback reveals the change of goal. |
+
 ## Development pilots
 
 These are exploratory models trained with seed 1200. Use the last two examples to isolate the effect of allowing extra forecasts with the same weights, sensory rate and motor timing. All three paths run through one set of weights. A path is a copy of part of the hidden state with its own random draw. The paths exchange information. They can converge on similar guesses.

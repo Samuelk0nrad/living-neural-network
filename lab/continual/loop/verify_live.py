@@ -73,9 +73,10 @@ def check_hidden(row, frames):
 
             net = consequence.model(consequence.SERIES["scaled"], live_files.SPECS[key]["consequence"], live_files.INIT)
         elif key in live_files.SPECS and "physical" in live_files.SPECS[key]:
-            from . import coverage
+            from . import batch_scale, coverage
 
-            net = coverage.model(live_files.SPECS[key]["physical"], live_files.INIT)
+            name = live_files.SPECS[key]["physical"]
+            net = batch_scale.model(name) if name == "long_run" else coverage.model(name, live_files.INIT)
         elif key in live_files.SPECS and "duration" in live_files.SPECS[key]:
             from . import duration
 
