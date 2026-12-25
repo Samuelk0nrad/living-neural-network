@@ -13,6 +13,23 @@ from lab.continual.loop import duration
 
 
 class Registration(TestCase):
+    def test_followup_changes_only_the_registered_fields(self):
+        for i in c.FITS:
+            lag = c.schedule("lag", i)
+            for k in c.FOLLOWUP:
+                self.assertEqual(
+                    c.schedule(k, i),
+                    replace(
+                        lag,
+                        updates=4096 if k in c.LONG else 1024,
+                        lr=0.0007 if k in ("twin", "swing") else 0.0004,
+                    ),
+                )
+                self.assertEqual(c.setting(k)["preserve"], 0.1 if k in ("preserve", "varied") else 0.0)
+                self.assertNotEqual(c.path(k, i).parent, c.path("lag", i).parent)
+        streams = [(c.schedule("extended", i).stream * 100000 + j) % 2**32 for i in c.FITS for j in (0, 4095)]
+        self.assertTrue(all(b - a >= 4095 for a, b in zip(sorted(streams), sorted(streams)[1:])))
+
     def test_equal_budgets_and_layouts(self):
         streams = []
         for i in c.FITS:
@@ -37,6 +54,40 @@ class Registration(TestCase):
 
 @skipUnless(find_spec("torch"), "Torch training only")
 class RigPractice(TestCase):
+    def test_varied_families_switch_only_on_a_new_life(self):
+        from lab.continual.loop.mechanisms import Swing, Twin
+        from lab.continual.loop.rigs import Rig, Windows
+
+        cfg = replace(c.schedule("varied", 1240), sensors=8, motors=2, batch=2, stream=84312)
+        with self.assertRaises(ValueError):
+            Windows(None, cfg, c.setting("varied"))
+        study = Windows(None, cfg, c.setting("varied"), parent=object())
+        for j, kind in enumerate((Rig, Twin, Rig, Swing, Rig)):
+            group = [study.draw(8 * j + w)[0] for w in range(4)]
+            self.assertTrue(all(type(v) is kind and v is group[0] for v in group))
+
+    def test_retention_uses_the_original_parent_through_a_real_restart(self):
+        from lab.continual.loop import train
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = replace(c.schedule("varied", 1240), stream=11931, batch=2, steps=8, updates=32)
+            opts = {
+                "device": "cpu",
+                "graph": False,
+                "initial": c.path("parent", 1240),
+                "coverage": c.setting("varied"),
+                "report": 8,
+                "resume": True,
+                "record_clipping": True,
+            }
+            train.fit(cfg, root / "whole", **opts)
+            train.fit(cfg, root / "split", stop=16, **opts)
+            train.fit(cfg, root / "split", **opts)
+            self.assertEqual((root / "whole/step-32.npz").read_bytes(), (root / "split/step-32.npz").read_bytes())
+            with np.load(root / "whole/step-32.npz", allow_pickle=False) as file:
+                self.assertEqual(set(file), {"mix.weight", "mix.bias", "read.weight", "read.bias", "meta"})
+
     def test_queued_input_gradient_and_tilt(self):
         import torch
 

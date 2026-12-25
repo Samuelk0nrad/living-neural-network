@@ -12,6 +12,9 @@ ROOT = cohort.FOLDER / "coverage"
 FITS = cohort.FITS
 TRAIN = ("familiar", "fresh", "continuous", "clear", "lag", "focus")
 ALL = ("parent", *TRAIN)
+FOLLOWUP = ("twin", "swing", "gentle", "extended", "preserve", "varied")
+LONG = ("extended", "preserve", "varied")
+REFINEMENT = ROOT.with_name("refinement")
 BATCH = 80
 STEPS = 64
 UPDATES = 1024
@@ -21,11 +24,12 @@ PARENT = "long_changing"
 
 
 def path(case, i):
-    if case not in ALL or i not in FITS:
+    if case not in (*ALL, *FOLLOWUP) or i not in FITS:
         raise ValueError("Unknown coverage checkpoint")
     if case == "parent":
         return duration.path(PARENT, i)
-    return ROOT / "models" / f"{case}-{i}.npz"
+    root = REFINEMENT if case in FOLLOWUP else ROOT
+    return root / "models" / f"{case}-{i}.npz"
 
 
 def folder(case, i):
@@ -36,6 +40,8 @@ def folder(case, i):
 
 
 def setting(case):
+    if case in FOLLOWUP:
+        return {"case": case, "windows": 4, "version": 2, "preserve": 0.1 if case in ("preserve", "varied") else 0.0}
     if case not in TRAIN:
         raise ValueError("Unknown practice schedule")
     return {"case": case, "windows": 4, "version": 1}
@@ -56,8 +62,8 @@ def schedule(case, i):
         old,
         batch=BATCH,
         steps=STEPS,
-        updates=UPDATES,
-        lr=0.0007,
+        updates=4 * UPDATES if case in LONG else UPDATES,
+        lr=0.0004 if case in (*LONG, "gentle") else 0.0007,
         layouts=",".join(layouts),
         stream=1290000 + FITS.index(i),
     )
@@ -84,9 +90,9 @@ def model(case, i, *, file=None):
         or info.get("source") != src
         or net.count != 101640
         or any(a.dtype != np.float32 or not np.isfinite(a).all() for a in net.arrays)
-        or history.shape != (UPDATES // REPORT, 9)
+        or history.shape != (cfg.updates // REPORT, 9)
         or not np.isfinite(history).all()
-        or not np.array_equal(history[:, 0], np.arange(REPORT, UPDATES + 1, REPORT))
+        or not np.array_equal(history[:, 0], np.arange(REPORT, cfg.updates + 1, REPORT))
         or (history[:, 7:] < 0).any()
         or (history[:, 7:] > 1).any()
     ):
@@ -94,11 +100,12 @@ def model(case, i, *, file=None):
     return net
 
 
-def validate():
-    inventory = {path(k, i) for i, k in product(FITS, TRAIN)}
-    if inventory != set((ROOT / "models").rglob("*.npz")):
+def validate(*, followup=False):
+    cases, root = (FOLLOWUP, REFINEMENT) if followup else (TRAIN, ROOT)
+    inventory = {path(k, i) for i, k in product(FITS, cases)}
+    if inventory != set((root / "models").rglob("*.npz")):
         raise ValueError("Unexpected coverage model inventory")
-    for i, k in product(FITS, ALL):
+    for i, k in product(FITS, ("parent", *cases)):
         model(k, i)
     return {str(p.relative_to(cohort.FOLDER)): archive.digest(p) for p in sorted(inventory)}
 
@@ -138,7 +145,7 @@ def fit(case, i, *, resume):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cases", nargs="+", choices=TRAIN, default=TRAIN)
+    parser.add_argument("--cases", nargs="+", choices=(*TRAIN, *FOLLOWUP), default=TRAIN)
     parser.add_argument("--fits", nargs="+", type=int, choices=FITS, default=FITS)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()

@@ -209,6 +209,7 @@ def fit(
         if source is None or recipe.pretrain or lesson is not None or not record_clipping:
             raise ValueError("Lifetime practice needs a shared parent and ordinary online optimizer")
         source["lifetime"] = lifetime
+    frozen_parent = None
     if coverage is not None:
         if (
             source is None
@@ -227,6 +228,11 @@ def fit(
             raise ValueError("Coverage practice needs complete groups and a CPU online continuation")
         source["coverage"] = coverage
         source["threads"] = torch.get_num_threads()
+        if coverage.get("preserve"):
+            from .preserve import freeze
+
+            # A resumed student must still compare to the unmodified parent.
+            frozen_parent = freeze(net)
     print(asdict(recipe), "parameters", sum(p.numel() for p in net.parameters()), flush=True)
     history = []
     iteration = 0
@@ -259,7 +265,7 @@ def fit(
             if coverage is not None:
                 from .rigs import Windows
 
-                batches[size] = Windows(net, batch_recipe, coverage)
+                batches[size] = Windows(net, batch_recipe, coverage, parent=frozen_parent)
             elif lifetime is None:
                 batches[size] = BatchStep(
                     net,

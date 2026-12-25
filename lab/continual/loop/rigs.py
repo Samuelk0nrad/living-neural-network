@@ -94,6 +94,13 @@ class Rig:
         right = right[:, None] * (1 - self.balance)
         return self.lift * (left + right), self.turn * (left - right)
 
+    def accelerations(self, v, a, w, lift, torque):
+        accel = torch.cat((lift * a.sin(), lift * a.cos() - self.gravity), dim=1)
+        return accel - self.drag * v, torque - self.spin_drag * w
+
+    def angle_hit(self, a):
+        return a.abs() > self.max_angle
+
     def step(self, state, u, t, *, wait=None):
         """Integrate 40 ms. A delayed command stays in the queue across windows."""
         p, v, a, w, rest, goal, pending = state
@@ -106,13 +113,13 @@ class Rig:
             previous = self.lag > k
             lift = torch.where(previous, old_force, force)
             torque = torch.where(previous, old_twist, twist)
-            accel = torch.cat((lift * a.sin(), lift * a.cos() - self.gravity), dim=1)
-            v = v + 0.01 * (accel - self.drag * v)
+            dv, dw = self.accelerations(v, a, w, lift, torque)
+            v = v + 0.01 * dv
             p = p + 0.01 * v
-            w = w + 0.01 * (torque - self.spin_drag * w)
+            w = w + 0.01 * dw
             a = a + 0.01 * w
             if k % 2:
-                hit = hit | (p.abs() > self.region).any(dim=1, keepdim=True) | (a.abs() > self.max_angle)
+                hit = hit | (p.abs() > self.region).any(dim=1, keepdim=True) | self.angle_hit(a)
                 distance = ((p - target).square().sum(1, keepdim=True) + 1e-6).sqrt()
                 reward = reward + 0.5 * torch.where(hit, -1.0, 1.0 - 2.0 * torch.tanh(distance / self.scale))
 
@@ -142,12 +149,26 @@ def boundary(entry, case):
 class Windows:
     """Generate the same world and event draws per fit, including after resumption."""
 
-    def __init__(self, net, cfg, setting):
+    def __init__(self, net, cfg, setting, *, parent=None):
         self.net, self.cfg = net, cfg
         self.case = setting["case"]
         if setting != coverage.setting(self.case) or cfg.clock != "online" or cfg.variety != 12:
             raise ValueError("Unexpected coverage continuation")
+        self.strength = setting.get("preserve", 0.0)
+        if bool(self.strength) != (parent is not None):
+            raise ValueError("Retention requires exactly one frozen reference during training")
+        self.parent = parent
         self.rig, self.entry, self.last = None, None, None
+
+    def _mechanism(self, j):
+        if self.case not in ("twin", "swing", "varied"):
+            return Rig
+        from .mechanisms import Swing, Twin
+
+        if self.case == "varied":
+            # Balance each group of four lives without drawing extra random numbers.
+            return (Rig, Twin, Rig, Swing)[(j // 8) % 4]
+        return Twin if self.case == "twin" else Swing
 
     def draw(self, j):
         cfg = self.cfg
@@ -162,7 +183,7 @@ class Windows:
         if (cfg.sensors, cfg.motors) != (8, 2):
             raise ValueError("Incompatible rig layout")
         if j % 4 == 0:
-            self.rig = Rig(cfg.batch, cfg.steps, lag=self.case in ("lag", "focus"))
+            self.rig = self._mechanism(j)(cfg.batch, cfg.steps, lag=self.case in ("lag", "focus", *coverage.FOLLOWUP))
             self.entry = None
         elif self.last != j - 1 or self.rig is None:
             raise ValueError("Missing previous coverage window")
@@ -179,6 +200,10 @@ class Windows:
                 self.net, env, self.cfg, price=env.price, draws=env.draws, entry=entry, record=keep.append
             )
             self.entry = boundary(keep[0], self.case) if j % 4 != 3 else None
+        elif self.strength:
+            from .preserve import live
+
+            loss, stats = live(self.net, self.parent, env, self.cfg, self.strength)
         else:
             loss, stats = online.live(self.net, env, self.cfg)
         loss.backward()

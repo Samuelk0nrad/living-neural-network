@@ -165,7 +165,7 @@ def begin(net, env):
     return Boundary(world, net.start(previous, env.u), previous, env.u, zero, zero, env.elapsed)
 
 
-def trajectory(net, env, recipe, *, price=None, draws=None, entry=None, record=None):
+def trajectory(net, env, recipe, *, price=None, draws=None, entry=None, record=None, mimic=None):
     """The first command always reaches the body. Any later update may change it.
 
     A physical visit consists of pairs of 40 ms intervals. One opportunity at
@@ -335,6 +335,8 @@ def trajectory(net, env, recipe, *, price=None, draws=None, entry=None, record=N
             history, _ = net(history, *(a.detach() for a in midpoint))
         h = torch.lerp(h, revised, use[:, None, None])
         u = env.issued(torch.lerp(first, net.motor(more), use), i + 1)
+        if mimic is not None:
+            mimic(packet, midpoint, use, first, u)
         if limit and torch.is_grad_enabled():
             h.register_hook(bounded)
             u.register_hook(bounded)

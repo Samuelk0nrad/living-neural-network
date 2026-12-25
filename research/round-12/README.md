@@ -146,6 +146,8 @@ Halving physical motor response reduced crashes but dropped Long Changing's over
 
 An independent pilot suggested a more useful direction. We are testing [practice where rotation redirects thrust](coverage-design.md), [target tracking during flight](flight-design.md) and [two hidden test bodies](blind-design.md). The planar aircraft shares a physical mechanism and sensor types with the new practice. Success there would show a learned skill. Generalization has to be measured elsewhere.
 
+The [next comparison](refinement-design.md) varies the dynamics while keeping the same sensors and drive interface. It also checks whether extra practice, gentler updates or rehearsing earlier actions can reduce losses on older tasks. The parent supplies training targets on familiar practice histories. The deployed file still contains one recurrent model.
+
 ## What did the earlier comparisons establish?
 
 - [Control without separate modules](confirmation.md) worked. A single direct update every 80 ms scored +0.1594 against +0.0376 for Rank on those starts. Learned optional updates reached +0.1774 and every available update reached +0.1899. Erasing the state reduced performance to −0.7027.
