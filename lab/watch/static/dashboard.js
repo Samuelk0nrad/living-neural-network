@@ -2821,6 +2821,7 @@ const loopNotes = {
   "round-12/README.md": "Round 12 · One recurrent network",
   "round-12/live.md": "Watch one network act in the simulator",
   "round-12/architecture.md": "How the shared network works",
+  "round-12/objective.md": "What the training objective can leave out",
   "round-12/results.md": "Every independent training run",
   "round-12/installed.md": "Scores for the exact files in the viewer",
   "round-12/installed-design.md": "Testing the saved controllers on new starts",

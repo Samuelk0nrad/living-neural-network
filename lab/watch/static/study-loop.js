@@ -125,7 +125,7 @@ export function loopPage(study, filters, picker, ui) {
   );
   const tools = `<div class="toolbar research-tools loop-tools">${picker}${topic === "control" ? select("first", "Policy", policy, key) : ""}${openData("Save Round 12")}</div>
     <div class="loop-topics">${tabs("Round 12 results", "topic", available, topic)}</div>`;
-  const guide = `<nav class="more-notes loop-guide" aria-label="Round 12 notebook">${study.decision ? link("model?memory=loop", "Step through one decision") : ""}${note("README", "Summary")}${note("architecture", "Inside the network")}${note("results", "Every training run")}${note("research", "Papers")}${note("review", "Independent review")}${note("reproduce", "Reproduce")}</nav>`;
+  const guide = `<nav class="more-notes loop-guide" aria-label="Round 12 notebook">${study.decision ? link("model?memory=loop", "Step through one decision") : ""}${note("README", "Summary")}${note("objective", "What gets rewarded?")}${note("architecture", "Inside the network")}${note("results", "Every training run")}${note("research", "Papers")}${note("review", "Independent review")}${note("reproduce", "Reproduce")}</nav>`;
 
   function latestTrial() {
     const d = study.frequency;

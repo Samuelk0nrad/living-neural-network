@@ -1,5 +1,7 @@
 # Round 12 · One recurrent network
 
+**[Does this objective teach general physical intelligence?](objective.md)** A high training score still allows shortcuts. The assessment separates gaps in what we reward from missing experience, learning difficulties and limits of the network.
+
 **The main control, goal, scaling and duration comparisons are complete.** Follow-up tests are still running. [Watch the controller](live.md) · [Study design](protocol.md) · [Research](research.md) · [Independent review](review.md)
 
 We replaced the earlier procedure for generating, scoring and selecting commands with one [recurrent network](architecture.md). It updates a memory shared across the body and sends a continuous action on its first call. A new measurement can change its action 40 ms later, while the first command is still taking effect. Physics, steering and the optional requests for computation all use the same trainable weights.
