@@ -6,7 +6,7 @@ into the policy. Only the physical process, sensor packet and scalar reward chan
 
 import torch
 
-from . import coverage, online
+from . import changing_motors, coverage, online
 from .practice import Practice
 
 
@@ -16,6 +16,7 @@ class Rig:
     variety = 4
     fast = 1.0
     attached = False
+    reward_offset = None
 
     def gate(self, hit, rest):
         """A numerical audit may record or replay the discrete contact decisions."""
@@ -110,6 +111,7 @@ class Rig:
         """Integrate 40 ms. A delayed command stays in the queue across windows."""
         p, v, a, w, rest, goal, pending = state
         target = torch.where(self.switch == t, self.other, goal)
+        rewarded = target if self.reward_offset is None else target + self.reward_offset
         hit = torch.zeros_like(rest, dtype=torch.bool)
         reward = 0.0
         old_force, old_twist = self.forces(pending)
@@ -126,7 +128,7 @@ class Rig:
             if k % 2:
                 hit = hit | (p.abs() > self.region).any(dim=1, keepdim=True) | self.angle_hit(a)
                 hit = self.gate(hit, rest)
-                distance = ((p - target).square().sum(1, keepdim=True) + 1e-6).sqrt()
+                distance = ((p - rewarded).square().sum(1, keepdim=True) + 1e-6).sqrt()
                 reward = reward + 0.5 * torch.where(hit, -1.0, 1.0 - 2.0 * torch.tanh(distance / self.scale))
 
         stopped = rest > 0
@@ -165,6 +167,9 @@ class Windows:
         if setting != coverage.setting(self.case) or cfg.clock != "online" or cfg.variety != 12:
             raise ValueError("Unexpected coverage continuation")
         self.attached = setting.get("attached", False)
+        self.treatment = self.case if self.case in coverage.CHANGES else None
+        if self.treatment:
+            self.case = "lag"
         self.case = coverage.ATTACHED.get(self.case, self.case)
         self.strength = setting.get("preserve", 0.0)
         if bool(self.strength) != (parent is not None):
@@ -183,6 +188,15 @@ class Windows:
         return Twin if self.case == "twin" else Swing
 
     def draw(self, j):
+        env, entry = self._draw(j)
+        self.step_cfg = (
+            changing_motors.modify(env, self.cfg, self.treatment, j, rig=env is self.rig)
+            if self.treatment
+            else self.cfg
+        )
+        return env, entry
+
+    def _draw(self, j):
         cfg = self.cfg
         harder = self.case != "familiar" and (j % 8 < 4 or self.case == "focus")
         # A distinct random stream per window keeps the ordinary jobs identical
@@ -210,7 +224,7 @@ class Windows:
         if env is self.rig:
             keep = []
             loss, stats, _, _ = online.trajectory(
-                self.net, env, self.cfg, price=env.price, draws=env.draws, entry=entry, record=keep.append
+                self.net, env, self.step_cfg, price=env.price, draws=env.draws, entry=entry, record=keep.append
             )
             self.entry = boundary(keep[0], self.case) if j % 4 != 3 else None
         elif self.strength:

@@ -8,7 +8,7 @@ from itertools import product
 
 import numpy as np
 
-from . import archive, cohort, development, duration, policy
+from . import archive, changing_motors, cohort, development, duration, policy
 
 ROOT = cohort.FOLDER / "coverage"
 FITS = cohort.FITS
@@ -23,6 +23,8 @@ BATCHING = ROOT.with_name("batching")
 ORDERS = ("reversed", "alternating", "blended", "split")
 RESTARTS = ("ramped", "matched_sum")
 GROUPING = (*ORDERS, *RESTARTS)
+CHANGING = ROOT.with_name("changing")
+CHANGES = changing_motors.ALL
 RAMP = 128
 BATCH = 80
 STEPS = 64
@@ -33,7 +35,7 @@ PARENT = "long_changing"
 
 
 def path(case, i):
-    if case not in (*ALL, *FOLLOWUP, *ATTACHED, *GROUPING) or i not in FITS:
+    if case not in (*ALL, *FOLLOWUP, *ATTACHED, *GROUPING, *CHANGES) or i not in FITS:
         raise ValueError("Unknown coverage checkpoint")
     if case == "parent":
         return duration.path(PARENT, i)
@@ -44,6 +46,8 @@ def path(case, i):
         root = REFINEMENT
     elif case in GROUPING:
         root = BATCHING
+    elif case in CHANGES:
+        root = CHANGING
     return root / "models" / f"{case}-{i}.npz"
 
 
@@ -55,6 +59,8 @@ def folder(case, i):
 
 
 def setting(case):
+    if case in CHANGES:
+        return changing_motors.setting(case)
     if case in RESTARTS:
         return {"case": case, "windows": 4, "version": 5, "restart": RAMP}
     if case in ORDERS:
@@ -89,7 +95,7 @@ def schedule(case, i):
         return old
     if case in ATTACHED:
         return schedule(ATTACHED[case], i)
-    if case in GROUPING:
+    if case in GROUPING or case in CHANGES:
         return schedule("lag", i)
     replay = old.layouts.split(",")
     layouts = []
@@ -145,14 +151,16 @@ def snapshot(case, i, step, file):
     return net
 
 
-def validate(*, followup=False, recovery=False, batching=False):
-    if sum((followup, recovery, batching)) > 1:
+def validate(*, followup=False, recovery=False, batching=False, changing=False):
+    if sum((followup, recovery, batching, changing)) > 1:
         raise ValueError("Validate one physical practice panel at a time")
     cases, root = (FOLLOWUP, REFINEMENT) if followup else (TRAIN, ROOT)
     if recovery:
         cases, root = tuple(ATTACHED), RECOVERY
     if batching:
         cases, root = GROUPING, BATCHING
+    if changing:
+        cases, root = CHANGES, CHANGING
     inventory = {path(k, i) for i, k in product(FITS, cases)}
     if inventory != set((root / "models").rglob("*.npz")):
         raise ValueError("Unexpected coverage model inventory")
@@ -196,7 +204,9 @@ def fit(case, i, *, resume):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cases", nargs="+", choices=(*TRAIN, *FOLLOWUP, *ATTACHED, *GROUPING), default=TRAIN)
+    parser.add_argument(
+        "--cases", nargs="+", choices=(*TRAIN, *FOLLOWUP, *ATTACHED, *GROUPING, *CHANGES), default=TRAIN
+    )
     parser.add_argument("--fits", nargs="+", type=int, choices=FITS, default=FITS)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()

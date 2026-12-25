@@ -49,6 +49,7 @@ from . import (
     later_readings,
     lifetime_eval,
     lifetime_transfer,
+    motor_memory,
     motor_noise,
     motor_strength,
     numerics,
@@ -84,6 +85,7 @@ from . import (
     warm_transfer,
     warmup,
     wire_trace,
+    wiring_reset,
 )
 
 
@@ -142,6 +144,7 @@ def manifest():
     identities.update(flight.validate(plan=coverage_eval.REFINEMENT))
     identities.update(coverage_curves.validate())
     identities.update(rover_history.validate())
+    identities.update(wiring_reset.validate())
     identities.update(practice_order.validate())
     identities.update(fall_audit.validate())
     identities.update(coverage.validate(recovery=True))
@@ -680,6 +683,17 @@ def dashboard(r, x, times, metadata):
         report["blind"] = r["blind"]
     if "rover_history" in r:
         report["rover_history"] = r["rover_history"]
+    if "motor_memory" in r:
+        original = r["motor_memory"]["coverage"]
+        report["motor_memory"] = {
+            key: {
+                "fits": row["fits"],
+                "means": row["means"],
+                "comparison": row["changes"]["continuous-clear"]["tracker_10-12"],
+            }
+            for key, row in original.items()
+        }
+        report["wiring_reset"] = r["wiring_reset"]
     if "physical_fixed" in r:
         report["physical_fixed"] = physical_files_chart(r["physical_fixed"])
     if "batching" in r:
@@ -881,6 +895,8 @@ def publish(*, check):
     r["refinement"] = refinement_results.summary(r["refinement_transfer"])
     r["coverage_curves"] = coverage_curves.summary()
     r["rover_history"] = rover_history.summary()
+    r["motor_memory"] = motor_memory.summary()
+    r["wiring_reset"] = wiring_reset.summary()
     r["coverage_interpolation"] = coverage_curves.summary(interior=True)
     r["practice_order"] = practice_order.summary()
     r["fall_audit"] = fall_audit.summary()
@@ -955,6 +971,8 @@ def publish(*, check):
         ("refinement-transfer.md", coverage_transfer.results(r["refinement_transfer"], refinement=True)),
         ("coverage-curves.md", coverage_curves.results(r["coverage_curves"], r["coverage_interpolation"])),
         ("rover-history.md", rover_history.results(r["rover_history"])),
+        ("motor-memory.md", motor_memory.results(r["motor_memory"])),
+        ("wiring-reset.md", wiring_reset.results(r["wiring_reset"])),
         ("practice-order.md", practice_order.results(r["practice_order"])),
         ("fall-audit.md", fall_audit.results(r["fall_audit"])),
         ("recovery.md", recovery_results.results(r["recovery"])),

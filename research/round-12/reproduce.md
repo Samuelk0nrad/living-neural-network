@@ -61,10 +61,13 @@ This is much slower than checking the saved evidence. The first command is a man
 "$py" -W error -m "$r.flight" --refinement --replay --jobs 4
 "$py" -W error -m "$r.coverage_curves" --replay --jobs 4
 "$py" -W error -m "$r.rover_history" --replay --jobs 4
+"$py" -W error -m "$r.wiring_reset" --replay --jobs 4
 "$py" -W error -m "$r.coverage_eval" --recovery --replay --jobs 6
 "$py" -W error -m "$r.flight" --recovery --replay --jobs 4
 "$py" -W error -m "$r.coverage_eval" --batching --replay --jobs 6
 "$py" -W error -m "$r.flight" --batching --replay --jobs 4
+"$py" -W error -m "$r.coverage_eval" --changing --replay --jobs 6
+"$py" -W error -m "$r.flight" --changing --replay --jobs 4
 "$py" -W error -m "$r.blind_panel" --replay --jobs 6
 "$py" -W error -m "$r.flight" --replay --jobs 4
 "$py" -W error -m "$r.motor_noise" --replay --jobs 8
@@ -194,6 +197,10 @@ The [batch order test](batching-design.md) reuses the Lag files, alongside three
 
 The [rover histories](rover-history-design.md) use the original 96 physical starts. Run them after obtaining the models for the three long refinements and the two restart methods. Repeat every autonomous visit and compare five trace digests per delay and training block. Only actual autonomous drives supply rewards. The separate [development curves](../../lab/continual/loop/coverage_curves.py) record command saturation for all eleven bodies.
 
+The [wiring study](motor-memory-design.md) separates the first and last six blocks of the original tracker visits. It uses existing trial arrays. The [state intervention](wiring-reset-design.md) collects by branching each common prefix. Replay simulates each trajectory independently from birth and checks its boundary digests. Both use the same zero-delay starts as the original physical panel.
+
+The [changing worlds](changing-design.md) use six additional continuations from the original parent at the Lag budget. Each training variant has a distinct directory and records the intervention in its checkpoint. The paired motor changes keep the original physical impulses and queued commands. The offset comparison shares its random draws and leaves the sensors unchanged. Run the new native and flight panels with `--changing`.
+
 The [independent panel](blind-design.md) is bound to the exact weights, protocol, and held-out source code. Replaying a released panel requires no key. The command above verifies the commitment before running either body. The original blind procedure requires `blind_panel --freeze` before the evaluator receives the body source, followed by a public commit of the list and only then release of the source. Never replace that list for a new model. A subsequent run on the same bodies is an open evaluation.
 
 ```sh
@@ -217,6 +224,7 @@ The [independent panel](blind-design.md) is bound to the exact weights, protocol
 "$gpu" -u -m "$r.coverage" --resume --cases twin swing gentle extended preserve varied
 "$gpu" -u -m "$r.coverage" --resume --cases attached attached_focus
 "$gpu" -u -m "$r.coverage" --resume --cases reversed alternating blended split ramped matched_sum
+"$gpu" -u -m "$r.coverage" --resume --cases rewire flips both_changes quiet fixed_offset new_offset
 "$gpu" -u -m "$r.volatility" --train --resume
 "$gpu" -u -m "$r.teaching" --train --resume --jobs 3
 CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --train --resume --jobs 3
@@ -269,6 +277,9 @@ done
 "$py" -u -m "$r.coverage_eval" --batching --evaluate --resume --jobs 6
 "$py" -u -m "$r.flight" --batching --evaluate --resume --jobs 4
 "$py" -u -m "$r.rover_history" --evaluate --resume --jobs 4
+"$py" -u -m "$r.wiring_reset" --evaluate --resume --jobs 4
+"$py" -u -m "$r.coverage_eval" --changing --evaluate --resume --jobs 6
+"$py" -u -m "$r.flight" --changing --evaluate --resume --jobs 4
 for group in $series; do
   "$gpu" -u -m "$r.consequence" --series "$group" --evaluate --resume --jobs 6
 done
