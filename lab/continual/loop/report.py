@@ -54,6 +54,7 @@ from . import (
     later_readings,
     lifetime_eval,
     lifetime_transfer,
+    lookback,
     motor_memory,
     motor_noise,
     motor_strength,
@@ -146,6 +147,7 @@ def manifest():
     identities.update(device_effects.validate())
     identities.update(batch_scale.validate())
     identities.update(gradient_share.validate())
+    identities.update(lookback.validate())
     identities.update(coverage_eval.validate())
     identities.update(coverage_transfer.validate())
     identities.update(flight.validate())

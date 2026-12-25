@@ -13,6 +13,7 @@ py=.venv/bin/python
 r=lab.continual.loop
 "$py" -W error -m "$r.report"
 "$py" -W error -m "$r.interference"
+"$py" -W error -m "$r.lookback"
 "$py" -W error -m "$r.timing" --replay
 ```
 
@@ -196,6 +197,8 @@ The [six refinements](refinement-design.md) continue the same parents in separat
 The [batch-size comparisons](device-design.md) use eleven additional GPU schedules for fit 1240, plus one fourfold extension of Extended. The latter is `batch_scale --train --resume --cases long_run` and is also part of the full command below. Its first four milestones and endpoint come from the same training folder. Keep the training folders for GPU Lag, Extended and these twelve schedules until `batch_scale --evaluate` has archived the norm before global clipping and multiplier for every update. The portable check compares these records to the training histories, checks the prefixes and recomputes clipping per layout. Replay reproduces the visits from the saved weights. Validating every optimizer step from its inputs requires retraining. The separate `device_effects` comparison pairs the CPU and GPU training results on the original physical starts for each of the twelve fits.
 
 The fixed-weight gradient check requires the training environment on one CPU thread. It uses the parent, original CPU Lag at step 512 and original CPU Lag at the end of training. The 512-step file is also part of `coverage_curves`. The two collectors check that any existing copy is identical. Run `"$gpu" -W error -m "$r.gradient_share" --replay` to regenerate the complete measurement. The portable report recomputes estimates from the saved dot products and energies without Torch.
+
+The [independent look-back check](review.md) uses the four supplied directions as fixed inputs. The portable command prints the signed reward estimates. In the training environment use `"$gpu" -W error -m "$r.lookback" --replay` on one CPU thread to reproduce the 64 parent windows and 512 signed changes. The two files in `lookback` belong to the external diagnostic and are checked by SHA-256. No collaborator code, paths or additional dependencies are needed. Replaying a direction does not independently recover how it was fitted.
 
 The [recovery comparison](recovery-design.md) uses the Lag and Focus data streams and two new training runs per fit. Keep the 1240 training checkpoints for the six original continuations, Extended and Preserve through the first run of `coverage_curves --evaluate`. It copies the required intermediate files into `coverage-curves/models` before scoring. The portable replay needs no training cache. The [order check](../../lab/continual/loop/practice_order.py) reruns the first 32 optimizer steps and paired comparison branches on CPU. The [derivative check](../../lab/continual/loop/fall_audit.py) uses a separate double-precision simulation. Both require the training environment but no GPU.
 

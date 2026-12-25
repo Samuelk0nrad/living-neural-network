@@ -374,3 +374,22 @@ We checked [NVIDIA's process sharing](https://docs.nvidia.com/deploy/mps/latest/
 We also tried hoisting actions' independent inputs out of the simulation loop. The trial matched 95 fields per update, including gradients, physical and neural state, parameters and optimizer moments. It saved about 5–8% on this layout. A separate attempt at reusing temporary CPU arrays varied from essentially unchanged to about 5% faster across the two widths. Neither experimental rewrite is used to generate the published controls.
 
 A further review found that a resumed run could silently lose the individual clipping measurements from an earlier segment. Continuation now checks each file against the original step count, limit and logged averages before updating any weight. We checked all eight existing Lag segments and 32 Extended segments for fit 1240. The comparison now averages both delays within each start before pairing and reports both successive doublings along the 16,384-update trajectory. Tests also reject an invalid resampling group size and check duplicated group draws.
+
+## Do more consistent gradients improve an action?
+
+A collaborator tested the Long Changing parent, fit 1240. On one draw stream, shortening the gradient path from 64 ticks to eight increased the estimated fraction of gradient energy shared across different groups from **2.74% to 14.16%**. That is a more consistent signal. On fresh simulated groups it gave a much less useful direction. The [separate gradient study](gradient-share.md) uses other slots and a different stream.
+
+The collaborator supplied four [directions](lookback/dirs-look.npz) and [signed trial results](lookback/fd-look-001.npz). We [replayed](../../lab/continual/loop/lookback.py) all 64 parent windows and 512 perturbed windows with our own simulator. Every raw parent reward and every paired change matched bit for bit. These are **one-step probes at a single set of weights**. We checked the rewards, not the original gradient fitting process or their extra fall counter.
+
+| Gradient path | Forward change | Reverse change | Half-difference | Half-sum |
+| --- | ---: | ---: | ---: | ---: |
+| 64 ticks | −0.00592 ± 0.00467 | −0.06172 ± 0.00265 | +0.02790 ± 0.00229 | −0.03382 ± 0.00303 |
+| 16 ticks | −0.00264 ± 0.00379 | −0.04714 ± 0.00308 | +0.02225 ± 0.00146 | −0.02489 ± 0.00313 |
+| 8 ticks | −0.02068 ± 0.00373 | −0.03111 ± 0.00255 | +0.00522 ± 0.00156 | −0.02590 ± 0.00279 |
+| 64 ticks, decay 0.964 per tick | −0.00204 ± 0.00432 | −0.05766 ± 0.00272 | +0.02781 ± 0.00234 | −0.02985 ± 0.00274 |
+
+Values are changes in raw reward with standard errors across 16 independent groups. Average the four consecutive windows within each group first. Both signs can lose reward. The half-difference measures the benefit of choosing one sign over the other, divided by two. Adding the half-sum gives the actual forward change. All four forward estimates are negative at this step size. The 64-tick half-difference exceeds the eight-tick one by 0.02268 ± 0.00154. The 64-tick decay variant changes it by only −0.00009 ± 0.00121.
+
+For the directions, use Lag settings, 80 rows, 8 sensors, 2 motors, no auxiliary loss, and control plus reading cost. The collaborator used windows 16n through 16n+3 for n from 0 to 23 in stream 7700005. Divide each parameter's window gradients by its root mean square across windows plus 1e−8, average them, and normalize that vector to unit root mean square. These are raw locally bounded gradients before global clipping. There is no momentum, weight decay or Adam bias correction. The replay stream is 7700009 with n from 0 to 15. Each sign starts from the same parent with a root mean square change of 0.001 per parameter. Forward subtracts the loss direction. Each copy carries its own state over four windows on identical external draws. Subtract the baseline per life before averaging. A change to the actual training rate need not give the same result.
+
+The collaborator also reported that adding an estimate of missed crash gradients did not improve this directional measure at the parent, and that averaging the last two, four or eight Lag snapshots gave no clear improvement on 24 development starts. We verified the supplied archive fingerprints for these follow-ups. We did not independently repeat those studies or use them to change a controller. The practical consequence was to retain the full 64-tick gradient and compare the [same lower learning rate across three batch sizes](device-design.md).
