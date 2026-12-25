@@ -164,6 +164,7 @@ def fit(
     lesson=None,
     record_clipping=False,
     lifetime=None,
+    coverage=None,
 ):
     start = time.perf_counter()
     sizes = recipe.batches()
@@ -208,6 +209,24 @@ def fit(
         if source is None or recipe.pretrain or lesson is not None or not record_clipping:
             raise ValueError("Lifetime practice needs a shared parent and ordinary online optimizer")
         source["lifetime"] = lifetime
+    if coverage is not None:
+        if (
+            source is None
+            or recipe.pretrain
+            or lesson is not None
+            or lifetime is not None
+            or not record_clipping
+            or device != "cpu"
+            or graph
+            or recipe.clock != "online"
+            or report < 8
+            or report % 8
+            or recipe.updates % 8
+            or (stop is not None and stop % report)
+        ):
+            raise ValueError("Coverage practice needs complete groups and a CPU online continuation")
+        source["coverage"] = coverage
+        source["threads"] = torch.get_num_threads()
     print(asdict(recipe), "parameters", sum(p.numel() for p in net.parameters()), flush=True)
     history = []
     iteration = 0
@@ -237,7 +256,11 @@ def fit(
         batches = {}
         for size in dict.fromkeys(sizes):
             batch_recipe = replace(recipe, sensors=size[0], motors=size[1], variety=size[2])
-            if lifetime is None:
+            if coverage is not None:
+                from .rigs import Windows
+
+                batches[size] = Windows(net, batch_recipe, coverage)
+            elif lifetime is None:
                 batches[size] = BatchStep(
                     net,
                     batch_recipe,
@@ -269,7 +292,7 @@ def fit(
             if staged is not None:
                 staged.prepare(j)
             batch = batches[sizes[j % len(sizes)]]
-            values = batch() if lifetime is None else batch(j)
+            values = batch() if lifetime is None and coverage is None else batch(j)
             progress = j / count
             rate = recipe.lr * (0.55 + 0.45 * math.cos(math.pi * progress))
             if staged is None:

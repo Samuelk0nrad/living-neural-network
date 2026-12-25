@@ -1,0 +1,152 @@
+"""Equal-budget continuations with different training worlds and lengths of experience."""
+
+import argparse
+from dataclasses import asdict, replace
+from itertools import product
+
+import numpy as np
+
+from . import archive, cohort, development, duration, policy
+
+ROOT = cohort.FOLDER / "coverage"
+FITS = cohort.FITS
+TRAIN = ("familiar", "fresh", "continuous", "clear", "lag", "focus")
+ALL = ("parent", *TRAIN)
+BATCH = 80
+STEPS = 64
+UPDATES = 1024
+REPORT = 128
+THREADS = 4
+PARENT = "long_changing"
+
+
+def path(case, i):
+    if case not in ALL or i not in FITS:
+        raise ValueError("Unknown coverage checkpoint")
+    if case == "parent":
+        return duration.path(PARENT, i)
+    return ROOT / "models" / f"{case}-{i}.npz"
+
+
+def folder(case, i):
+    path(case, i)
+    if case == "parent":
+        raise ValueError("Parent already exists")
+    return cohort.TRAIN / f"coverage-{case}-{i}"
+
+
+def setting(case):
+    if case not in TRAIN:
+        raise ValueError("Unknown practice schedule")
+    return {"case": case, "windows": 4, "version": 1}
+
+
+def schedule(case, i):
+    """Match the control layouts. Only Focus spends the second half on the new family."""
+    path(case, i)
+    old = duration.schedule(PARENT, i)
+    if case == "parent":
+        return old
+    replay = old.layouts.split(",")
+    layouts = []
+    for j in (0, 4):
+        layouts += ["8x2"] * 4
+        layouts += ["8x2"] * 4 if case == "focus" else replay[j : j + 4]
+    return replace(
+        old,
+        batch=BATCH,
+        steps=STEPS,
+        updates=UPDATES,
+        lr=0.0007,
+        layouts=",".join(layouts),
+        stream=1290000 + FITS.index(i),
+    )
+
+
+def model(case, i, *, file=None):
+    if case == "parent":
+        if file is not None:
+            raise ValueError("Use the registered Long Changing file")
+        return duration.model(PARENT, i)
+    cfg = schedule(case, i)
+    net, info = policy.load(file or path(case, i))
+    history = np.asarray(info["history"])
+    src = {
+        "seed": i,
+        "step": duration.schedule(PARENT, i).updates,
+        "sha256": archive.digest(path("parent", i)),
+        "coverage": setting(case),
+        "threads": THREADS,
+    }
+    if (
+        info["recipe"] != asdict(cfg)
+        or info["step"] != cfg.updates
+        or info.get("source") != src
+        or net.count != 101640
+        or any(a.dtype != np.float32 or not np.isfinite(a).all() for a in net.arrays)
+        or history.shape != (UPDATES // REPORT, 9)
+        or not np.isfinite(history).all()
+        or not np.array_equal(history[:, 0], np.arange(REPORT, UPDATES + 1, REPORT))
+        or (history[:, 7:] < 0).any()
+        or (history[:, 7:] > 1).any()
+    ):
+        raise ValueError("Unexpected coverage training run, weights or parent")
+    return net
+
+
+def validate():
+    inventory = {path(k, i) for i, k in product(FITS, TRAIN)}
+    if inventory != set((ROOT / "models").rglob("*.npz")):
+        raise ValueError("Unexpected coverage model inventory")
+    for i, k in product(FITS, ALL):
+        model(k, i)
+    return {str(p.relative_to(cohort.FOLDER)): archive.digest(p) for p in sorted(inventory)}
+
+
+def fit(case, i, *, resume):
+    cfg = schedule(case, i)
+    spec = setting(case)
+    model("parent", i)
+    work, dest = folder(case, i), path(case, i)
+    if not resume and (work.exists() or dest.exists()):
+        raise FileExistsError(dest)
+    if not dest.exists():
+        import torch
+
+        from . import train
+
+        torch.set_num_threads(THREADS)
+        torch.set_flush_denormal(True)
+
+        train.fit(
+            cfg,
+            work,
+            device="cpu",
+            graph=False,
+            report=REPORT,
+            initial=path("parent", i),
+            resume=resume,
+            record_clipping=True,
+            coverage=spec,
+        )
+        last = work / f"step-{cfg.updates}.npz"
+        model(case, i, file=last)
+        development.copy_once(last, dest)
+    model(case, i)
+    print("Verified coverage", case, i, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cases", nargs="+", choices=TRAIN, default=TRAIN)
+    parser.add_argument("--fits", nargs="+", type=int, choices=FITS, default=FITS)
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args()
+    if any(len(set(group)) != len(group) for group in (args.fits, args.cases)):
+        parser.error("Use distinct fits and cases")
+    for i, k in product(args.fits, args.cases):
+        fit(k, i, resume=args.resume)
+
+
+if __name__ == "__main__":
+    main()
