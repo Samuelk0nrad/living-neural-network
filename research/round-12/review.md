@@ -338,3 +338,11 @@ The independent collaborator suggested inspecting each optimizer position. We re
 ## Can a fall teach the network anything?
 
 A second reviewer traced the command derivative through the observations that persist between impact and relaunch. The [recovery design](recovery-design.md) separates that smooth path from jumps in the time of impact. The reviewer implemented six audit tests, including a complete replay of 320 off-study trajectories. All passed. Validation and reporting also work in the environment without Torch. The official audit includes the local derivative, the reward from a larger change to the command and the effect of holding the contact sequence fixed. The last of those checks is a diagnostic only.
+
+## Do the practice schedules see the same worlds?
+
+An independent reviewer replayed the schedules at small width. With fixed weights the prescribed trajectories matched. The relative gradient difference for the matched calculation was about 1.1 × 10⁻⁷. The reviewer also checked the eight adjusted tests, including a tie and a case that missed the flight margin at just one delay.
+
+The full-width check uncovered a complication. At fixed weights we split 80 rows into two groups of 40. The generated examples, initial weights and first commands matched. In single precision, 17 of 81,920 active contact checks differed. That changed 11 of 40,960 fall indicators across five of 160 lives. The largest relative difference in the sum of the flight and ordinary gradients over eight pairs was 22.8%. The mean reward difference was only +.000210. Repeating the dynamics in double precision with the original single-precision draws removed all the contact differences. The maximum relative gradient difference fell to 1.65 × 10⁻⁷. A separate fixed-weight comparison of Split and Blended at the same batch dimensions reproduced all 81,920 issued command intervals across the two practice types.
+
+These are checks of one machine, draw stream and checkpoint. The large change in one gradient is a reason to include [Split](batching-design.md) before testing Blended. It does not show how much a trained policy will change. The [numerical audit](../../lab/continual/loop/batch_precision.py) can be rerun without fitting a model.

@@ -110,6 +110,12 @@ CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --retrain --jobs 3
 "$gpu" -u -m "$r.fall_audit" --replay --jobs 2
 ```
 
+For the [numerical check on splitting batches](review.md), rerun the following command on one CPU thread in the training environment. The original run used CPU 24 on this host. All generated inputs and starting commands must agree between the full batch and its halves. The number of later contacts that diverge can depend on the machine and numerical libraries.
+
+```bash
+env OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 PYTHONPATH=. "$gpu" -W error -m "$r.batch_precision"
+```
+
 ## Replay the external simulator
 
 Follow the [separate simulation environment instructions](external-design.md) before this optional step. The ordinary report and viewer do not import MuJoCo. All of these commands require the exact benchmark files. To collect new arrays, substitute `--evaluate --resume` for `--replay` after finishing the training commands below.
