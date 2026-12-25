@@ -296,6 +296,7 @@ def results(study):
     parts = [
         "# Does clearing recurrent memory help after a motor reversal?",
         "[Protocol](wiring-reset-design.md) · [Overview](README.md)",
+        "The three longer schedules use [GPU training](device-design.md). Interventions within a row always use exactly the same weights.",
         (
             "At 10 seconds the simulator reverses both motor signs or leaves them steady. At 10.00 or 11.04 seconds "
             "we clear the recurrent tensor once. The previous command, sensor readings, raw feedback, clock, noise "

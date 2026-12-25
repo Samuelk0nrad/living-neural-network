@@ -54,7 +54,7 @@ def metadata(i):
         "starts": starts(i),
         "native_count": cohort.LIVES,
         "cases": CASES,
-        "sources": [archive.digest(coverage.path(case, i)) for case in CASES],
+        "sources": [archive.digest(PLAN.checkpoint(case, i)) for case in CASES],
         "body": "tracker",
         "modes": MODES,
         "tracker_windows": TRACKER_WINDOWS,
@@ -132,7 +132,7 @@ def goals(net, seed):
 
 def _visit(job):
     case, i, seed, replay = job
-    net = coverage.model(case, i)
+    net = PLAN.model(case, i)
     t, td = tracker(net, seed, independent=replay)
     g, gd = goals(net, seed)
     return t, g, td, gd
@@ -222,7 +222,7 @@ def validate():
         raise ValueError("Incomplete adaptation inventory")
     for i in FITS:
         for case in CASES:
-            coverage.model(case, i)
+            PLAN.model(case, i)
         read(i, require_native=True)
     return {str(p.relative_to(cohort.FOLDER)): archive.digest(p) for p in sorted(inventory)}
 

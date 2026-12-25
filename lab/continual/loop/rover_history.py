@@ -306,6 +306,7 @@ def results(study):
     parts = [
         "# Why does the rover turn?",
         "[Protocol](rover-history-design.md) · [Overview](README.md)",
+        "The earlier four schedules retain their original CPU files. The long and restart schedules use [GPU training](device-design.md). Cross-device comparisons describe the measured files.",
         (
             "Each controller drives for 20 seconds from the same 96 starts with both 0 and 40 ms motor delay. "
             "Only autonomous visits earn reward. Turns sum the absolute heading change every 20 ms, divided by 2π. "

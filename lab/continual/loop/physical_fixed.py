@@ -64,7 +64,7 @@ def results(study):
         STUDY,
         title="# Which exact physical practice files keep their other skills?",
         links="[Registered test](physical-fixed-design.md) · [Independent fits](refinement.md) · [Live examples](live.md)",
-        history="Each continuation uses the same Long Changing file. Preserve and Extended differ only in the penalty on changing old actions.",
+        history="Each continuation uses the same Long Changing file. Lag and Focus use CPU training. The three longer continuations use [GPU training](device-design.md). Preserve and Extended differ only in the penalty on changing old actions.",
     )
 
     def row(k, v):

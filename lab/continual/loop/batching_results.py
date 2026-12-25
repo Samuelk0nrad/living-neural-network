@@ -116,6 +116,7 @@ def results(s):
             [
                 "# How should the network mix its practice?",
                 "[Registered comparisons](batching-design.md) · [Short branch test](practice-order.md) · [Practice design](coverage-design.md)",
+                "The Lag control here is a [fresh GPU continuation](device-design.md) with the same execution settings as the six alternatives.",
                 f"**{sum(v['passed'] for v in s['tests'].values())} of eight order tests passed. {sum(v['joint'] for v in s['tests'].values())} also met the flight margins.** Every continuation used the same starting weights within each block, initial worlds, external random draws, total optimizer steps and loss. The resulting commands, feedback, labels and trajectories can change.",
                 "Lag uses four flight updates followed by four ordinary ones. Reversed ends with flight. Both have one optimizer step between consecutive segments of a continuing flight. Alternating switches after every update. Blended combines half the rows of both types in each update. The two interleaved schedules take two optimizer steps between segments. Rates decay with optimizer position. Meeting a flight margin can still involve frequent crashes.",
                 table(

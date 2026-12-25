@@ -100,14 +100,21 @@ class CoverageEvaluationTest(unittest.TestCase):
 
         def fake_visit(job, *, load):
             case, i, body, d, plan = job
-            self.assertIs(load, e._model)
+            self.assertEqual(load, plan.model)
             self.assertEqual((i, plan), (self.i, e.PLAN))
             if body is None:
+                self.assertEqual(case, "rank")
                 self.assertIn(d, e.starts(i))
                 return tuple(np.zeros(e.shapes()[k][2:]) for k in utility.RISK)
             row = np.zeros((8, 5))
             row[:, 4] = e.CASES.index(case) * 0.01 + d * 0.001
             return row
+
+        def fake_risks(job):
+            case, i, plan = job
+            self.assertIn(case, plan.learned)
+            self.assertEqual((i, plan), (self.i, e.PLAN))
+            return tuple(np.zeros(e.shapes()[k][1:]) for k in utility.RISK)
 
         def fake_refs(body, seeds, delay):
             self.assertEqual(seeds, e.starts(self.i))
@@ -118,6 +125,7 @@ class CoverageEvaluationTest(unittest.TestCase):
             TemporaryDirectory() as root,
             patch.object(coverage, "ROOT", Path(root)),
             patch.object(duration, "measure", side_effect=fake_visit),
+            patch.object(e, "_risks", side_effect=fake_risks),
             patch.object(anchors, "references", side_effect=fake_refs),
         ):
             e.collect(Local, self.i, resume=False, replay=False)
@@ -148,7 +156,7 @@ class CoverageEvaluationTest(unittest.TestCase):
         seeds = (9983144, 9983145)
         net = duration.model(coverage.PARENT, self.i)
         with patch.object(duration, "starts", return_value=seeds):
-            rows = duration.measure(("parent", self.i, "raw_drone", 40, e.PLAN), load=e._model)
+            rows = duration.measure(("parent", self.i, "raw_drone", 40, e.PLAN), load=e.PLAN.model)
         expected, calls = streaming.rollout(net, "raw_drone", list(seeds), 40, schedule=np.full((250, 2), 2))
         np.testing.assert_array_equal(rows, expected[:, :5])
         self.assertTrue((calls == 2).all())

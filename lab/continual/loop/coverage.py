@@ -25,6 +25,10 @@ RESTARTS = ("ramped", "matched_sum")
 GROUPING = (*ORDERS, *RESTARTS)
 CHANGING = ROOT.with_name("changing")
 CHANGES = changing_motors.ALL
+MATCHED = ROOT.with_name("matched")
+CONTROLS = {"gpu_lag": "lag", "gpu_focus": "focus"}
+GPU = (*CONTROLS, *FOLLOWUP, *ATTACHED, *GROUPING, *CHANGES)
+EXECUTION = {"device": "cuda", "tf32": True, "fused": True, "graph": True, "version": 1}
 RAMP = 128
 BATCH = 80
 STEPS = 64
@@ -34,13 +38,22 @@ THREADS = 4
 PARENT = "long_changing"
 
 
+def compared(case, followup):
+    """Keep the original panel and every follow-up tied to their own training device."""
+    if followup and case in CONTROLS.values():
+        return "gpu_" + case
+    return case
+
+
 def path(case, i):
-    if case not in (*ALL, *FOLLOWUP, *ATTACHED, *GROUPING, *CHANGES) or i not in FITS:
+    if case not in (*ALL, *GPU) or i not in FITS:
         raise ValueError("Unknown coverage checkpoint")
     if case == "parent":
         return duration.path(PARENT, i)
     root = ROOT
-    if case in ATTACHED:
+    if case in CONTROLS:
+        root = MATCHED
+    elif case in ATTACHED:
         root = RECOVERY
     elif case in FOLLOWUP:
         root = REFINEMENT
@@ -55,10 +68,13 @@ def folder(case, i):
     path(case, i)
     if case == "parent":
         raise ValueError("Parent already exists")
-    return cohort.TRAIN / f"coverage-{case}-{i}"
+    prefix = "coverage-gpu" if case in GPU else "coverage"
+    return cohort.TRAIN / f"{prefix}-{case}-{i}"
 
 
 def setting(case):
+    if case in CONTROLS:
+        return setting(CONTROLS[case])
     if case in CHANGES:
         return changing_motors.setting(case)
     if case in RESTARTS:
@@ -93,6 +109,8 @@ def schedule(case, i):
     old = duration.schedule(PARENT, i)
     if case == "parent":
         return old
+    if case in CONTROLS:
+        return schedule(CONTROLS[case], i)
     if case in ATTACHED:
         return schedule(ATTACHED[case], i)
     if case in GROUPING or case in CHANGES:
@@ -121,7 +139,7 @@ def model(case, i, *, file=None):
     return snapshot(case, i, schedule(case, i).updates, file or path(case, i))
 
 
-def snapshot(case, i, step, file):
+def snapshot(case, i, step, file, *, retired=False):
     """Check a training prefix without letting it substitute for the scheduled endpoint."""
     cfg = schedule(case, i)
     if case == "parent" or step < REPORT or step > cfg.updates or step % REPORT:
@@ -133,8 +151,10 @@ def snapshot(case, i, step, file):
         "step": duration.schedule(PARENT, i).updates,
         "sha256": archive.digest(path("parent", i)),
         "coverage": setting(case),
-        "threads": THREADS,
+        "threads": 1 if case in GPU and not retired else THREADS,
     }
+    if case in GPU and not retired:
+        src["execution"] = EXECUTION
     if (
         info["recipe"] != asdict(cfg)
         or info["step"] != step
@@ -151,8 +171,8 @@ def snapshot(case, i, step, file):
     return net
 
 
-def validate(*, followup=False, recovery=False, batching=False, changing=False):
-    if sum((followup, recovery, batching, changing)) > 1:
+def validate(*, followup=False, recovery=False, batching=False, changing=False, matched=False):
+    if sum((followup, recovery, batching, changing, matched)) > 1:
         raise ValueError("Validate one physical practice panel at a time")
     cases, root = (FOLLOWUP, REFINEMENT) if followup else (TRAIN, ROOT)
     if recovery:
@@ -161,12 +181,26 @@ def validate(*, followup=False, recovery=False, batching=False, changing=False):
         cases, root = GROUPING, BATCHING
     if changing:
         cases, root = CHANGES, CHANGING
+    if matched:
+        cases, root = tuple(CONTROLS), MATCHED
     inventory = {path(k, i) for i, k in product(FITS, cases)}
     if inventory != set((root / "models").rglob("*.npz")):
         raise ValueError("Unexpected coverage model inventory")
     for i, k in product(FITS, ("parent", *cases)):
         model(k, i)
     return {str(p.relative_to(cohort.FOLDER)): archive.digest(p) for p in sorted(inventory)}
+
+
+def retired_files():
+    """Validate the unscored CPU endpoints retained at the hardware transition."""
+    root = cohort.FOLDER / "development" / "cpu-prefix"
+    rows = [*product(("twin", "swing", "gentle"), (1240, 1241, 1246)), ("twin", 1247), ("attached", 1240)]
+    expected = {root / f"{case}-{i}.npz": (case, i) for case, i in rows}
+    if set(root.rglob("*.npz")) != set(expected):
+        raise ValueError("Unexpected CPU prefix archive")
+    for file, (case, i) in expected.items():
+        snapshot(case, i, UPDATES, file, retired=True)
+    return {str(p.relative_to(cohort.FOLDER)): archive.digest(p) for p in sorted(expected)}
 
 
 def fit(case, i, *, resume):
@@ -181,20 +215,23 @@ def fit(case, i, *, resume):
 
         from . import train
 
-        torch.set_num_threads(THREADS)
+        gpu = case in GPU
+        torch.set_num_threads(1 if gpu else THREADS)
         torch.set_flush_denormal(True)
 
         train.fit(
             cfg,
             work,
-            device="cpu",
-            graph=False,
+            device="cuda" if gpu else "cpu",
+            graph=gpu,
             report=REPORT,
             initial=path("parent", i),
             resume=resume,
             record_clipping=True,
             coverage=spec,
         )
+        if gpu:
+            torch.cuda.empty_cache()
         last = work / f"step-{cfg.updates}.npz"
         model(case, i, file=last)
         development.copy_once(last, dest)
@@ -204,9 +241,7 @@ def fit(case, i, *, resume):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--cases", nargs="+", choices=(*TRAIN, *FOLLOWUP, *ATTACHED, *GROUPING, *CHANGES), default=TRAIN
-    )
+    parser.add_argument("--cases", nargs="+", choices=(*TRAIN, *GPU), default=TRAIN)
     parser.add_argument("--fits", nargs="+", type=int, choices=FITS, default=FITS)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()

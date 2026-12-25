@@ -75,6 +75,7 @@ def results(s):
     sections = [
         "# Can the controller learn from the position after a fall?",
         "[Training plan](recovery-design.md) · [Flight measurements](flight-design.md) · [Physical practice](coverage.md)",
+        "Both reference schedules use the [matched GPU runs](device-design.md). Each pair differs only in the gradient through the post-impact observation.",
         f"**{sum(r['passed'] for r in s['tests'].values())} of two registered comparisons passed.** The change lets a later action teach the network through the sensor readings available before relaunch. Both versions use the same simulator and neural calculation when they act. This test checks whether the derivative helps after 1,024 training updates.",
         "The first two comparisons average 20 seconds of planar reward across 96 visits per delay. The intervals resample paired training blocks and the sign tests adjust across both comparisons. Each Lag run includes ordinary practice and each Focus run uses all its experience on the new mechanics.",
         table(

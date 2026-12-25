@@ -198,6 +198,7 @@ def results(study):
     parts = [
         "# Can the shared controller gain a skill without losing its earlier ones?",
         "[Training plan](refinement-design.md) · [Earlier experiment](coverage.md) · [Other simulator](refinement-transfer.md) · [Overview](README.md)",
+        "Lag and Focus were retrained alongside the six schedules with [the same GPU settings](device-design.md). The original CPU files remain in the earlier panel.",
         "All six new schedules continue the same parents as Lag and Focus. Twin removes steering through tilt and the angle limit. Swing adds a suspended load. Gentle lowers the learning rate. Extended stretches Gentle to four times as many updates. Preserve adds a training penalty for changing old actions. Varied keeps this penalty while replacing half the tilt practice with Twin and Swing.",
         "## Eight registered tests",
         "Each comparison uses twelve paired training blocks. Intervals use block resampling. Adjusted p accounts for all eight comparisons. The flight endpoint is mean 20-second reward over both motor delays including recovery.",

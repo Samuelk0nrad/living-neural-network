@@ -149,6 +149,7 @@ def results(study):
     parts = [
         "# What happened when motor effects reversed?",
         "[One registered prediction](motor-memory-design.md) · [Intervention on memory](wiring-reset-design.md) · [Flight practice](coverage-design.md)",
+        "The original prediction uses the CPU schedules. Follow-up panels have their own [matched GPU controls](device-design.md).",
         (
             f"**{verdict}** During seconds 10–12 the cost difference was positive in {test['positive']} of the six new blocks. "
             "Cost means reward on unchanged motors minus reward with both signs reversed. Larger positive values indicate more disruption. We measured the same starting states and no extra motor delay."

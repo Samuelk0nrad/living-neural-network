@@ -138,6 +138,8 @@ def manifest():
     identities.update(endurance.validate())
     identities.update(motor_strength.validate())
     identities.update(coverage.validate())
+    identities.update(coverage.retired_files())
+    identities.update(coverage.validate(matched=True))
     identities.update(coverage_eval.validate())
     identities.update(coverage_transfer.validate())
     identities.update(flight.validate())

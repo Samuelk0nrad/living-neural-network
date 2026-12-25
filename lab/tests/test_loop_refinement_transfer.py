@@ -22,7 +22,7 @@ class RefinementTransfer(TestCase):
         self.enterContext(patch.object(transfer.coverage, "path", lambda k, i: root / f"{k}-{i}"))
         self.fits = transfer.coverage.FITS
         self.cases = transfer.REFINEMENT_CASES
-        for case, i in product(set(transfer.CASES[1:] + self.cases[1:]), self.fits):
+        for case, i in product(set(transfer.CASES[1:] + self.cases[1:] + ("gpu_lag", "gpu_focus")), self.fits):
             transfer.coverage.path(case, i).write_text(f"{case}-{i}")
         self.addCleanup(transfer._network.cache_clear)
 
@@ -38,7 +38,8 @@ class RefinementTransfer(TestCase):
                 self.assertEqual(data["tasks"], transfer.SUITES[suite][0].TASKS)
                 self.assertEqual(data["sources"][0], transfer.archive.digest(transfer.external.__file__))
                 for case, sha in zip(self.cases[1:], data["sources"][1:], strict=True):
-                    self.assertEqual(sha, transfer.archive.digest(transfer.coverage.path(case, i)))
+                    key = "gpu_" + case if case in ("lag", "focus") else case
+                    self.assertEqual(sha, transfer.archive.digest(transfer.coverage.path(key, i)))
                 self.assertEqual(transfer.path(suite, i, refinement=True).parent, transfer.REFINEMENT_ROOT)
                 self.assertNotEqual(transfer.path(suite, i, refinement=True), transfer.path(suite, i))
                 self.assertTrue(set(data["seeds"]).isdisjoint(transfer.starts(suite, i)))

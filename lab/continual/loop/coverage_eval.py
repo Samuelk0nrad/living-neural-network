@@ -14,6 +14,7 @@ from . import (
     cohort,
     coverage,
     duration,
+    guard_groups,
     statistics,
     streaming,
     utility,
@@ -31,6 +32,15 @@ class _Plan:
     @property
     def cases(self):
         return ("rank", *self.learned)
+
+    def file_case(self, case):
+        return coverage.compared(case, self != PLAN)
+
+    def checkpoint(self, case, i):
+        return coverage.path(self.file_case(case), i)
+
+    def model(self, case, i):
+        return duration.model(case, i) if case == "rank" else coverage.model(self.file_case(case), i)
 
     @property
     def anchors(self):
@@ -74,7 +84,7 @@ def path(i, plan=PLAN):
 def metadata(i, plan=PLAN):
     if FITS != duration.FITS or len(set(plan.cases)) != len(plan.cases) or plan.cases[:2] != ("rank", "parent"):
         raise ValueError("Unexpected coverage cases or training blocks")
-    return duration.metadata(i, plan, checkpoint=coverage.path) | {
+    return duration.metadata(i, plan, checkpoint=plan.checkpoint) | {
         "study": plan.name,
         "zero_bodies": plan.anchors["zero"],
         "expert_bodies": anchors.EXPERTS,
@@ -129,8 +139,9 @@ def read(i, plan=PLAN):
     return data
 
 
-def _model(case, i):
-    return duration.model(case, i) if case == "rank" else coverage.model(case, i)
+def _risks(job):
+    case, i, plan = job
+    return guard_groups.group(plan.model(case, i), starts(i, plan))
 
 
 def _references(job):
@@ -153,15 +164,17 @@ def collect(pool, i, *, resume, replay, plan=PLAN):
     original = read(i, plan) if replay else None
     data = metadata(i, plan)
     dims = shapes(plan)
-    visit = partial(duration.measure, load=_model)
+    visit = partial(duration.measure, load=plan.model)
     # Queue the long stress tests first. All references run on separate
     # simulator instances and have no path to a controller or its training.
-    risks = pool.map(visit, product(plan.cases, [i], [None], data["starts"], [plan]))
+    risks = pool.map(_risks, product(plan.learned, [i], [plan]))
+    reference = pool.map(visit, product(["rank"], [i], [None], data["starts"], [plan]))
     pairs = list(product(plan.anchors["zero"], archive.DELAYS))
     references = pool.map(_references, ((body, delay, data["starts"]) for body, delay in pairs))
     native = pool.map(visit, product(plan.cases, [i], archive.BODIES, archive.DELAYS, [plan]))
-    for k, x in zip(utility.RISK, zip(*risks, strict=True), strict=True):
-        data[k] = np.stack(x).reshape(dims[k])
+    ranked = tuple(np.stack(rows) for rows in zip(*reference, strict=True))
+    for k, x in zip(utility.RISK, zip(ranked, *risks, strict=True), strict=True):
+        data[k] = np.stack(x)
     data["values"] = np.stack(list(native)).reshape(dims["values"])
     refs = dict(zip(pairs, references, strict=True))
     for k, bodies in plan.anchors.items():
@@ -181,7 +194,7 @@ def validate(plan=PLAN):
         raise ValueError(f"Incomplete native {plan.name} trial inventory")
     for i in FITS:
         for case in plan.learned:
-            coverage.model(case, i)
+            plan.model(case, i)
         read(i, plan)
     return {str(p.relative_to(cohort.FOLDER)): archive.digest(p) for p in sorted(files)}
 

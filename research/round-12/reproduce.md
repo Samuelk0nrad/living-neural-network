@@ -189,13 +189,13 @@ Run the warm-up comparison after the original physics and capacity runs. Keep th
 
 Run [physical coverage](coverage-design.md) after the frequency comparison. Its six continuations use CPU training with four PyTorch threads and denormal flushing in the same environment as the GPU jobs. One block can be selected with `--fits 1240` on `coverage`, `coverage_eval` and `coverage_transfer`. The two independent training groups used `--cases continuous lag fresh` and `--cases focus familiar clear`. A serial execution draws the same sequence of exogenous events. Checkpoints coincide with completed four-window lives and include the thread count so changing it cannot silently resume a job. The exploratory external pilot motivated this design and is outside the registered archive.
 
-The [six refinements](refinement-design.md) continue the same parents in separate `refinement` and `refinement-transfer` directories. Start with empty copies of these two directories when rebuilding. The order of the four CPU workers does not define the curriculum. The Varied schedule changes mechanisms at life boundaries and never changes the history of the ordinary practice draws. Preserve and Varied take the frozen reference from the original parent before restoring an interrupted student.
+The [six refinements](refinement-design.md) continue the same parents in separate `refinement` and `refinement-transfer` directories. Start with empty copies of these two directories when rebuilding. Train both [matched GPU controls](device-design.md) first. The follow-ups and their controls use one host thread, CPU-generated events, CUDA graphs and fused AdamW. Record the device settings and parent digest in each checkpoint. The two CPU controls remain separate. The Varied schedule changes mechanisms at life boundaries and never changes the history of the ordinary practice draws. Preserve and Varied take the frozen reference from the original parent before restoring an interrupted student.
 
 The [recovery comparison](recovery-design.md) uses the Lag and Focus data streams and two new training runs per fit. Keep the 1240 training checkpoints for the six original continuations, Extended and Preserve through the first run of `coverage_curves --evaluate`. It copies the required intermediate files into `coverage-curves/models` before scoring. The portable replay needs no training cache. The [order check](../../lab/continual/loop/practice_order.py) reruns the first 32 optimizer steps and paired comparison branches on CPU. The [derivative check](../../lab/continual/loop/fall_audit.py) uses a separate double-precision simulation. Both require the training environment but no GPU.
 
 The same curve replay verifies the [six intermediate mixtures](development.md) of the parent with Focus or Lag. It reconstructs the arrays in single precision from the saved endpoints and checks each visit against the `interior` array in `coverage-curves/visits.npz`. No mixed model is eligible for the formal panels.
 
-The [batch order test](batching-design.md) reuses the Lag files, alongside three schedules that rearrange the same examples, Split as a numerical control and two [restart schedules](restart-design.md). These runs use four CPU threads. A resume starts at the boundary of a complete group of eight updates. Blended and Split calculate each update from two sets of 40 rows, so training time can differ despite using the same sample and optimizer budgets.
+The [batch order test](batching-design.md) uses the matched GPU Lag files, alongside three schedules that rearrange the same examples, Split as a numerical control and two [restart schedules](restart-design.md). A resume starts at the boundary of a complete group of eight updates. Blended and Split calculate each update from two sets of 40 rows, so training time can differ despite using the same sample and optimizer budgets.
 
 The [rover histories](rover-history-design.md) use the original 96 physical starts. Run them after obtaining the models for the three long refinements and the two restart methods. Repeat every autonomous visit and compare five trace digests per delay and training block. Only actual autonomous drives supply rewards. The separate [development curves](../../lab/continual/loop/coverage_curves.py) record command saturation for all eleven bodies.
 
@@ -227,6 +227,7 @@ The [independent panel](blind-design.md) is bound to the exact weights, protocol
 "$gpu" -u -m "$r.duration" --train --resume
 "$gpu" -u -m "$r.duration" --train --resume --frequency
 "$gpu" -u -m "$r.coverage" --resume
+"$gpu" -u -m "$r.coverage" --resume --cases gpu_lag gpu_focus
 "$gpu" -u -m "$r.coverage" --resume --cases twin swing gentle extended preserve varied
 "$gpu" -u -m "$r.coverage" --resume --cases attached attached_focus
 "$gpu" -u -m "$r.coverage" --resume --cases reversed alternating blended split ramped matched_sum
@@ -331,3 +332,17 @@ taskset -c 4 "$py" -u -m "$r.timing" --collect
 ```
 
 The full experiment can take hours. The optimizer, random state and progress files remain in the local cache. The portable weight archives contain no optimizer or live recurrent state. A resumed training run verifies its architecture, update number and parent. A completed training or evaluation block is reused only after checking its identity.
+
+## Checks for physical training on the GPU
+
+The [device amendment](device-design.md) fixes the mapping between training devices and comparison files. The portable check reads all final CPU and GPU files, including eleven unscored CPU endpoints retained separately. The following tests need the training environment. The last three compare eager and captured gradients and verify optimizer continuation. On a machine without CUDA, omit the opt-in environment variable to run the host checks only.
+
+```sh
+LAB_CUDA_WINDOWS_TESTS=1 "$gpu" -W error -m unittest lab.tests.test_loop_cuda_windows lab.tests.test_loop_physical_devices
+```
+
+The same eight independent starts can be measured together for the historical guard tests. Each signal uses the original time step and score window. To verify the serial bridge, replay original physical block 1240, which was recorded by the earlier one-start-at-a-time implementation.
+
+```sh
+"$py" -m lab.continual.loop.coverage_eval --fits 1240 --replay --jobs 1
+```

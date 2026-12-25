@@ -77,7 +77,7 @@ class RefinementPanelTest(unittest.TestCase):
         self.enterContext(patch.object(flight, "same_sign", side_effect=lambda seed: bool(seed % 2)))
         self.enterContext(patch.object(coverage, "model", side_effect=lambda case, i: case))
         self.enterContext(patch.object(coverage, "path", side_effect=lambda case, i: root / f"{case}-{i}.npz"))
-        for k in (*coverage.ALL, *coverage.FOLLOWUP):
+        for k in (*coverage.ALL, *coverage.FOLLOWUP, "gpu_lag", "gpu_focus"):
             coverage.path(k, 1240).write_bytes(k.encode())
 
         def fake_visit(job, *, load):
@@ -90,6 +90,10 @@ class RefinementPanelTest(unittest.TestCase):
                 row[:, 0] = plan.cases.index(case) / 100
             return row
 
+        def fake_group(net, seeds):
+            self.assertEqual(len(seeds), 8)
+            return tuple(np.zeros(native.shapes()[k][1:]) for k in utility.RISK)
+
         def fake_refs(body, seeds, delay):
             rows = {"zero": np.tile([-0.5, 0, 20], (8, 1))}
             if body in anchors.EXPERTS:
@@ -98,7 +102,8 @@ class RefinementPanelTest(unittest.TestCase):
 
         def fake_flight(case, net, seeds, delay, plan):
             self.assertEqual(seeds, native.starts(1240, plan))
-            self.assertEqual(net, case if case in plan.learned else None)
+            expected = "gpu_" + case if plan == native.REFINEMENT and case in ("lag", "focus") else case
+            self.assertEqual(net, expected if case in plan.learned else None)
             rows = np.zeros((8, 2, 6))
             if net is not None:
                 rows[..., 0] = plan.cases.index(case) / 100 if delay else 0
@@ -110,6 +115,7 @@ class RefinementPanelTest(unittest.TestCase):
             return rows, np.zeros((8, 3000), dtype=bool)
 
         self.enterContext(patch.object(duration, "measure", side_effect=fake_visit))
+        self.enterContext(patch.object(native.guard_groups, "group", side_effect=fake_group))
         self.enterContext(patch.object(anchors, "references", side_effect=fake_refs))
         self.enterContext(patch.object(flight, "measure", side_effect=fake_flight))
 

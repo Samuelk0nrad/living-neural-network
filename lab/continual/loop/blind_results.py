@@ -94,7 +94,7 @@ def results(study):
         "",
         (
             f"**Lag {decision}.** The two tasks were hidden when the panel was frozen. "
-            "Only Lag has a preselected transfer claim here. Other policies provide context for future experiments."
+            "Only the original CPU Lag file from each fit has a preselected transfer claim here. Other policies provide context for future experiments. The six [GPU refinements](device-design.md) are exploratory."
         ),
         "",
         "## Did the selected model beat both its parent and zero input?",

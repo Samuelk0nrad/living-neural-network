@@ -278,6 +278,7 @@ def results(study):
     parts = [
         "# Can different practice teach the same controller to adapt?",
         "[Registered design](changing-design.md) · [Earlier motor reversals](motor-memory.md) · [Physical practice](coverage.md)",
+        "The Lag reference uses the [same GPU settings](device-design.md) as the six new treatments.",
         (
             f"**{passed} of eight comparisons passed. {joint} also kept flight against the named comparison. "
             f"{useful} met all the criteria for useful transfer.** All six methods and Lag started from the same twelve Long Changing checkpoints. "

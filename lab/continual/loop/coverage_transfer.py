@@ -2,7 +2,7 @@
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
-from functools import lru_cache
+from functools import lru_cache, partial
 from itertools import product
 
 import numpy as np
@@ -47,7 +47,7 @@ def identity(suite, i, *, refinement=False):
         raise ValueError("Unexpected coverage controllers or training blocks")
     # Idle has no checkpoint. Bind it to the implementation of external.drive
     # that sends zero on every actuator, including the first delayed command.
-    sources = [external.__file__, *(coverage.path(k, i) for k in cases[1:])]
+    sources = [external.__file__, *(coverage.path(coverage.compared(k, refinement), i) for k in cases[1:])]
     return paired_transfer.metadata(suite, i, cases, sources, seeds, SUITES[suite][0].TASKS)
 
 
@@ -83,9 +83,9 @@ def _network(case, i, digest):
     return net
 
 
-def _visit(args):
+def _visit(args, *, refinement=False):
     i, (case, digest), task, delay, seeds = args
-    net = _network(case, i, digest)
+    net = _network(coverage.compared(case, refinement), i, digest)
     return tuple(zip(*(external.episode(task, s, delay, case, net) for s in seeds), strict=True))
 
 
@@ -98,9 +98,10 @@ def measure(pool, suite, i, *, resume, replay, refinement=False):
             raise FileExistsError(target)
         _read(target, meta)
         return
+    visit = partial(_visit, refinement=refinement)
     if replay:
         _read(target, meta)
-        paired_transfer.measure(pool, target, meta, _visit, resume=False, replay=True)
+        paired_transfer.measure(pool, target, meta, visit, resume=False, replay=True)
         return
     # Validate the zero control before publishing a new record. The shared
     # transfer runner checks only the invariants common to every experiment.
@@ -109,7 +110,7 @@ def measure(pool, suite, i, *, resume, replay, refinement=False):
         _read(pending, meta)
         pending.replace(target)
         return
-    paired_transfer.measure(pool, pending, meta, _visit, resume=False, replay=False)
+    paired_transfer.measure(pool, pending, meta, visit, resume=False, replay=False)
     try:
         _read(pending, identity(suite, i, refinement=refinement))
         pending.replace(target)
@@ -228,7 +229,7 @@ def results(study, *, refinement=False):
     ]
     if refinement:
         parts.append(
-            "The registered transfer test compares Varied with Preserve on the mean of the fourteen original "
+            "Lag and Focus use the [matched GPU controls](device-design.md). The registered transfer test compares Varied with Preserve on the mean of the fourteen original "
             "tasks. The [refinement study](refinement.md) evaluates that comparison together with the other "
             "seven planned tests. The larger bodies provide a separate exploratory check."
         )

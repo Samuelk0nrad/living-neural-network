@@ -117,6 +117,27 @@ def _random_state(progress):
         torch.cuda.set_rng_state(progress["cuda"])
 
 
+def _check_coverage_optimizer(saved, net, step, device):
+    """The public weights and all four AdamW moment pairs must come from the same step."""
+    groups, state = saved["param_groups"], saved["state"]
+    params = list(net.parameters())
+    indices = list(range(len(params)))
+    if (
+        len(groups) != 1
+        or groups[0].get("fused") is not (device == "cuda")
+        or groups[0].get("params") != indices
+        or set(state) != set(indices)
+    ):
+        raise ValueError("Unexpected coverage optimizer or parameter inventory")
+    for i, p in enumerate(params):
+        record = state[i]
+        if float(record["step"]) != step or any(
+            record[k].shape != p.shape or record[k].dtype != p.dtype or not torch.isfinite(record[k]).all()
+            for k in ("exp_avg", "exp_avg_sq")
+        ):
+            raise ValueError("Coverage optimizer step or moments do not match the checkpoint")
+
+
 def _resume(folder, net, recipe, source, device, graph, report):
     progress = None
     if (folder / "progress.pt").exists():
@@ -147,6 +168,8 @@ def _resume(folder, net, recipe, source, device, graph, report):
         ):
             raise ValueError("Incompatible training history")
         net.load_state_dict({k: torch.from_numpy(data[k]) for k in net.state_dict()})
+    if progress is not None and source is not None and "coverage" in source:
+        _check_coverage_optimizer(progress["optimizer"], net, step, device)
     print("Continuing", path, flush=True)
     return step, [tuple(r) for r in meta["history"]], progress
 
@@ -219,17 +242,21 @@ def fit(
             or lesson is not None
             or lifetime is not None
             or not record_clipping
-            or device != "cpu"
-            or graph
+            or device not in ("cpu", "cuda")
+            or (device == "cpu" and graph)
             or recipe.clock != "online"
             or report < 8
             or report % 8
             or recipe.updates % 8
             or (stop is not None and stop % report)
         ):
-            raise ValueError("Coverage practice needs complete groups and a CPU online continuation")
+            raise ValueError("Coverage practice needs complete groups and an online continuation")
         source["coverage"] = coverage
         source["threads"] = torch.get_num_threads()
+        if device == "cuda":
+            from .coverage import EXECUTION
+
+            source["execution"] = {**EXECUTION, "graph": graph}
         if coverage.get("restart"):
             from .coverage import restart_multipliers, setting
 
@@ -270,7 +297,11 @@ def fit(
             optimizer = staged.optimizer
         batches = {}
         paired = None
-        if coverage is not None and coverage.get("pairing"):
+        if coverage is not None and device == "cuda":
+            from .cuda_windows import CudaWindows
+
+            paired = CudaWindows(net, recipe, window_settings, parent=frozen_parent, graph=graph)
+        elif coverage is not None and coverage.get("pairing"):
             from .coverage import setting
             from .paired_batches import PairedBatches
 

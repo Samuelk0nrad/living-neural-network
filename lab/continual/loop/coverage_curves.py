@@ -208,6 +208,7 @@ def results(curves, interior=()):
             [
                 "# How did flight and earlier skills change during practice?",
                 "[Training decisions](development.md) · [Practice design](coverage-design.md) · [Refinements](refinement-design.md)",
+                "Short schedules and interpolations use CPU files. Extended and Preserve use [GPU training](device-design.md). Differences across devices can include arithmetic effects.",
                 "These are development checks of one training run, fit 1240. They informed the experiments and cannot serve as independent evidence. Each checkpoint uses the same 24 starts from 1280000 to 1280023. Every visit starts with empty memory and lasts 20 seconds.",
                 "Flight shows mean planar reward at each motor delay. Clear visits and total crashes list 0 ms first, then 40 ms. The last four columns average both delays on earlier tasks. We added the rover after seeing a large loss there. Crashes can recur after a forced pause. A clear flight can miss its target.",
                 table(

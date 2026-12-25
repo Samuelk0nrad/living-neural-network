@@ -68,7 +68,7 @@ def metadata(i, plan=PLAN):
         "tick_ms": 20,
         "command_ms": 40,
         "recovery_ticks": DOWN_TICKS,
-        "sources": tuple(archive.digest(coverage.path(k, i)) for k in plan.learned),
+        "sources": tuple(archive.digest(plan.checkpoint(k, i)) for k in plan.learned),
         "native": archive.digest(coverage_eval.path(i, plan)),
     }
 
@@ -183,7 +183,7 @@ def measure(case, net, seeds, delay, plan=PLAN):
 
 def _job(job, *, plan=PLAN):
     case, i, delay = job
-    net = coverage.model(case, i) if case in plan.learned else None
+    net = plan.model(case, i) if case in plan.learned else None
     return measure(case, net, coverage_eval.starts(i, plan), delay, plan)
 
 
@@ -297,7 +297,7 @@ def validate(plan=PLAN):
         raise ValueError("Incomplete flight inventory")
     for i in FITS:
         for case in plan.learned:
-            coverage.model(case, i)
+            plan.model(case, i)
         read(i, plan)
     return {str(p.relative_to(cohort.FOLDER)): archive.digest(p) for p in sorted(files)}
 

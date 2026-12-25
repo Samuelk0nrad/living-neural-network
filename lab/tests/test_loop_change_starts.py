@@ -144,7 +144,7 @@ class Archive(TestCase):
         stack.enter_context(patch.object(coverage_eval, "read", self.native))
         stack.enter_context(patch.object(coverage, "model", lambda case, i: example()))
         stack.enter_context(patch.object(coverage, "path", lambda case, i: root / case))
-        for case in study.CASES:
+        for case in (*study.CASES, "gpu_lag"):
             (root / case).write_text(case)
         self.visits = []
         stack.enter_context(patch.object(study, "_visit", self.visit))
@@ -236,6 +236,6 @@ class Archive(TestCase):
         archive.output(self.file, **self.data)
         with self.assertRaisesRegex(ValueError, "replay"):
             self.collect(replay=True)
-        coverage.path("lag", self.i).write_text("different weights")
+        coverage.path("gpu_lag", self.i).write_text("different weights")
         with self.assertRaisesRegex(ValueError, "fields"):
             study.read(self.i)
