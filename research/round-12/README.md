@@ -175,6 +175,14 @@ We tested eight training methods on each of twelve independent starting networks
 * **Choosing remained difficult.** Replacing the motor command with the highest prediction reduced average 160 ms reward by 0.00101 on the seven main bodies. The best actual choice could have gained 0.00463. Over entire visits, training with stronger supervision scored +0.2651 versus +0.2686 for equally long control practice. None of the seven planned steering comparisons cleared its criteria.
 * **The scoring interval mattered.** On [those same bodies](lasting.md), choosing the actual 160 ms winner gained only 0.00131 when judged over 1.28 seconds. Choosing the actual 1.28 s winner could have gained 0.03855. In [generated practice worlds](time-credit.md) the short winner lost 0.00811 at that longer interval. The available gain is an evaluator's upper bound for these seven choices. It requires outcomes the network cannot see when it acts.
 
+### What if we use the best forecasting method during practice with changing goals?
+
+We [chose two methods before training](consequence-design.md) on twelve independent runs. One taught the shared motor output from the measured returns of alternative actions. The other taught the same network to predict differences between actions, with gradients flowing back through its history. Both sent their own continuous commands in the simulator.
+
+With hidden changes in 60% of practice lives, the prediction method (Paired) earned 0.2141 on ordinary control against 0.1799 for the motor teaching method (Together). Its advantage was +0.0342 [0.0213, 0.0479], with eleven of twelve runs up and adjusted p = 0.0222. **The simpler training control remains competitive.** Compared with just practicing on the same changing goals, Paired gained 0.0133 [−0.0001, 0.0275] on ordinary control and 0.0184 [−0.0112, 0.0452] after reversal. Neither comparison cleared its criteria.
+
+On visible goals, the forecast method (Reader) ordered 75.2% of action pairs correctly by reward-weighted accuracy on its own visits. This fell to 59.1% for the two best actual actions. Following the highest forecast once was essentially even with its own issued command (−0.000025 over 160 ms). The evidence supports training the shared state with action comparisons more strongly than deploying a separate selector.
+
 ## What needs to improve?
 
 [An audit of the learning signals](interference.md) found the gradient teaching differences between commands was tiny compared with the steering gradient. We are testing whether the network can [recognize and learn from improvements to its own command](correction-design.md).

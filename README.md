@@ -10,14 +10,15 @@ The same weights read the sensors, maintain memory, predict consequences
 and send continuous motor commands. A new measurement can change the
 command while the body is still moving. With physics pretraining and live
 practice the full-rate model beat Rank in all twelve paired training runs.
-It lost all twelve when a hidden goal reversed. In a separate study the
-same architecture practiced with changing hidden goals, then beat Rank
-after reversal in twelve of twelve runs. Frequent changes reduced ordinary
-steering and transfer to a second simulator. Fit 460 remains the installed
-default.
+It lost all twelve when a hidden goal reversed. We gave the same architecture
+more experience, with hidden goal changes in 60% of the final practice lives.
+[Long Changing](research/round-12/frequency.md) beat Rank on both ordinary
+control and goal reversals in all twelve runs. Compared with 20% changes,
+ordinary steering and [transfer to a second simulator](research/round-12/frequency-transfer.md)
+were weaker. Fit 460 remains the installed default.
 
 [Watch the physics-first controller](http://127.0.0.1:8770/live.html?body=cartpole&model=r12-joint&reference=r10-rank&seed=420000&stop=1)
-· [Watch a hidden goal change](http://127.0.0.1:8770/live.html?body=hidden-slide&model=r12-changing&reference=previous&seed=460000&stop=1)
+· [Watch a hidden goal change](http://127.0.0.1:8770/live.html?body=hidden-slide&model=r12-long-changing&reference=previous&seed=1120000&stop=1)
 · [All live comparisons](research/round-12/live.md)
 · [See the architecture](research/round-12/architecture.md)
 · [Review the research](research/round-12/research.md)
