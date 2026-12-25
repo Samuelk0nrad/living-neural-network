@@ -2330,6 +2330,10 @@ test("Sample count ties visits, gradients, clipping and training hardware to the
   assert.match(budget, /Step 4,096 of 16,384/);
   const effect = data.loop.batch_scale.long_run.vs_extended;
   for (const v of [effect.gain, effect.low, effect.high]) assert.ok(budget.includes(num(v, 4)));
+  for (const change of [data.loop.batch_scale.step_8192.vs_step_4096, data.loop.batch_scale.long_run.vs_step_8192]) {
+    assert.ok(budget.includes(num(change.low, 4) + " to " + num(change.high, 4)));
+    assert.ok(budget.includes(num(change.gain, 4)));
+  }
   assert.equal(budget.includes("did not clear"), effect.gain <= 0.1);
   for (const id of ["gentle", "extended", "step_1024", "step_2048", "step_4096", "step_8192", "long_run"]) {
     const row = data.loop.batch_scale[id];

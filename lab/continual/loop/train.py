@@ -129,6 +129,30 @@ def _record_limits(folder, step, metrics, multipliers):
     path.with_suffix(".tmp").replace(path)
 
 
+def _check_limits(folder, history, enabled, limit):
+    """A continuation cannot recover missing measurements for earlier steps."""
+    previous = 0
+    for row in history:
+        step = int(row[0])
+        path = folder / f"norms-{step}.npy"
+        if enabled != path.is_file():
+            raise ValueError(f"Gradient recording changed or missing at step {step}")
+        if enabled:
+            data = np.load(path, allow_pickle=False)
+            if (
+                data.dtype != np.float32
+                or data.shape != (step - previous, 2)
+                or not np.isfinite(data).all()
+                or (data < 0).any()
+            ):
+                raise ValueError(f"Invalid gradient record at step {step}")
+            norm, mult = data.T
+            np.testing.assert_allclose(mult, np.minimum(limit / (norm + 1e-6), 1), rtol=2e-6, atol=1e-8)
+            values = np.stack((norm, mult < 1, mult), axis=1).mean(0, dtype=np.float64)
+            np.testing.assert_allclose(values, row[6:9], rtol=2e-6, atol=1e-8)
+        previous = step
+
+
 def _check_coverage_optimizer(saved, net, step, device):
     """The public weights and all four AdamW moment pairs must come from the same step."""
     groups, state = saved["param_groups"], saved["state"]
@@ -300,6 +324,8 @@ def fit(
         iteration, history, progress_state = _resume(folder, net, recipe, source, device, graph, report)
         if history and record_clipping != (len(history[-1]) == 9):
             raise ValueError("Gradient reporting changed at continuation")
+        if coverage is not None:
+            _check_limits(folder, history, record_limits, norm_limit)
         if stop is not None and iteration > stop:
             raise ValueError("Continuation point is beyond the requested stop")
         if iteration == stop or iteration == recipe.pretrain + recipe.updates:

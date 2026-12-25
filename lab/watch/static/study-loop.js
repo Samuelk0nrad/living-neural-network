@@ -343,17 +343,21 @@ export function loopPage(study, filters, picker, ui) {
           return [labels[key], count(r.steps), ...[...r.flight, r.other, r.bodies.rover, r.motor.early, r.hidden].map(v => num(v, 4))];
         }), heading);
       const last = rows.long_run.vs_extended;
+      const stepGain = (row) => [num(row.gain, 4), num(row.low, 4) + " to " + num(row.high, 4)];
       return print("Did four times as much practice improve flight?",
         caption("All three schedules start at 0.0004 and reduce the rate over the full run. Each score uses the same 24 starts and the same parent.") +
         progress(["gentle", "extended", "long_run"], "Separate runs with completed schedules") +
         footnote(`Across both delays, the longest run changed flight reward by ${num(last.gain, 4)} relative to Extended. The 95% interval across starts was ${num(last.low, 4)} to ${num(last.high, 4)}. The change ${last.gain > 0.10 ? "cleared" : "did not clear"} the +0.10 threshold set before training.`) +
         progress(["step_1024", "step_2048", "step_4096", "step_8192", "long_run"], "Five checkpoints on the same long run") +
+        table(["Updates", "Mean flight change", "95% interval"],
+          [["4,096 to 8,192", ...stepGain(rows.step_8192.vs_step_4096)],
+           ["8,192 to 16,384", ...stepGain(rows.long_run.vs_step_8192)]], "Successive doublings on one training run") +
         footnote("The intermediate checkpoints have a higher learning rate than a completed shorter schedule. Comparing them shows what happened during one run. It cannot tell us how a new training run would vary."));
     }
     if (current === "gradient") {
       const points = { parent: "Parent", lag_512: "Lag after 512 updates", lag: "Lag after 1,024 updates" };
       return print("Do different worlds give the same learning signal?",
-        caption("One run, 24 independent groups of rigs. Each group carried the same 80 lives through four windows. We compared the directions from different groups before global clipping.") +
+        caption("One run, 24 independent groups of rigs. Each group carried the same 80 lives through four windows. We compared the dot products between groups relative to mean squared gradient length before global clipping.") +
         table(["Fixed weights", "Training loss", "Agreement", "95% interval"],
           Object.entries(points).flatMap(([k, title]) => ["off", "normal"].map((mode) => {
             const v = study.gradient_share.records[k][mode];
@@ -381,7 +385,7 @@ export function loopPage(study, filters, picker, ui) {
           Object.entries(labels).filter(([k]) => rows[k].clips).map(([k, title]) => {
             const row = rows[k], v = row.clips[layout];
             return [title, row.bound, num(row.limit, 4, false), num(v.norm, 4, false), percent(v.clipped), num(v.after, 4, false)];
-          }), "Mean gradient length before and after the global limit · " + esc(layout)));
+          }), "Mean gradient length before clipping and estimated length after clipping · " + esc(layout)));
     }
     return print("Does a larger batch help the same network fly?",
       caption("One parent, 24 familiar starts. The 1,024-row schedules with 80 updates match Lag in simulated time. The 320-row schedules match Extended. The scaled rates allow a bigger update when the network sees more examples at once.") +

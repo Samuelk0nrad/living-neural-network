@@ -260,7 +260,7 @@ def shares(gram, energy, counts):
 
 
 def implied(s):
-    return BATCH * (1 - s) / s if s is not None and s > 0 else None
+    return BATCH * (1 - s) / s if s is not None and 0 < s <= 1 else None
 
 
 def describe(gram, energy, counts):
@@ -275,9 +275,10 @@ def describe(gram, energy, counts):
         "low": low,
         "high": high,
         "nonpositive": int((valid <= 0).sum()),
+        "above_one": int((valid > 1).sum()),
         "undefined": len(samples) - len(valid),
         "implied": implied(point),
-        "implied_low": implied(high),
+        "implied_low": implied(min(high, 1)) if low <= 1 else None,
         "implied_high": implied(low),
         "unbounded": low <= 0 < high,
     }
@@ -316,6 +317,7 @@ def results(study):
                     number(r["implied"], 0),
                     interval,
                     r["nonpositive"],
+                    r["above_one"],
                     r["undefined"],
                 )
             )
@@ -331,7 +333,7 @@ def results(study):
                     "No weights change. Both loss settings keep the computation cost."
                 ),
                 table(
-                    "Checkpoint|Auxiliary|Agreement [95% interval]|Implied batch|Batch interval|Draws ≤ 0|Undefined draws",
+                    "Checkpoint|Auxiliary|Agreement [95% interval]|Implied batch|Batch interval|Draws ≤ 0|Draws > 1|Undefined draws",
                     rows,
                 ),
                 (
@@ -341,7 +343,7 @@ def results(study):
                 ),
                 (
                     "The implied batch 80 × (1 − s) / s assumes independent examples with equal variance. "
-                    "We transform only the positive part of the agreement interval. A dash means no positive estimate, "
+                    "Unequal repetition of groups can yield estimates above one. We transform only the portion of the agreement interval above zero and at most one. A dash means no admissible estimate, "
                     "and an interval reaching zero has no finite upper batch limit. "
                     "This single-fit diagnostic cannot establish that increasing batch size improves control."
                 ),

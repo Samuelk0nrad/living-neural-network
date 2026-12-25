@@ -73,6 +73,19 @@ class Agreement(TestCase):
         self.assertFalse(row["unbounded"])
         self.assertEqual(study.implied(0.25), 240)
 
+    def test_unequal_multiplicities_never_generate_negative_row_counts(self):
+        g = np.array([1.0, 2.0])[:, None, None]
+        counts = np.array([[3, 1], [1, 3]])
+        row = study.describe(*products(g), counts)
+        self.assertEqual(row["above_one"], 1)
+        self.assertGreater(row["high"], 1)
+        self.assertEqual(row["implied_low"], 0)
+        self.assertIsNone(study.implied(8 / 7))
+        beyond = study.describe(*products(g), counts[:1])
+        self.assertAlmostEqual(beyond["high"], 8 / 7)
+        self.assertIsNone(beyond["implied_low"])
+        self.assertIsNone(beyond["implied_high"])
+
 
 class Portable(TestCase):
     def setUp(self):

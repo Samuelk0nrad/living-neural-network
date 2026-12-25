@@ -83,6 +83,9 @@ class Counts(TestCase):
         self.assertLess(paired["low"], paired["gain"])
         self.assertGreater(paired["high"], paired["gain"])
         self.assertEqual(paired, scale.flight_budget(scores, zero))
+        new = np.broadcast_to(np.array([1.0, 1e-17])[:, None], (2, 24))
+        old = np.broadcast_to(np.array([1.0, 0.0])[:, None], (2, 24))
+        self.assertEqual(scale.flight_budget(new, old)["gain"], 0)
 
     def test_report_uses_actual_switch_direction_and_feedback(self):
         n = len(scale.CASES)
@@ -109,6 +112,8 @@ class Counts(TestCase):
         self.assertEqual(row["first_eight"]["hidden"], 0.5)
         self.assertAlmostEqual(row["hidden"], 1 / 6)
         self.assertEqual(row["earlier"], 0)
+        self.assertIn("vs_step_8192", study["long_run"])
+        self.assertIn("vs_step_4096", study["step_8192"])
         self.assertIn("1,024 rows", scale.results(study))
 
     def test_tracker_and_all_goal_families_use_the_same_24_starts(self):
@@ -143,6 +148,14 @@ class Counts(TestCase):
             root = Path(tmp)
             train.fit(cfg, root / "whole", **opts)
             train.fit(cfg, root / "pieces", stop=8, **opts)
+            with self.assertRaisesRegex(ValueError, "recording changed"):
+                train.fit(cfg, root / "pieces", **(opts | {"record_limits": False}))
+            segment = root / "pieces" / "norms-8.npy"
+            original = segment.read_bytes()
+            segment.unlink()
+            with self.assertRaisesRegex(ValueError, "missing at step 8"):
+                train.fit(cfg, root / "pieces", **opts)
+            segment.write_bytes(original)
             with self.assertRaisesRegex(ValueError, "Incompatible training history"):
                 train.fit(cfg, root / "pieces", **(opts | {"norm_limit": 0.5}))
             train.fit(cfg, root / "pieces", **opts)

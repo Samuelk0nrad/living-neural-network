@@ -145,6 +145,12 @@ def fit(case, *, resume):
 
     from . import train
 
+    if not FILE.exists():
+        # Already trained control files may predate the optional recording.
+        # Check both before spending any compute on additional schedules.
+        for k in ("gpu_lag", "extended"):
+            model(k)
+            validate_limits(limits(k), k, policy.load(path(k))[1]["history"])
     cfg = schedule(case)
     model("parent")
     work, dest = folder(case), path(case)
@@ -171,6 +177,8 @@ def fit(case, *, resume):
         model(case, file=last)
         development.copy_once(last, dest)
     model(case)
+    if not FILE.exists():
+        validate_limits(limits(case), case, policy.load(dest)[1]["history"])
     if case == "long_run":
         for key, step in MILESTONES.items():
             if not path(key).exists():
@@ -327,7 +335,7 @@ def flight_budget(new, reference):
     """Resample starts, preserving pairs of delays and controllers."""
     if new.shape != reference.shape or new.shape != (2, 24):
         raise ValueError("Each flight file must have two delays and 24 matched starts")
-    diff = (new - reference).mean(axis=0)
+    diff = new.mean(axis=0) - reference.mean(axis=0)
     idx = np.random.default_rng(1281600).integers(24, size=(20000, 24))
     low, high = np.quantile(diff[idx].mean(axis=1), [0.025, 0.975])
     return {"gain": float(diff.mean()), "low": float(low), "high": float(high), "by_start": diff.tolist()}
@@ -371,6 +379,9 @@ def summary():
             scores = d["values"][:, 0, ..., 0]
             row["vs_extended"] = flight_budget(scores[j], scores[CASES.index("extended")])
             row["vs_gentle"] = flight_budget(scores[j], scores[CASES.index("gentle")])
+            if k in ("step_8192", "long_run"):
+                previous = TRAJECTORY[TRAJECTORY.index(k) - 1]
+                row["vs_" + previous] = flight_budget(scores[j], scores[CASES.index(previous)])
         rows[k] = row
     return rows
 
@@ -438,6 +449,10 @@ def results(rows):
                 ),
                 "## Five points on one longer run",
                 "The intermediate files still have a higher learning rate. The last row of the previous table isolates the schedule difference at 4,096 updates. We kept every listed point regardless of score.",
+                table(
+                    "Within the long run|Mean flight change|Low 2.5%|High 97.5%|Other ten|Goal",
+                    [progress("step_8192", "step_4096"), progress("long_run", "step_8192")],
+                ),
                 table(
                     "Checkpoint|Flight 0 / 40 ms|Clear of 24|Crashes|Other ten|Rover|Inverted|Steady|Goal",
                     [air(k, rows[k]) for k in TRAJECTORY],
@@ -512,7 +527,7 @@ def results(rows):
                         if k != "parent"
                     ],
                 ),
-                "Each entry below is a mean over the indicated layout. The final column measures the gradient after global clipping, before the optimizer applies its moments. The longer run has one record for all 16,384 updates. Gentle predates per-layout records.",
+                "Each entry below is a mean over the indicated layout. We estimate the norm after global clipping by multiplying each recorded norm by its reconstructed multiplier before averaging. The longer run has one record for all 16,384 updates. Gentle predates per-layout records.",
                 table(
                     "Practice|Layout|Updates|Norm|Clipped share|Mean multiplier|After clipping",
                     [
