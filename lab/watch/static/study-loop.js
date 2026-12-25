@@ -199,6 +199,56 @@ export function loopPage(study, filters, picker, ui) {
     );
   }
 
+  function endurance() {
+    if (!study.endurance) return "";
+    const { scores, tests, visits } = study.endurance;
+    const labels = {
+      fit460: "Fit 460",
+      rank: "Rank",
+      physics: "Joint",
+      mixed: "Mixed",
+      long: "Long",
+      long_mixed: "Long Mixed",
+      long_changing: "Long Changing",
+    };
+    const choices = Object.fromEntries(Object.keys(scores.rank.failures).map((b) => [b, name(b)]));
+    const body = valid(filters.falls, Object.keys(choices), "cartpole");
+    const rows = Object.entries(labels).map(([k, title]) => {
+      const { rounds, late, failures } = scores[k];
+      const f = failures[body];
+      return [
+        title,
+        num(rounds[0], 4),
+        num(late, 4),
+        num(f.seconds, 2, false) + " s",
+        percent(f.free[2]),
+        count(f.later),
+      ];
+    });
+    const test = tests.rank;
+    return group(
+      "What happens if I leave it running?",
+      caption(
+        `We kept the same body and controller across eight rounds. In ${count(visits)} visits, Long Changing scored ${delta(test.gain)} relative to Rank over seconds 80–160. The difference was positive in ${test.positive} of 12 groups of starts.`,
+      ) +
+        '<div class="toolbar">' +
+        select("falls", "Failure counts for", choices, body) +
+        "</div>" +
+        table(
+          ["Fixed file", "First 20 s", "80–160 s", "First failure", "Clear at 160 s", "Later events"],
+          rows,
+          "First and late reward over seven bodies, then failure measures on " + name(body),
+        ) +
+        footnote(
+          `Both reward columns average all seven bodies. The last three columns use ${esc(name(body))} only. Each file has 192 visits on this body. Time to first failure counts the full 160 seconds for a clean visit. The final column counts failures after the first in each visit.`,
+        ) +
+        '<div class="more-notes">' +
+        note("endurance", "All eight rounds and paired tests") +
+        note("endurance-design", "What stays the same") +
+        "</div>",
+    );
+  }
+
   function control() {
     const watchId = { physics: "r12-joint", adaptive: "r12-budget", direct: "r12-practiced" }[key];
     const diff = study.bodies.map((b) => ({ title: name(b), value: row.bodies[b] - rank.bodies[b] }));
@@ -264,7 +314,8 @@ export function loopPage(study, filters, picker, ui) {
             `Failures are checked separately from reward. ${checks.decision.increased.length ? "More failures with ordinary motors on " + checks.decision.increased.map((b) => esc(name(b))).join(", ") + "." : "No increase on the three ordinary failure counters."}`,
           ),
       ) +
-      installed()
+      installed() +
+      endurance()
     );
   }
 

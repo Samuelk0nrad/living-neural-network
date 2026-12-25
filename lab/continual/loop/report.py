@@ -22,6 +22,7 @@ from . import (
     duration,
     duration_fixed,
     duration_transfer,
+    endurance,
     equal,
     exchange,
     exposure,
@@ -112,6 +113,7 @@ def manifest():
     identities.update(volatility.validate())
     identities.update(consequence.validate())
     identities.update(installed.validate())
+    identities.update(endurance.validate())
     identities.update(followthrough.validate())
     identities.update(between.validate())
     identities.update(external.validate())
@@ -591,6 +593,8 @@ def dashboard(r, x, times, metadata):
             }
             for key, series in r["assessment"].items()
         }
+    if "endurance" in r:
+        report["endurance"] = r["endurance"]
     if "installed" in r:
         current = r["installed"]
         report["installed"] = {
@@ -754,6 +758,7 @@ def publish(*, check):
     r["shortlist"] = shortlist.summary(r["consequences"])
     r["breadth"] = breadth.summary()
     r["installed"] = installed.summary()
+    r["endurance"] = endurance.summary()
     r["followthrough"] = followthrough.summary()
     r["between"] = between.summary()
     r["spare"] = opportunity.summary()
@@ -812,6 +817,7 @@ def publish(*, check):
         ("corrections.md", tables.corrections(x["correction"])),
         ("selection.md", tables.nominations(x["screen"])),
         ("installed.md", tables.installed_results(r["installed"])),
+        ("endurance.md", endurance.results(r["endurance"])),
         ("followthrough.md", tables.followthrough_results(r["followthrough"])),
         ("between.md", tables.between_results(r["between"])),
         ("spare.md", tables.spare_results(r["spare"])),

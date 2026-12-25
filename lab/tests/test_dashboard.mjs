@@ -1704,6 +1704,24 @@ test("The control guide compares the viewer files separately from independent tr
   assert.match(panel, /topic=scale&amp;goalPractice=frequency/);
 });
 
+test("Eight viewer rounds separate late reward and time to first failure on each counted body", () => {
+  const { scores, visits } = data.loop.endurance;
+  assert.equal(visits, 7 * 96 * 7 * 2);
+  const root = "#research?group=loop&topic=control";
+  assert.equal(view(root), view(root + "&falls=constructor"));
+  for (const body of ["raw_drone", "cartpole", "quad"]) {
+    const panel = view(root + "&falls=" + body).split("What happens if I leave it running?")[1];
+    assert.match(panel, /First failure/);
+    assert.match(panel, /endurance\.md/);
+    for (const v of Object.values(scores)) {
+      assert.equal(v.rounds.length, 8);
+      assert.equal(v.failures[body].visits, 192);
+      assert.ok(panel.includes(num(v.late, 4)));
+      assert.ok(panel.includes(num(v.failures[body].seconds, 2, false) + " s"));
+    }
+  }
+});
+
 test("The new file controls and challenger tests refer to the displayed training and timing", () => {
   const { loop } = data;
   const files = view("#research?group=loop&topic=control");

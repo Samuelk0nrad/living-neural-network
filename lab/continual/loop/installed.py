@@ -134,14 +134,23 @@ def identities(study=None):
 
 def native(case, seed, body, delay, *, presets=PRESETS):
     """Use the actual viewer pilot, including the 40 ms motor change within an 80 ms frame."""
+    if delay not in archive.DELAYS:
+        raise ValueError("Unexpected motor timing")
     pilot = Pilot([body], presets[case], "frozen", seed, False, delay=delay // 20)
+    return window(pilot, case, seed, 0)
+
+
+def window(pilot, case, seed, visit, *, trace=None):
+    """Keep the live body, pending commands and controller across successive rounds."""
     pilot.enter(0)
-    schedule = pilot.schedule(seed, 0)
-    if delay not in archive.DELAYS or len(schedule) != 250:
+    schedule = pilot.schedule(seed, visit)
+    if len(schedule) != 250:
         raise ValueError("Unexpected motor timing")
     commands, menus = [], []
     for draw in schedule:
         row = pilot.advance(draw, False)
+        if trace is not None:
+            trace(row)
         if case in CONTROLS:
             if draw[0] or row["count"] not in (19, 21):
                 raise ValueError("The live menu budget changed")
