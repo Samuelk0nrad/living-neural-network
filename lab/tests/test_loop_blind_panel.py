@@ -125,6 +125,37 @@ class Registration(TestCase):
         with patch.object(p, "_factory", return_value=irregular), self.assertRaisesRegex(ValueError, "Port counts"):
             p._trial(job)
 
+    def test_separate_demo_file_matches_original_body_and_is_excluded_from_original_tests(self):
+        from lab.continual.loop import demo_blind as d
+
+        seal = self.temporary()
+        i = p.FITS[0]
+        pool = SameProcess()
+        p.collect(pool, i, seal, replay=False, resume=False)
+        before = archive.digest(p.path(i))
+        with (
+            patch.object(d, "ROOT", p.ROOT / "demo"),
+            patch.object(d.choice, "LOCK", p.SEAL),
+            patch.object(d.choice, "selected_file", return_value=d.study.PARENT),
+            patch.object(d.study, "model", return_value=self.net),
+            patch.object(d.study, "path", return_value=p.SEAL),
+        ):
+            identity = d._identity()
+            for replay in (False, True):
+                d.collect(pool, i, identity, replay=replay, resume=False)
+            self.assertEqual(before, archive.digest(p.path(i)))
+            original = p.read(i, seal)
+            extra = d.read(i, identity)
+            self.assertEqual(extra["values"].shape, (1, 2, 2, 8, 6))
+            np.testing.assert_array_equal(extra["values"][0], original["values"][p.CASES.index("parent")])
+            with self.assertRaisesRegex(ValueError, "checkpoint"):
+                d.read(i, identity | {"checkpoint": "1" * 64})
+            extra["initial"][:] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "different bodies"):
+                d.check(i, identity, extra, original)
+            with self.assertRaisesRegex(ValueError, "fixed demonstration"):
+                d.collect(pool, i, identity | {"case": "persistent"}, replay=True, resume=False)
+
     def test_toy_panel_counters_hashes_and_replay(self):
         seal = self.temporary()
         i = p.FITS[0]

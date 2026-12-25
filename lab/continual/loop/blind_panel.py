@@ -166,7 +166,13 @@ def check(i, seal, data):
     sizes = data["sizes"]
     if sizes.shape != (2, 2) or sizes.dtype != np.int64 or (sizes < 1).any():
         raise ValueError("Unexpected hidden port counts")
-    shape = (len(CASES), 2, 2, 8)
+    check_visits(data, len(CASES))
+    _check_references(i, sizes, data)
+
+
+def check_visits(data, count):
+    """Apply the same physical and pairing checks to any separately frozen file."""
+    shape = (count, 2, 2, 8)
     rows = data["values"]
     if rows.shape != (*shape, len(FIELDS)) or rows.dtype != np.float64 or not np.isfinite(rows).all():
         raise ValueError("Missing or invalid visits")
@@ -198,6 +204,11 @@ def check(i, seal, data):
     initial = data["initial"]
     if (initial != initial[:1, :, :1]).any():
         raise ValueError("Initial readings differ across matched visits")
+
+
+def _check_references(i, sizes, data):
+    rows = data["values"]
+    power = rows[..., 3]
     idle = CASES.index("idle")
     if power[idle].any() or not np.array_equal(rows[idle, :, 0], rows[idle, :, 1]):
         raise ValueError("Different zero-command visits after a delay")
