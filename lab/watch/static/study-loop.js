@@ -1569,6 +1569,7 @@ export function loopPage(study, filters, picker, ui) {
           Object.entries({
             rank: "Rank",
             joint: "Physics + practice",
+            ...(t["long-changing"] ? { "long-mixed": "Long Mixed", "long-changing": "Long Changing" } : {}),
             budget: "Physics + requests",
             ongoing: "Private projections",
             "no-extra": "Projections off",

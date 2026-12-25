@@ -35,6 +35,8 @@ The offline dashboard is written to `lab/.cache/living-lab.html`. Use a recent N
 * `development/trials` contains the exploratory interventions and trajectories summarized in [the pilot tables](measurements.md). Checkpoint file names end in the saved update step. The schedule can run longer than an intermediate snapshot. The development index includes the exact arguments for each comparison. File paths in early archives may point to a local training cache. The portable loader resolves the pilot name and step against the archived files.
 * `data/latency.json.gz` stores phase samples in nanoseconds. The CPU timing test includes a prospective immediate command time and the work attributed to each packet. It also measures how long the synchronous simulation actually holds the next measurement before computing a command.
 
+On 25 December, after the timing rehearsal and before the recorded timings, we added the exact Long Mixed and Long Changing viewer files. We shuffle all twelve controllers within each of four layouts and three starts, then replay all 144 visits independently. A timed visit has 250 intervals of 80 ms. Both additional files take every available 40 ms packet. Comparisons exclude network transport and rendering.
+
 ## Re-simulate the paired studies
 
 This is much slower than checking the saved evidence. The first command is a manageable subset. The second completes the primary, allocation and goal replays and compares every recorded field. Those commands share an isolated folder under `lab/.cache/r12/replays`. Use a new name to force a fresh run. The additional experiments have their own replay commands. The ordinary report and live model files stay untouched.

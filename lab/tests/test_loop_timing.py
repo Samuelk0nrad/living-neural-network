@@ -20,6 +20,20 @@ def pilot(name, root):
 
 
 class PacketTiming(TestCase):
+    def test_latest_fixed_files_use_two_packets_and_replay_on_every_layout(self):
+        order = list(timing.schedule())
+        self.assertEqual(len(order), len(set(order)))
+        for case in ("long-mixed", "long-changing"):
+            self.assertEqual(
+                {(body, seed) for k, body, seed in order if k == case},
+                {(body, seed) for body in timing.LAYOUTS for seed in timing.SEEDS},
+            )
+            for body in timing.LAYOUTS:
+                row = timing.time_visit(case, body, timing.SEEDS[0], None, length=4)
+                self.assertEqual(row["calls"], [2] * 4)
+                timing.replay(row, None)
+                self.assertEqual(timing.identity(case, None), timing.live_files.SPECS["r12-" + case]["sha256"])
+
     def test_deadlines_include_projections_in_both_windows(self):
         # First interval overruns on cycle one and the second on cycle two.
         # Every controller-only 80 ms cycle is within budget.

@@ -35,7 +35,7 @@ from .imagine import PathStream
 from .policy import Stream
 from .rhythm import Rhythm
 
-LIVE = ("single", "stream", "full", "joint", "budget")
+LIVE = ("single", "stream", "full", "joint", "budget", "long-mixed", "long-changing")
 PILOTS = {"future": "z3072", "anchored": "ad3072", "ongoing": "ag3072", "no-extra": "ag3072"}
 TWO_WINDOWS = ("ongoing", "no-extra")
 CASES = ("rank", *LIVE, *PILOTS)
@@ -289,7 +289,7 @@ def validate(data, root):
             ):
                 raise ValueError("Invalid path budget or neural call count")
         else:
-            low, high = (1, 1) if not split else (2, 2) if case in ("full", "joint") else (1, 2)
+            low, high = (1, 1) if not split else (2, 2) if live_files.SPECS["r12-" + case]["full"] else (1, 2)
             if "paths" in row or np.any((calls < low) | (calls > high)):
                 raise ValueError("Inconsistent neural call count")
     if data.get("sha256") != fingerprint(data):

@@ -13,6 +13,8 @@ LABELS = {
     "idle": "No commands",
     "fit460": "Fit 460",
     "single": "Single pass",
+    "long-mixed": "Long Mixed",
+    "long-changing": "Long Changing",
     "full": "Stream every packet",
     "stream": "Stream requests",
     "once": "Once per cycle",
