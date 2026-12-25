@@ -57,7 +57,7 @@ class PhysicalFiles(TestCase):
             self.assertFalse(np.intersect1d(earlier.starts, fixed.STARTS).size)
 
     def test_direct_and_parent_matching(self):
-        for k in ("lag", "focus"):
+        for k in fixed.NEW:
             agent = MODELS[fixed.PRESETS[k]].load("frozen", 0)
             self.assertEqual(fixed.direct_file(k, agent), (1240, archive.digest(coverage.path(k, 1240))))
             with self.assertRaises(ValueError):

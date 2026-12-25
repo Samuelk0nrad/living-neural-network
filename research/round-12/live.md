@@ -108,6 +108,18 @@ Choose **Round 12 · Physical practice** in the controller list. These use the f
 
 On the delayed flight above, Focus crashed twice and Lag five times. Their 20-second rewards were −0.309 and −0.746. On the slider, the same pair scored −0.456 and +0.623 in the ten seconds after reversal. These are individual examples. Both aircraft can still crash. Compare how often they recover and how close they get to the moving goal. A zero command already generates thrust. Surviving on its own does not show that the network can steer.
 
+### Longer physical practice
+
+All three use the same parent and network as Lag. The examples below use the first start of the [independent file comparison](physical-fixed-design.md). No training partner runs in the viewer. Changing the delay affects both bodies.
+
+| Experiment | What to watch |
+| --- | --- |
+| [Extended vs Lag · planar flight](http://127.0.0.1:8770/live.html?body=raw_drone&model=r12-extended&reference=r12-lag&seed=1380000&stop=1) | Extended combines a lower learning rate with four times as much practice. |
+| [Preserve vs Extended · delayed flight](http://127.0.0.1:8770/live.html?body=raw_drone&model=r12-preserve&reference=r12-extended&seed=1380000&delay=40&stop=1) | Preserve also tried to match the parent’s earlier commands on familiar worlds. |
+| [Preserve vs Extended · tray](http://127.0.0.1:8770/live.html?body=tray&model=r12-preserve&reference=r12-extended&seed=1380000&stop=1) | Does it still balance the ball? |
+| [Preserve vs Extended · changing goal](http://127.0.0.1:8770/live.html?body=hidden-slide&model=r12-preserve&reference=r12-extended&seed=1380000&stop=1) | The controller gets feedback throughout, including after the goal reverses. |
+| [Varied vs Preserve · planar flight](http://127.0.0.1:8770/live.html?body=raw_drone&model=r12-varied&reference=r12-preserve&seed=1380000&stop=1) | Half the flight groups were replaced with different mechanics. |
+
 ## Development pilots
 
 These are exploratory models trained with seed 1200. Use the last two examples to isolate the effect of allowing extra forecasts with the same weights, sensory rate and motor timing. All three paths run through one set of weights. A path is a copy of part of the hidden state with its own random draw. The paths exchange information. They can converge on similar guesses.

@@ -31,6 +31,9 @@ class HiddenViewer(TestCase):
                 "action-long",
                 "lag",
                 "focus",
+                "extended",
+                "preserve",
+                "varied",
             )
         }
         bodies = {"hidden-" + family for family in ring.FAMILIES}

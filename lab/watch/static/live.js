@@ -111,6 +111,8 @@ const experiments = {
   longFeedback: { body: "hidden-slide", model: "r12-long-mixed", reference: "previous", seed: 1090000, stop: 1 },
   flightTray: { body: "tray", model: "r12-focus", reference: "r12-lag", seed: 1300000, stop: 1 },
   flightGoal: { body: "hidden-slide", model: "r12-focus", reference: "r12-lag", seed: 1300000, stop: 1 },
+  preserveTray: { body: "tray", model: "r12-preserve", reference: "r12-extended", seed: 1380000, stop: 1 },
+  preserveGoal: { body: "hidden-slide", model: "r12-preserve", reference: "r12-extended", seed: 1380000, stop: 1 },
   wheel: { body: "wheel", model: "effect", reference: "original480", seed: 60000, stop: 1 },
   gpu: { body: "rover", model: "gpu", reference: "adaptive", seed: 95000, stop: 1 },
   adaptive: { body: "rover", model: "adaptive", reference: "candidate", seed: 66000, stop: 1 },
