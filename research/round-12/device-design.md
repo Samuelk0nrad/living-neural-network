@@ -83,3 +83,11 @@ Added before fitting any sample-count treatment. The collaborator pointed out th
 Only the learning rate changes within each equal-experience pair of wide batches. This tests the rate component of a square-root scaling rule. We keep the original AdamW moments and epsilon. Success or failure here cannot validate or reject the full scaling prescription. The step count ratio for the first pair is exactly 12.8.
 
 Use all 24 development starts for both tracker and goal changes. Show the previously specified first eight separately so that the effect of this change is visible. The collaborator measured substantial variation between sets of eight starts in the earlier trials. More starts improve the comparison for these files. All schedules still share a single parent, and every comparison on this page is exploratory.
+
+### Does the same recipe keep improving?
+
+The other possibility is that the 1,024-update runs stop too early. Our [earlier CPU pilot](development.md) still showed substantial movement between 1,024 and 4,096 updates of Extended. The independent collaborator suggested a fourfold extension as a check on this limit. We specified this addition after the first two GPU controls, Twin, Swing and Gentle had trained on fit 1240, before inspecting any scores for the new batch-size comparison or training its additional models.
+
+From the same parent and stream, train **one** version of Extended with 16,384 updates, 80 rows, 64 ticks, initial rate .0004, local bound 4 and parameter norm limit .5. Stretch the original cosine schedule to the new duration. This gives 41,943,040 flight ticks and the same number on earlier bodies. Set aside snapshots at 1,024, 2,048, 4,096, 8,192 and 16,384 updates. Score each on the same 24 starts and show the same first-eight check. Record the full path, even if a shorter run looks better.
+
+Compare the two 4,096-update files to see the effect of stretching the rate schedule at equal experience. Compare the next two doublings on the same trajectory, and compare the two full training endpoints. The latter comparison changes experience, optimizer steps and the rate schedule together. Include all eleven bodies and both adaptation checks. These are measurements of one training run. No selection, new deployment or change to the sealed panel follows.
