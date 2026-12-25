@@ -15,6 +15,11 @@ class Rig:
 
     variety = 4
     fast = 1.0
+    attached = False
+
+    def gate(self, hit, rest):
+        """A numerical audit may record or replay the discrete contact decisions."""
+        return hit
 
     def __init__(self, batch, steps, *, lag):
         def draw(lo, hi, width=1):
@@ -120,6 +125,7 @@ class Rig:
             a = a + 0.01 * w
             if k % 2:
                 hit = hit | (p.abs() > self.region).any(dim=1, keepdim=True) | self.angle_hit(a)
+                hit = self.gate(hit, rest)
                 distance = ((p - target).square().sum(1, keepdim=True) + 1e-6).sqrt()
                 reward = reward + 0.5 * torch.where(hit, -1.0, 1.0 - 2.0 * torch.tanh(distance / self.scale))
 
@@ -128,6 +134,10 @@ class Rig:
         remaining = torch.where(stopped, rest - 1, torch.where(hit, self.rest, 0.0))
 
         def advance(x, initial):
+            if self.attached:
+                # The fallen position remains observable until relaunch. Its effect on
+                # later actions through the controller's memory can still be learned.
+                return torch.where(relaunch, 0.0, torch.where(stopped, initial, x))
             # A contact ends this smooth trajectory. A launch is independent
             # of the preceding velocity. The controller still sees the fall.
             moved = torch.where(hit, x.detach(), x)
