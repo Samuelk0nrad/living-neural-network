@@ -15,6 +15,8 @@ ALL = ("parent", *TRAIN)
 FOLLOWUP = ("twin", "swing", "gentle", "extended", "preserve", "varied")
 LONG = ("extended", "preserve", "varied")
 REFINEMENT = ROOT.with_name("refinement")
+RECOVERY = ROOT.with_name("recovery")
+ATTACHED = {"attached": "lag", "attached_focus": "focus"}
 BATCH = 80
 STEPS = 64
 UPDATES = 1024
@@ -24,11 +26,11 @@ PARENT = "long_changing"
 
 
 def path(case, i):
-    if case not in (*ALL, *FOLLOWUP) or i not in FITS:
+    if case not in (*ALL, *FOLLOWUP, *ATTACHED) or i not in FITS:
         raise ValueError("Unknown coverage checkpoint")
     if case == "parent":
         return duration.path(PARENT, i)
-    root = REFINEMENT if case in FOLLOWUP else ROOT
+    root = RECOVERY if case in ATTACHED else REFINEMENT if case in FOLLOWUP else ROOT
     return root / "models" / f"{case}-{i}.npz"
 
 
@@ -40,6 +42,8 @@ def folder(case, i):
 
 
 def setting(case):
+    if case in ATTACHED:
+        return {"case": case, "windows": 4, "version": 3, "attached": True}
     if case in FOLLOWUP:
         return {"case": case, "windows": 4, "version": 2, "preserve": 0.1 if case in ("preserve", "varied") else 0.0}
     if case not in TRAIN:
@@ -53,6 +57,8 @@ def schedule(case, i):
     old = duration.schedule(PARENT, i)
     if case == "parent":
         return old
+    if case in ATTACHED:
+        return schedule(ATTACHED[case], i)
     replay = old.layouts.split(",")
     layouts = []
     for j in (0, 4):
@@ -74,8 +80,15 @@ def model(case, i, *, file=None):
         if file is not None:
             raise ValueError("Use the registered Long Changing file")
         return duration.model(PARENT, i)
+    return snapshot(case, i, schedule(case, i).updates, file or path(case, i))
+
+
+def snapshot(case, i, step, file):
+    """Check a training prefix without letting it substitute for the scheduled endpoint."""
     cfg = schedule(case, i)
-    net, info = policy.load(file or path(case, i))
+    if case == "parent" or step < REPORT or step > cfg.updates or step % REPORT:
+        raise ValueError("Unexpected coverage checkpoint")
+    net, info = policy.load(file)
     history = np.asarray(info["history"])
     src = {
         "seed": i,
@@ -86,13 +99,13 @@ def model(case, i, *, file=None):
     }
     if (
         info["recipe"] != asdict(cfg)
-        or info["step"] != cfg.updates
+        or info["step"] != step
         or info.get("source") != src
         or net.count != 101640
         or any(a.dtype != np.float32 or not np.isfinite(a).all() for a in net.arrays)
-        or history.shape != (cfg.updates // REPORT, 9)
+        or history.shape != (step // REPORT, 9)
         or not np.isfinite(history).all()
-        or not np.array_equal(history[:, 0], np.arange(REPORT, cfg.updates + 1, REPORT))
+        or not np.array_equal(history[:, 0], np.arange(REPORT, step + 1, REPORT))
         or (history[:, 7:] < 0).any()
         or (history[:, 7:] > 1).any()
     ):
@@ -100,8 +113,12 @@ def model(case, i, *, file=None):
     return net
 
 
-def validate(*, followup=False):
+def validate(*, followup=False, recovery=False):
+    if followup and recovery:
+        raise ValueError("Validate one physical practice panel at a time")
     cases, root = (FOLLOWUP, REFINEMENT) if followup else (TRAIN, ROOT)
+    if recovery:
+        cases, root = tuple(ATTACHED), RECOVERY
     inventory = {path(k, i) for i, k in product(FITS, cases)}
     if inventory != set((root / "models").rglob("*.npz")):
         raise ValueError("Unexpected coverage model inventory")
@@ -145,7 +162,7 @@ def fit(case, i, *, resume):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cases", nargs="+", choices=(*TRAIN, *FOLLOWUP), default=TRAIN)
+    parser.add_argument("--cases", nargs="+", choices=(*TRAIN, *FOLLOWUP, *ATTACHED), default=TRAIN)
     parser.add_argument("--fits", nargs="+", type=int, choices=FITS, default=FITS)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()

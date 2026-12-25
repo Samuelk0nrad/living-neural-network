@@ -308,13 +308,13 @@ def main():
     for key in ("evaluate", "replay"):
         mode.add_argument("--" + key, action="store_true")
     parser.add_argument("--resume", action="store_true")
-    parser.add_argument("--refinement", action="store_true", help="Use the separately registered refinement panel")
+    coverage_eval.panel_options(parser)
     parser.add_argument("--fits", nargs="+", type=int, choices=FITS, default=FITS)
     parser.add_argument("--jobs", type=int, default=6)
     args = parser.parse_args()
     if args.jobs < 1 or len(args.fits) != len(set(args.fits)) or (args.replay and args.resume):
         parser.error("Use positive jobs, distinct fits and --resume only with --evaluate")
-    plan = REFINEMENT if args.refinement else PLAN
+    plan = coverage_eval.selected_plan(args)
     with ProcessPoolExecutor(args.jobs) as pool:
         for i in args.fits:
             collect(pool, i, resume=args.resume, replay=args.replay, plan=plan)

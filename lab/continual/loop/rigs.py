@@ -164,6 +164,8 @@ class Windows:
         self.case = setting["case"]
         if setting != coverage.setting(self.case) or cfg.clock != "online" or cfg.variety != 12:
             raise ValueError("Unexpected coverage continuation")
+        self.attached = setting.get("attached", False)
+        self.case = coverage.ATTACHED.get(self.case, self.case)
         self.strength = setting.get("preserve", 0.0)
         if bool(self.strength) != (parent is not None):
             raise ValueError("Retention requires exactly one frozen reference during training")
@@ -194,6 +196,7 @@ class Windows:
             raise ValueError("Incompatible rig layout")
         if j % 4 == 0:
             self.rig = self._mechanism(j)(cfg.batch, cfg.steps, lag=self.case in ("lag", "focus", *coverage.FOLLOWUP))
+            self.rig.attached = self.attached
             self.entry = None
         elif self.last != j - 1 or self.rig is None:
             raise ValueError("Missing previous coverage window")

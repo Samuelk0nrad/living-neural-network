@@ -42,11 +42,14 @@ class _Plan:
             return coverage.ROOT
         if self == REFINEMENT:
             return coverage.REFINEMENT
+        if self == RECOVERY:
+            return coverage.RECOVERY
         raise ValueError("Unregistered coverage panel")
 
 
 PLAN = _Plan()
 REFINEMENT = _Plan("refinement", 1400000, ("parent", "lag", "focus", *coverage.FOLLOWUP))
+RECOVERY = _Plan("recovery", 1430000, ("parent", "lag", "focus", *coverage.ATTACHED))
 FITS = coverage.FITS
 CASES = PLAN.cases
 ANCHORS = {"zero": streaming.MAIN, "expert": anchors.EXPERTS}
@@ -177,19 +180,29 @@ def validate(plan=PLAN):
     return {str(p.relative_to(cohort.FOLDER)): archive.digest(p) for p in sorted(files)}
 
 
+def panel_options(parser):
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--refinement", action="store_true", help="Use the separately registered refinement panel")
+    group.add_argument("--recovery", action="store_true", help="Compare the derivative of observations after a fall")
+
+
+def selected_plan(args):
+    return RECOVERY if args.recovery else REFINEMENT if args.refinement else PLAN
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     for k in ("evaluate", "replay"):
         mode.add_argument("--" + k, action="store_true")
     parser.add_argument("--resume", action="store_true")
-    parser.add_argument("--refinement", action="store_true", help="Use the separately registered refinement panel")
+    panel_options(parser)
     parser.add_argument("--fits", nargs="+", type=int, choices=FITS, default=FITS)
     parser.add_argument("--jobs", type=int, default=6)
     args = parser.parse_args()
     if args.jobs < 1 or len(args.fits) != len(set(args.fits)) or (args.replay and args.resume):
         parser.error("Use positive jobs, distinct fits and --resume only with --evaluate")
-    plan = REFINEMENT if args.refinement else PLAN
+    plan = selected_plan(args)
     with ProcessPoolExecutor(args.jobs) as pool:
         for i in args.fits:
             collect(pool, i, resume=args.resume, replay=args.replay, plan=plan)
