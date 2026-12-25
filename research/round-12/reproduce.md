@@ -76,6 +76,10 @@ This is much slower than checking the saved evidence. The first command is a man
 "$py" -W error -m "$r.flight" --changing --replay --jobs 4
 "$py" -W error -m "$r.change_starts" --replay --jobs 4
 "$py" -W error -m "$r.blind_panel" --replay --jobs 6
+"$py" -W error -m "$r.demo_selection" --verify
+"$py" -W error -m "$r.demo_trials" --development reference original reordered persistent long_1240 long_1241 long_1242 long_1243 --replay --jobs 3
+"$py" -W error -m "$r.demo_trials" --rehearsal --replay --jobs 3
+"$py" -W error -m "$r.demo_blind" --replay --jobs 3
 "$py" -W error -m "$r.flight" --replay --jobs 4
 "$py" -W error -m "$r.motor_noise" --replay --jobs 8
 "$py" -W error -m "$r.numerics" --replay --jobs 8
@@ -292,8 +296,9 @@ The [independent panel](blind-design.md) is bound to the exact weights, protocol
 "$gpu" -u -m "$r.coverage" --resume --cases reversed alternating blended split ramped matched_sum
 "$gpu" -u -m "$r.coverage" --resume --cases rewire flips both_changes quiet fixed_offset new_offset
 "$gpu" -u -m "$r.batch_scale" --train --resume
-"$gpu" -u -m "$r.flight_budget" --resume --fits 1241 1242 1243
-"$gpu" -u -m "$r.flight_budget" --resume --fits 1244 1245 1246
+"$gpu" -u -m "$r.flight_budget" --resume --fits 1241 1242
+"$gpu" -u -m "$r.flight_budget" --resume --fits 1243 1244
+"$gpu" -u -m "$r.flight_budget" --resume --fits 1245 1246
 "$gpu" -u -m "$r.flight_budget" --resume --fits 1247 1248
 "$gpu" -u -m "$r.long_wiring" --train --resume
 "$gpu" -u -m "$r.volatility" --train --resume
@@ -426,3 +431,32 @@ For the physical schedules that use complete batches, the [parallel command](../
 ```
 
 All controllers keep their original 80 lives per batch. Only independent full batches can be packed this way. Split and Blended still run individually through `coverage`. Within Preserve and Varied each controller sees only its own original reference. The reference stays frozen even after a restart. The two verification commands leave the study files unchanged.
+
+## Research selection of one frozen network
+
+The modules named `demo_*` implement the [version-one selection protocol](demo-design.md). They evaluate the research file. They do not run a presentation or change the live default. The release archive should use the read-only verification and replay commands above. Both the training decision and the file selection are write-once records. Fresh starts and the two hidden tasks cannot select the weights.
+
+To reproduce the **original training procedure** in an independent pre-selection checkout, use the same Long Changing parents and the 16,384-update Both changes file from the commands above. The additional pilots group the eight ordinary layouts into consecutive groups of four. One also continues the physical and recurrent state across those windows. The command that chooses between them sees only the original 24 development starts. It decides whether single-wire practice is needed before starting the four longer continuations.
+
+```sh
+"$gpu" -u -m "$r.demo_training" --pilot reordered --resume
+"$gpu" -u -m "$r.demo_training" --pilot persistent --resume
+"$py" -W error -m "$r.demo_trials" --development reference original reordered persistent --resume --jobs 3
+"$py" -W error -m "$r.demo_trials" --development reference original reordered persistent --replay --jobs 3
+"$py" -W error -m "$r.demo_selection" --recipe
+"$gpu" -u -m "$r.demo_training" --final 1240 1241 --resume
+"$gpu" -u -m "$r.demo_training" --final 1242 1243 --resume
+"$py" -W error -m "$r.demo_trials" --development long_1240 long_1241 long_1242 long_1243 --resume --jobs 3
+"$py" -W error -m "$r.demo_trials" --development long_1240 long_1241 long_1242 long_1243 --replay --jobs 3
+```
+
+For the original decision, the evaluator first committed all the inputs and code. Only then could it create the selection with `"$py" -W error -m "$r.demo_selection" --freeze "$(git rev-parse HEAD)"`. It checks the current commit, clean sources, weights, recipes and development data. The selection binds the exact file and inference settings. The independently supplied source must still be absent. Commit this receipt and the main panel separately from the hidden measurements. Once the source has been disclosed, another experiment needs different hidden mechanisms to be blind.
+
+Score the 96 new starts with `"$py" -W error -m "$r.demo_trials" --rehearsal --resume --jobs 3`. Use `"$py" -W error -m "$r.demo_blind" --resume --jobs 3` after the original panel measurement. Both commands have a separate replay mode, shown above. The trial code checks split timing and control histories. The independent hidden-body measurement checks matching initial readings against the original 19 entries. Its checkpoint is fixed across all twelve blocks.
+
+For small independent checks of scheduling, restarts and scope of motor changes on the study device, run the opt-in tests below. They compare grouped training to separate optimizers on small workloads. This does not guarantee bit-for-bit identity of a new 65,536-update training run across devices or software versions.
+
+```sh
+LAB_CUDA_WINDOWS_TESTS=1 "$gpu" -W error -m unittest lab.tests.test_loop_ordinary_life.DeviceReplay
+"$py" -W error -m unittest lab.tests.test_loop_demo lab.tests.test_loop_demo_feedback lab.tests.test_loop_blind_panel
+```
