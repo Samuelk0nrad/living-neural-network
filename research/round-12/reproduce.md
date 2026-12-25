@@ -59,6 +59,9 @@ This is much slower than checking the saved evidence. The first command is a man
 "$py" -W error -m "$r.coverage_eval" --replay --jobs 6
 "$py" -W error -m "$r.coverage_eval" --refinement --replay --jobs 6
 "$py" -W error -m "$r.flight" --refinement --replay --jobs 4
+"$py" -W error -m "$r.coverage_curves" --replay --jobs 4
+"$py" -W error -m "$r.coverage_eval" --recovery --replay --jobs 6
+"$py" -W error -m "$r.flight" --recovery --replay --jobs 4
 "$py" -W error -m "$r.blind_panel" --replay --jobs 6
 "$py" -W error -m "$r.flight" --replay --jobs 4
 "$py" -W error -m "$r.motor_noise" --replay --jobs 8
@@ -91,7 +94,7 @@ done
 
 Use `--part control` for the original three studies, `--part timing` for the allocation and schedule exchange tests or `--part goals` for the hidden goal study. The replay interface uses block numbers 1240–1251 throughout. For example, `--part goals --fits 1240` selects independent parent 201260. The utility program itself expects the actual parent numbers 201260–201271. Each 20-second visit has 250 intervals of 80 ms. A full-rate controller can act twice in each interval. Exact schedules, file identities and labels must agree. Floating-point comparisons use an absolute tolerance of 1e-8 with no relative tolerance. Running on another numerical stack can yield different trajectories.
 
-[Shortlist errors](shortlist-design.md) and [self-estimation](assessment-design.md) are derived from the same complete action trials. Rebuilding the report checks them against the original action measurements. The [purpose comparison](purposes-design.md) uses the goal study's original fit numbers. The [one-step teaching test](teaching-design.md) uses 1240–1251. First [set up the training environment and the gpu variable](#train-from-scratch-or-replay-every-development-test). The first two commands repeat the teaching and horizon optimizers on three CPU workers and check the temporary copies. The next three replay the [local motor derivatives](actor-design.md), [duration effects](time-credit-design.md) and [request gradients](depth-audit-design.md). The last two commands check every 2.56-second prefix, the continued visits in the [same training worlds](practice-length-design.md) and the [later reading intervention](later-readings.md). These commands preserve the saved models.
+[Shortlist errors](shortlist-design.md) and [self-estimation](assessment-design.md) are derived from the same complete action trials. Rebuilding the report checks them against the original action measurements. The [purpose comparison](purposes-design.md) uses the goal study's original fit numbers. The [one-step teaching test](teaching-design.md) uses 1240–1251. First [set up the training environment and the gpu variable](#train-from-scratch-or-replay-every-development-test). The first two commands repeat the teaching and horizon optimizers on three CPU workers and check the temporary copies. The next three replay the [local motor derivatives](actor-design.md), [duration effects](time-credit-design.md) and [request gradients](depth-audit-design.md). The next two commands check every 2.56-second prefix, the continued visits in the [same training worlds](practice-length-design.md) and the [later reading intervention](later-readings.md). The final two repeat the order and fall diagnostics on CPU. These commands preserve the saved models.
 
 ```sh
 "$gpu" -u -m "$r.teaching" --retrain --jobs 3
@@ -101,6 +104,8 @@ CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --retrain --jobs 3
 "$gpu" -u -m "$r.depth_audit" --replay --jobs 2
 "$gpu" -u -m "$r.practice_length" --replay
 "$gpu" -u -m "$r.later_readings" --replay
+"$gpu" -u -m "$r.practice_order" --replay
+"$gpu" -u -m "$r.fall_audit" --replay --jobs 2
 ```
 
 ## Replay the external simulator
@@ -172,6 +177,8 @@ Run [physical coverage](coverage-design.md) after the frequency comparison. Its 
 
 The [six refinements](refinement-design.md) continue the same parents in separate `refinement` and `refinement-transfer` directories. Start with empty copies of these two directories when rebuilding. The order of the four CPU workers does not define the curriculum. The Varied schedule changes mechanisms at life boundaries and never changes the history of the ordinary practice draws. Preserve and Varied take the frozen reference from the original parent before restoring an interrupted student.
 
+The [recovery comparison](recovery-design.md) uses the Lag and Focus data streams and two new training runs per fit. Keep the 1240 training checkpoints for the six original continuations, Extended and Preserve through the first run of `coverage_curves --evaluate`. It copies the required intermediate files into `coverage-curves/models` before scoring. The portable replay needs no training cache. The [order check](../../lab/continual/loop/practice_order.py) reruns the first 32 optimizer steps and paired comparison branches on CPU. The [derivative check](../../lab/continual/loop/fall_audit.py) uses a separate double-precision simulation. Both require the training environment but no GPU.
+
 The [independent panel](blind-design.md) is bound to the exact weights, protocol, and held-out source code. Replaying a released panel requires no key. The command above verifies the commitment before running either body. The original blind procedure requires `blind_panel --freeze` before the evaluator receives the body source, followed by a public commit of the list and only then release of the source. Never replace that list for a new model. A subsequent run on the same bodies is an open evaluation.
 
 ```sh
@@ -193,6 +200,7 @@ The [independent panel](blind-design.md) is bound to the exact weights, protocol
 "$gpu" -u -m "$r.duration" --train --resume --frequency
 "$gpu" -u -m "$r.coverage" --resume
 "$gpu" -u -m "$r.coverage" --resume --cases twin swing gentle extended preserve varied
+"$gpu" -u -m "$r.coverage" --resume --cases attached attached_focus
 "$gpu" -u -m "$r.volatility" --train --resume
 "$gpu" -u -m "$r.teaching" --train --resume --jobs 3
 CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --train --resume --jobs 3
@@ -237,6 +245,11 @@ done
 "$py" -u -m "$r.flight" --evaluate --resume --jobs 4
 "$py" -u -m "$r.coverage_eval" --refinement --evaluate --resume --jobs 6
 "$py" -u -m "$r.flight" --refinement --evaluate --resume --jobs 4
+"$py" -u -m "$r.coverage_curves" --evaluate --jobs 4
+"$gpu" -u -m "$r.practice_order" --collect
+"$gpu" -u -m "$r.fall_audit" --evaluate --resume --jobs 2
+"$py" -u -m "$r.coverage_eval" --recovery --evaluate --resume --jobs 6
+"$py" -u -m "$r.flight" --recovery --evaluate --resume --jobs 4
 for group in $series; do
   "$gpu" -u -m "$r.consequence" --series "$group" --evaluate --resume --jobs 6
 done

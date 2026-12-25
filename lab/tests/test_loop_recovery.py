@@ -83,3 +83,40 @@ class Recovery(TestCase):
                     for key, x in vars(before).items():
                         if torch.is_tensor(x):
                             self.assertTrue(torch.equal(x, getattr(after, key)), key)
+
+    def test_paired_families_use_own_control_and_keep_all_delays(self):
+        from lab.continual.loop import archive
+        from lab.continual.loop import recovery_results as r
+
+        plan = r.PLAN
+        data = {k: np.zeros((12, *shape)) for k, shape in coverage_eval.shapes(plan=plan).items()}
+        air = np.zeros((12, *flight.shapes(plan=plan)["values"]))
+        air[..., 3:5] = np.array([1000, 3000])[None, :, None]
+        air[..., 2] = [20, 60]
+        v = data["values"]
+        body = archive.BODIES.index("raw_drone")
+        i = plan.cases.index
+        v[:, i("lag"), body, ..., 0] = 0.1
+        v[:, i("attached"), body, 1, :, 0] = 0.7
+        v[:, i("focus"), body, ..., 0] = 0.4
+        v[:, i("attached_focus"), body, ..., 0] = 0.2
+        v[:, i("lag"), archive.BODIES.index("tray"), ..., 0] = 0.6
+        data["lag"][:, :, :, 1, :, 0] = v[:, :, :7, 0, :, 0].swapaxes(2, 3)
+        data["reversal"][:, i("attached"), :, :, 0, 2] = 0.34
+        s = r.summarize(data, air)
+        self.assertEqual(len(s["tests"]), 2)
+        self.assertTrue(s["tests"]["attached"]["passed"])
+        self.assertFalse(s["tests"]["attached_focus"]["passed"])
+        self.assertAlmostEqual(s["tests"]["attached"]["gain"], 0.25)
+        self.assertAlmostEqual(s["tests"]["attached_focus"]["gain"], -0.2)
+        self.assertAlmostEqual(s["changes"]["attached"]["reversal"]["gain"], 0.34)
+        self.assertEqual(s["below"]["attached"], ["tray"])
+        self.assertEqual(s["below"]["attached_focus"], [])
+        self.assertEqual(s["flight"]["attached_focus"]["40_60"]["free"], 96)
+        rendered = r.results(s)
+        self.assertIn("Attached Focus − Focus", rendered)
+        self.assertIn("1 of two", rendered)
+        with self.assertRaises(ValueError):
+            r.summarize(data, air[:11])
+        with self.assertRaises(ValueError):
+            r.summarize(data | {"values": v[:, 1:]}, air)

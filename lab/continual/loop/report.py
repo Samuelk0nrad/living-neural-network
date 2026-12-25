@@ -17,6 +17,7 @@ from . import (
     consequence,
     continuity,
     coverage,
+    coverage_curves,
     coverage_eval,
     coverage_results,
     coverage_transfer,
@@ -33,6 +34,7 @@ from . import (
     exchange,
     exposure,
     external,
+    fall_audit,
     findings,
     flight,
     flight_results,
@@ -53,9 +55,11 @@ from . import (
     physical_fixed,
     post,
     practice_length,
+    practice_order,
     pretraining,
     private_timing,
     purposes,
+    recovery_results,
     refinement_results,
     refit,
     request_value,
@@ -134,6 +138,12 @@ def manifest():
     identities.update(coverage_eval.validate(plan=coverage_eval.REFINEMENT))
     identities.update(coverage_transfer.validate(refinement=True))
     identities.update(flight.validate(plan=coverage_eval.REFINEMENT))
+    identities.update(coverage_curves.validate())
+    identities.update(practice_order.validate())
+    identities.update(fall_audit.validate())
+    identities.update(coverage.validate(recovery=True))
+    identities.update(coverage_eval.validate(plan=coverage_eval.RECOVERY))
+    identities.update(flight.validate(plan=coverage_eval.RECOVERY))
     identities.update(blind_panel.validate())
     identities.update(followthrough.validate())
     identities.update(between.validate())
@@ -664,6 +674,17 @@ def dashboard(r, x, times, metadata):
         report["blind"] = r["blind"]
     if "physical_fixed" in r:
         report["physical_fixed"] = physical_files_chart(r["physical_fixed"])
+    if "recovery" in r:
+        study = r["recovery"]
+        report["recovery"] = {
+            "tests": study["tests"],
+            "means": study["means"],
+            "below": study["below"],
+            "labels": study["labels"],
+            "derivative": r["fall_audit"]["records"]["pooled"],
+            "order": r["practice_order"],
+            "curves": r["coverage_curves"],
+        }
     if "installed" in r:
         current = r["installed"]
         report["installed"] = {
@@ -834,6 +855,10 @@ def publish(*, check):
     r["flight"] = flight_results.summary(r["coverage"])
     r["refinement_transfer"] = coverage_transfer.summary(refinement=True)
     r["refinement"] = refinement_results.summary(r["refinement_transfer"])
+    r["coverage_curves"] = coverage_curves.summary()
+    r["practice_order"] = practice_order.summary()
+    r["fall_audit"] = fall_audit.summary()
+    r["recovery"] = recovery_results.summary()
     r["blind"] = blind_results.summary()
     r["followthrough"] = followthrough.summary()
     r["between"] = between.summary()
@@ -901,6 +926,10 @@ def publish(*, check):
         ("flight.md", flight_results.results(r["flight"])),
         ("refinement.md", refinement_results.results(r["refinement"])),
         ("refinement-transfer.md", coverage_transfer.results(r["refinement_transfer"], refinement=True)),
+        ("coverage-curves.md", coverage_curves.results(r["coverage_curves"])),
+        ("practice-order.md", practice_order.results(r["practice_order"])),
+        ("fall-audit.md", fall_audit.results(r["fall_audit"])),
+        ("recovery.md", recovery_results.results(r["recovery"])),
         ("blind.md", blind_results.results(r["blind"])),
         ("followthrough.md", tables.followthrough_results(r["followthrough"])),
         ("between.md", tables.between_results(r["between"])),

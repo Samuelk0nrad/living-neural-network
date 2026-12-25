@@ -136,3 +136,27 @@ The [next set of papers](research.md#what-if-a-model-gets-the-easy-comparisons-r
 * **The previous transfer test changed too much at once.** [Vary only the reward formula](purposes-design.md) on the same initial conditions. Several different responses could still arise from local feedback. A general understanding of a task would need additional evidence.
 
 The [new timing intervention](silent-value-design.md) uses the same idea of paired worlds to ask about computation. Here the initial command is immutable. Further internal work can affect only subsequent decisions. The network receives neither the unchosen outcomes nor a rule for when to think.
+
+## 20. Does a single intermediate set of weights keep both abilities?
+
+One [physical practice](coverage-design.md) screen used Long Changing 1240 and the Lag and Focus endpoints from that parent. Test starts were the 24 development starts 1280000–1280023. We made a new set of weights once for each row by taking (1 − fraction) × parent + fraction × final for all four weight and bias arrays in single precision. No branch or mixture exists in the network at execution. Each visit uses the full clock for 20 seconds. Earlier skills average the immediate and delayed conditions.
+
+| End file | Fraction | Clear at 0 ms | Clear at 40 ms | Flight 0 ms | Flight 40 ms | Polar | Arm | Tray |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Parent | 0 | 0 | 0 | −.854 | −.855 | .853 | .329 | .672 |
+| Focus | .25 | 0 | 0 | −.818 | −.840 | .860 | .274 | .629 |
+| Focus | .50 | 1 | 0 | −.578 | −.745 | .840 | .225 | .514 |
+| Focus | .75 | 3 | 0 | −.248 | −.547 | .676 | .093 | .401 |
+| Focus | 1 | 10 | 4 | −.044 | −.349 | .485 | −.109 | −.036 |
+| Lag | .25 | 0 | 0 | −.842 | −.833 | .861 | .292 | .638 |
+| Lag | .50 | 0 | 0 | −.731 | −.806 | .802 | .305 | .552 |
+| Lag | .75 | 1 | 0 | −.681 | −.784 | .774 | .344 | .410 |
+| Lag | 1 | 1 | 0 | −.568 | −.746 | .704 | .287 | .349 |
+
+The parent values matched exactly for both calculations. Intermediate Focus weights recover some earlier skills but lose most clear flights. None of the interior points completed a delayed flight without crashing. The weights tested here came from a common initialization. Mixing independently trained networks would change the experiment. No interpolation entered the live or sealed panel.
+
+## 21. When does flight begin to improve?
+
+The same 24 starts exposed a different tradeoff over time. Extending Lag to 4,096 updates with a lower initial rate brought planar reward from −.625 and −.773 at update 1,024 to −.327 and −.552 at the end. Clear flights went from one and zero to four and two. Polar, arm and tray scored .748, .317 and .453 at the end. The parent scored .853, .329 and .672. The learning rate changed throughout, and the number of clear flights sometimes decreased even while mean reward improved.
+
+The [rehearsal comparison](refinement-design.md) changes the training loss to retain familiar commands. We use the scheduled end of every method regardless of how its intermediate values look. The [reproduction guide](reproduce.md) explains how to replay the intermediate controllers. All repeated checks here are exploratory.

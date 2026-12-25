@@ -66,18 +66,21 @@ def endpoints(rows, goals):
     return scores
 
 
-def summarize(data):
-    expected = trials.shapes()
+def matched_rows(data, plan):
+    expected = trials.shapes(plan=plan)
     if set(data) != set(expected) or any(
         arr.shape != (len(coverage.FITS), *expected[k]) or arr.dtype != np.float64 or not np.isfinite(arr).all()
         for k, arr in data.items()
     ):
         raise ValueError("Expected complete paired native coverage measurements")
-    rows = dict(zip(trials.CASES, data["values"].swapaxes(0, 1), strict=True))
-    signals = guards.signals(
-        trials.CASES, rows, *(data[k].swapaxes(0, 1) for k in ("lag", "switch", "goals", "moving"))
-    )
-    goals = dict(zip(trials.CASES, data["reversal"].mean((2, 3)).swapaxes(0, 1), strict=True))
+    rows = dict(zip(plan.cases, data["values"].swapaxes(0, 1), strict=True))
+    signals = guards.signals(plan.cases, rows, *(data[k].swapaxes(0, 1) for k in ("lag", "switch", "goals", "moving")))
+    goals = dict(zip(plan.cases, data["reversal"].mean((2, 3)).swapaxes(0, 1), strict=True))
+    return rows, signals, goals
+
+
+def summarize(data):
+    rows, signals, goals = matched_rows(data, trials.PLAN)
     scores = endpoints(rows, goals)
     tests = statistics.family(
         {k: statistics.effect(scores[a][field], scores[b][field]) for k, (field, a, b, _) in HYPOTHESES.items()}

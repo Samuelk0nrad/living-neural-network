@@ -11,7 +11,6 @@ from . import (
     coverage_transfer,
     flight,
     flight_results,
-    guards,
     statistics,
 )
 from . import coverage_eval as trials
@@ -83,33 +82,28 @@ def protections(rows, zero):
     return out
 
 
-def summarize(data, airborne, transfer):
-    plan = trials.REFINEMENT
-    expected = trials.shapes(plan=plan)
-    if set(data) != set(expected) or any(
-        values.shape != (len(cohort.FITS), *expected[k]) or values.dtype != np.float64 or not np.isfinite(values).all()
-        for k, values in data.items()
-    ):
-        raise ValueError("Expected complete paired native follow-up")
+def flight_table(airborne, plan):
     if airborne.shape != (len(cohort.FITS), *flight.shapes(plan=plan)["values"]) or not np.isfinite(airborne).all():
         raise ValueError("Expected complete flight follow-up")
-    rows = dict(zip(plan.cases, data["values"].swapaxes(0, 1), strict=True))
-    signals = guards.signals(plan.cases, rows, *(data[k].swapaxes(0, 1) for k in ("lag", "switch", "goals", "moving")))
-    goals = dict(zip(plan.cases, data["reversal"].mean((2, 3)).swapaxes(0, 1), strict=True))
-    scores, tests = paired(rows, goals, transfer)
-    comparisons = [(k, "parent") for k in plan.learned if k != "parent"]
-    comparisons.extend((a, b) for _, a, b, _ in HYPOTHESES.values())
-    contrasts = {
-        f"{k}-{ref}": {m: statistics.effect(v, scores[ref][m]) for m, v in scores[k].items()}
-        for k, ref in dict.fromkeys(comparisons)
-    }
-    flights = {
+    return {
         k: {
             f"{d}_{w}": flight_results.aggregate(airborne[:, j, di, :, wi])
             for di, d in enumerate(archive.DELAYS)
             for wi, w in enumerate(flight.WINDOWS)
         }
         for j, k in enumerate(flight.cases(plan=plan))
+    }
+
+
+def summarize(data, airborne, transfer):
+    plan = trials.REFINEMENT
+    rows, signals, goals = original.matched_rows(data, plan)
+    scores, tests = paired(rows, goals, transfer)
+    comparisons = [(k, "parent") for k in plan.learned if k != "parent"]
+    comparisons.extend((a, b) for _, a, b, _ in HYPOTHESES.values())
+    contrasts = {
+        f"{k}-{ref}": {m: statistics.effect(v, scores[ref][m]) for m, v in scores[k].items()}
+        for k, ref in dict.fromkeys(comparisons)
     }
     return {
         "labels": {k: names(k) for k in (*plan.cases, *trials.ANCHORS, "hover")},
@@ -124,7 +118,7 @@ def summarize(data, airborne, transfer):
         "guards": statistics.safety(rows, signals, plan.learned),
         "panels": original.panel(rows, {k: data[k] for k in plan.anchors}, anchors=plan.anchors),
         "protections": protections(rows, data["zero"]),
-        "flight": flights,
+        "flight": flight_table(airborne, plan),
     }
 
 
