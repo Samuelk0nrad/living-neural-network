@@ -35,11 +35,19 @@ DESIGNS = {
     "medium_clip": (320, 1024, 0.0007, 4.0, 0.25),
     "medium": (320, 1024, 0.0004, 4.0, 0.5),
     "medium_scaled": (320, 1024, 0.0004 * math.sqrt(320 / 80), 4.0, 0.5),
+    "long_run": (80, 16384, 0.0004, 4.0, 0.5),
 }
-CASES = ("parent", "gpu_lag", "extended", *DESIGNS)
+MILESTONES = {f"step_{n}": n for n in (1024, 2048, 4096, 8192)}
+TRAJECTORY = (*MILESTONES, "long_run")
+ENDPOINTS = ("gentle", "extended", "long_run")
+CASES = ("parent", "gpu_lag", "gentle", "extended", *(k for k in DESIGNS if k != "long_run"), *TRAJECTORY)
+# The 1,024-step Gentle endpoint precedes per-layout recording. Milestones
+# share a single stream of optimizer records with their final checkpoint.
+CLIPPED = ("gpu_lag", "extended", *DESIGNS)
 NAMES = {
     "parent": "Long Changing",
     "gpu_lag": "Lag",
+    "gentle": "Gentle",
     "extended": "Extended",
     "equal_ticks": "1,024 rows, equal ticks",
     "equal_scaled": "1,024 rows, equal ticks and scaled rate",
@@ -51,6 +59,8 @@ NAMES = {
     "medium_clip": "320 rows, scaled clip",
     "medium": "320 rows, lower rate",
     "medium_scaled": "320 rows, scaled rate",
+    **{k: f"Step {n:,} of 16,384" for k, n in MILESTONES.items()},
+    "long_run": "16,384 updates",
 }
 REPORT = 16
 
@@ -58,6 +68,8 @@ REPORT = 16
 def schedule(case):
     if case not in CASES:
         raise ValueError("Unregistered sample count")
+    if case in MILESTONES:
+        return schedule("long_run")
     if case not in DESIGNS:
         return coverage.schedule(case, FIT)
     b, n, rate, local, _ = DESIGNS[case]
@@ -68,36 +80,46 @@ def limit(case):
     return DESIGNS[case][-1] if case in DESIGNS else 0.5
 
 
+def setting(case):
+    return coverage.setting("extended" if case in TRAJECTORY else "lag")
+
+
 def path(case):
     schedule(case)
-    if case in DESIGNS:
+    if case in DESIGNS or case in MILESTONES:
         return ROOT / "models" / f"{case}-{FIT}.npz"
     return coverage.path(case, FIT)
 
 
 def folder(case):
+    if case in MILESTONES:
+        return folder("long_run")
     if case in DESIGNS:
         return cohort.TRAIN / f"batch-scale-{case}-{FIT}"
     return coverage.folder(case, FIT)
 
 
 def interval(case):
+    if case in TRAJECTORY:
+        return coverage.REPORT
     return REPORT if case in DESIGNS else coverage.REPORT
 
 
 def model(case, *, file=None):
-    if case not in DESIGNS:
+    if case not in DESIGNS and case not in MILESTONES:
         if case not in CASES or file is not None:
             raise ValueError("Use the registered comparison files")
         return coverage.model(case, FIT)
     cfg = schedule(case)
+    step = MILESTONES.get(case, cfg.updates)
+    every = interval(case)
     net, info = policy.load(file or path(case))
     history = np.asarray(info["history"])
     src = {
         "seed": FIT,
         "step": coverage.schedule("parent", FIT).updates,
         "sha256": archive.digest(path("parent")),
-        "coverage": coverage.setting("lag"),
+        "coverage": setting(case),
         "threads": 1,
         "execution": coverage.EXECUTION,
     }
@@ -105,12 +127,12 @@ def model(case, *, file=None):
         src["norm_limit"] = limit(case)
     if (
         info["recipe"] != asdict(cfg)
-        or info["step"] != cfg.updates
+        or info["step"] != step
         or info.get("source") != src
         or net.count != 101640
-        or history.shape != (cfg.updates // REPORT, 9)
+        or history.shape != (step // every, 9)
         or not np.isfinite(history).all()
-        or not np.array_equal(history[:, 0], np.arange(REPORT, cfg.updates + 1, REPORT))
+        or not np.array_equal(history[:, 0], np.arange(every, step + 1, every))
     ):
         raise ValueError("Mismatched batch size, clipping, parent or endpoint")
     return net
@@ -136,11 +158,11 @@ def fit(case, *, resume):
             work,
             device="cuda",
             graph=True,
-            report=REPORT,
+            report=interval(case),
             initial=path("parent"),
             resume=resume,
             record_clipping=True,
-            coverage=coverage.setting("lag"),
+            coverage=setting(case),
             record_limits=True,
             norm_limit=limit(case),
         )
@@ -149,6 +171,13 @@ def fit(case, *, resume):
         model(case, file=last)
         development.copy_once(last, dest)
     model(case)
+    if case == "long_run":
+        for key, step in MILESTONES.items():
+            if not path(key).exists():
+                source = work / f"step-{step}.npz"
+                model(key, file=source)
+                development.copy_once(source, path(key))
+            model(key)
     print("Verified sample count", case, flush=True)
 
 
@@ -184,14 +213,16 @@ def metadata():
         "families": guards.ring.FAMILIES,
         "feedback": preference.FEEDBACK,
         "windows": preference.WINDOWS,
-        "limits": [limit(k) for k in CASES[1:]],
+        "limits": [limit(k) for k in CLIPPED],
+        "clip_cases": CLIPPED,
+        "steps": [MILESTONES.get(k, schedule(k).updates) for k in CASES[1:]],
         "norm_fields": ["unclipped", "multiplier"],
     }
 
 
 def check(data):
     meta = metadata()
-    keys = {"values", "tracker", "goals", *meta, *("norms_" + k for k in CASES[1:])}
+    keys = {"values", "tracker", "goals", *meta, *("norms_" + k for k in CLIPPED)}
     if set(data) != keys or any(not np.array_equal(data[k], v) for k, v in meta.items()):
         raise ValueError("Sample-count inventory, inputs or sources changed")
     curves.check(data["values"], CASES)
@@ -202,8 +233,12 @@ def check(data):
             raise ValueError("Unexpected reversal data")
     if not np.array_equal(data["goals"][..., 0, 0], data["goals"][..., 1, 0]):
         raise ValueError("Changed the pre-reversal history")
-    for k in CASES[1:]:
+    for k in CLIPPED:
         validate_limits(data["norms_" + k], k, policy.load(path(k))[1]["history"])
+    final = policy.load(path("long_run"))[1]["history"]
+    for k, step in MILESTONES.items():
+        if policy.load(path(k))[1]["history"] != final[: step // interval(k)]:
+            raise ValueError("Intermediate file has a different training history")
 
 
 def read():
@@ -241,7 +276,7 @@ def collect(jobs, *, replay):
             values.append(rows)
             motors.append(tracker)
             goals.append(np.stack(reversal, axis=1))
-            if case != "parent":
+            if case in CLIPPED:
                 key = "norms_" + case
                 # These are optimizer records, not quantities inferred during a visit.
                 data[key] = old[key] if replay else limits(case)
@@ -256,7 +291,7 @@ def collect(jobs, *, replay):
 
 
 def validate():
-    inventory = {FILE, *(path(k) for k in DESIGNS)}
+    inventory = {FILE, *(path(k) for k in (*DESIGNS, *MILESTONES))}
     if set(ROOT.rglob("*.npz")) != inventory:
         raise ValueError("Different sample-count archive")
     for k in CASES:
@@ -288,6 +323,16 @@ def clip_summary(case, norms):
     return result
 
 
+def flight_budget(new, reference):
+    """Resample starts, preserving pairs of delays and controllers."""
+    if new.shape != reference.shape or new.shape != (2, 24):
+        raise ValueError("Each flight file must have two delays and 24 matched starts")
+    diff = (new - reference).mean(axis=0)
+    idx = np.random.default_rng(1281600).integers(24, size=(20000, 24))
+    low, high = np.quantile(diff[idx].mean(axis=1), [0.025, 0.975])
+    return {"gain": float(diff.mean()), "low": float(low), "high": float(high), "by_start": diff.tolist()}
+
+
 def summary():
     d = read()
     rows = {}
@@ -311,15 +356,21 @@ def summary():
         }
         if k != "parent":
             cfg = schedule(k)
+            step = MILESTONES.get(k, cfg.updates)
             row.update(
                 batch=cfg.batch,
-                steps=cfg.updates,
+                steps=step,
                 lr=cfg.lr,
                 bound=cfg.bound,
                 limit=limit(k),
-                ticks=cfg.batch * cfg.steps * cfg.updates,
-                clips=clip_summary(k, d["norms_" + k]),
+                ticks=cfg.batch * cfg.steps * step,
             )
+        if k in CLIPPED:
+            row["clips"] = clip_summary(k, d["norms_" + k])
+        if k in (*TRAJECTORY, *ENDPOINTS):
+            scores = d["values"][:, 0, ..., 0]
+            row["vs_extended"] = flight_budget(scores[j], scores[CASES.index("extended")])
+            row["vs_gentle"] = flight_budget(scores[j], scores[CASES.index("gentle")])
         rows[k] = row
     return rows
 
@@ -354,11 +405,44 @@ def results(rows):
             number(x["hidden"] - y["hidden"]),
         )
 
+    def progress(a, b):
+        effect = rows[a]["vs_" + b]
+        return (
+            NAMES[a] + " − " + NAMES[b],
+            *(number(effect[k]) for k in ("gain", "low", "high")),
+            *(number(rows[a][k] - rows[b][k]) for k in ("other", "hidden")),
+        )
+
+    gain = rows["long_run"]["vs_extended"]["gain"]
+    threshold = "cleared" if gain > 0.10 else "did not clear"
     return (
         "\n\n".join(
             [
                 "# How many experiences should one update combine?",
                 "[Sampling plan and prior studies](device-design.md) · [Physical practice](coverage-design.md) · [Transfer](refinement-design.md)",
+                "## Three completed training budgets",
+                f"The 16,384-update file changed mean flight reward by {number(gain)} relative to Extended. It {threshold} the descriptive +0.10 threshold set before this longer run. This comparison uses one parent and 24 familiar starts.",
+                table(
+                    "Full cosine|Updates|Flight 0 / 40 ms|Clear of 24|Crashes|Other ten|Rover|Inverted|Steady|Goal",
+                    [(NAMES[k], rows[k]["steps"], *air(k, rows[k])[1:]) for k in ENDPOINTS],
+                ),
+                "All three runs start at the same rate and end at the bottom of their own schedule. The interval below resamples the 24 start indices 20,000 times, with both delays kept together. It cannot measure variation across training runs.",
+                table(
+                    "Comparison|Mean flight change|Low 2.5%|High 97.5%|Other ten|Goal",
+                    [
+                        progress("extended", "gentle"),
+                        progress("long_run", "extended"),
+                        progress("long_run", "gentle"),
+                        progress("step_4096", "extended"),
+                    ],
+                ),
+                "## Five points on one longer run",
+                "The intermediate files still have a higher learning rate. The last row of the previous table isolates the schedule difference at 4,096 updates. We kept every listed point regardless of score.",
+                table(
+                    "Checkpoint|Flight 0 / 40 ms|Clear of 24|Crashes|Other ten|Rover|Inverted|Steady|Goal",
+                    [air(k, rows[k]) for k in TRAJECTORY],
+                ),
+                "## Batch size and clipping",
                 "This exploratory check uses one parent, fit 1240, with 24 development starts. All training arms use a GPU and the same 101,640 parameters. Positive reward changes favor the first row in a comparison. The first four comparisons match total simulated ticks. The others hold optimizer steps fixed. The sealed test has its own fixed list of controllers.",
                 table(
                     "Paired change|Flight 0 ms|Flight 40 ms|Other ten|Tracker after switch|New goal",
@@ -428,7 +512,7 @@ def results(rows):
                         if k != "parent"
                     ],
                 ),
-                "Each entry below is a mean over the indicated layout. The final column measures the gradient after global clipping. This is not the distance the parameters move.",
+                "Each entry below is a mean over the indicated layout. The final column measures the gradient after global clipping, before the optimizer applies its moments. The longer run has one record for all 16,384 updates. Gentle predates per-layout records.",
                 table(
                     "Practice|Layout|Updates|Norm|Clipped share|Mean multiplier|After clipping",
                     [

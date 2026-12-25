@@ -59,6 +59,31 @@ class Counts(TestCase):
             with self.assertRaises(AssertionError):
                 scale.validate_limits(data, k, history)
 
+    def test_long_trajectory_and_budget_pairs(self):
+        long = scale.schedule("long_run")
+        for case, n in zip(scale.ENDPOINTS, [1024, 4096, 16384], strict=True):
+            self.assertEqual(scale.schedule(case), replace(long, updates=n))
+        for k in scale.TRAJECTORY:
+            self.assertEqual(scale.schedule(k), long)
+            self.assertEqual(scale.setting(k), coverage.setting("extended"))
+            self.assertEqual(scale.folder(k), scale.folder("long_run"))
+            self.assertEqual(scale.interval(k), coverage.REPORT)
+            self.assertEqual(k in scale.CLIPPED, k == "long_run")
+        self.assertEqual(len(set(map(scale.path, scale.TRAJECTORY))), 5)
+        zero = np.zeros((2, 24))
+        opposite = np.stack((np.arange(24), -np.arange(24)), axis=0)
+        paired = scale.flight_budget(opposite, zero)
+        self.assertEqual(paired["gain"], 0)
+        self.assertEqual((paired["low"], paired["high"]), (0, 0))
+        with self.assertRaises(ValueError):
+            scale.flight_budget(zero.T, zero.T)
+        scores = np.tile(np.arange(24) / 24, (2, 1))
+        paired = scale.flight_budget(scores, zero)
+        self.assertEqual(paired["by_start"], scores[0].tolist())
+        self.assertLess(paired["low"], paired["gain"])
+        self.assertGreater(paired["high"], paired["gain"])
+        self.assertEqual(paired, scale.flight_budget(scores, zero))
+
     def test_report_uses_actual_switch_direction_and_feedback(self):
         n = len(scale.CASES)
         v = np.zeros((n, 11, 2, 24, 6))

@@ -2325,6 +2325,16 @@ test("Sample count ties visits, gradients, clipping and training hardware to the
     for (const v of [...row.flight, row.other, row.hidden]) assert.ok(initial.includes(num(v, 4)));
     assert.ok(initial.includes(row.clear.join(" / ")));
   }
+  const budget = view(root + "&sampleCheck=budget");
+  assert.match(budget, /Separate runs with completed schedules/);
+  assert.match(budget, /Step 4,096 of 16,384/);
+  const effect = data.loop.batch_scale.long_run.vs_extended;
+  for (const v of [effect.gain, effect.low, effect.high]) assert.ok(budget.includes(num(v, 4)));
+  assert.equal(budget.includes("did not clear"), effect.gain <= 0.1);
+  for (const id of ["gentle", "extended", "step_1024", "step_2048", "step_4096", "step_8192", "long_run"]) {
+    const row = data.loop.batch_scale[id];
+    for (const v of [row.motor.early, row.bodies.rover, row.hidden]) assert.ok(budget.includes(num(v, 4)));
+  }
   const gradient = view(root + "&sampleCheck=gradient");
   assert.match(gradient, /Lag after 512 updates/);
   for (const pair of Object.values(data.loop.gradient_share.records)) {

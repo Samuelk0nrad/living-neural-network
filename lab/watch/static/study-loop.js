@@ -319,13 +319,15 @@ export function loopPage(study, filters, picker, ui) {
   function sampleCount() {
     const rows = study.batch_scale;
     const labels = {
-      parent: "Long Changing", gpu_lag: "Lag", extended: "Extended", equal_ticks: "1,024 · equal ticks",
+      parent: "Long Changing", gpu_lag: "Lag", gentle: "Gentle", extended: "Extended", equal_ticks: "1,024 · equal ticks",
       equal_scaled: "1,024 · equal ticks and scaled rate",
       wide: "1,024 rows", high_rate: "1,024 · high rate", loose: "80 · loose bound",
       wide_loose: "1,024 · loose bound", scaled_clip: "1,024 · scaled clip",
       medium_clip: "320 · scaled clip", medium: "320 · lower rate", medium_scaled: "320 · scaled rate",
+      step_1024: "Step 1,024 of 16,384", step_2048: "Step 2,048 of 16,384",
+      step_4096: "Step 4,096 of 16,384", step_8192: "Step 8,192 of 16,384", long_run: "16,384 updates",
     };
-    const checks = { visits: "Actual visits", gradient: "Gradient agreement", clips: "Clipping", device: "CPU and GPU" };
+    const checks = { visits: "Actual visits", budget: "More updates", gradient: "Gradient agreement", clips: "Clipping", device: "CPU and GPU" };
     const current = valid(filters.sampleCheck, Object.keys(checks), "visits");
     const tools = '<div class="toolbar research-tools loop-tools">' +
       select("sampleCheck", "Measurement", checks, current) + "</div>";
@@ -333,6 +335,21 @@ export function loopPage(study, filters, picker, ui) {
       note("batch-scale", "All scores") + note("gradient-share", "Gradient estimates") +
       note("device-effects", "All paired runs") + "</div>";
     const print = (title, body) => group(title, tools + body + links);
+    if (current === "budget") {
+      const progress = (cases, heading) => table(
+        ["File", "Updates", "Flight 0 ms", "Flight 40 ms", "Other ten", "Rover", "Motor change", "Goal change"],
+        cases.map((key) => {
+          const r = rows[key];
+          return [labels[key], count(r.steps), ...[...r.flight, r.other, r.bodies.rover, r.motor.early, r.hidden].map(v => num(v, 4))];
+        }), heading);
+      const last = rows.long_run.vs_extended;
+      return print("Did four times as much practice improve flight?",
+        caption("All three schedules start at 0.0004 and reduce the rate over the full run. Each score uses the same 24 starts and the same parent.") +
+        progress(["gentle", "extended", "long_run"], "Separate runs with completed schedules") +
+        footnote(`Across both delays, the longest run changed flight reward by ${num(last.gain, 4)} relative to Extended. The 95% interval across starts was ${num(last.low, 4)} to ${num(last.high, 4)}. The change ${last.gain > 0.10 ? "cleared" : "did not clear"} the +0.10 threshold set before training.`) +
+        progress(["step_1024", "step_2048", "step_4096", "step_8192", "long_run"], "Five checkpoints on the same long run") +
+        footnote("The intermediate checkpoints have a higher learning rate than a completed shorter schedule. Comparing them shows what happened during one run. It cannot tell us how a new training run would vary."));
+    }
     if (current === "gradient") {
       const points = { parent: "Parent", lag_512: "Lag after 512 updates", lag: "Lag after 1,024 updates" };
       return print("Do different worlds give the same learning signal?",
@@ -361,7 +378,7 @@ export function loopPage(study, filters, picker, ui) {
         caption("The local limit applies to individual derivatives. The global limit caps the norm after combining them. A larger batch can change how often that cap applies.") +
         '<div class="toolbar research-tools loop-tools">' + select("clipLayout", "Practice layout", layouts, layout) + "</div>" +
         table(["Schedule", "Local limit", "Global limit", "Mean norm", "Clipped", "After clipping"],
-          Object.entries(labels).filter(([k]) => k !== "parent").map(([k, title]) => {
+          Object.entries(labels).filter(([k]) => rows[k].clips).map(([k, title]) => {
             const row = rows[k], v = row.clips[layout];
             return [title, row.bound, num(row.limit, 4, false), num(v.norm, 4, false), percent(v.clipped), num(v.after, 4, false)];
           }), "Mean gradient length before and after the global limit · " + esc(layout)));
