@@ -42,6 +42,9 @@ from . import (
     fall_audit,
     findings,
     flight,
+    flight_budget,
+    flight_budget_eval,
+    flight_budget_results,
     flight_results,
     followthrough,
     frequency_fixed,
@@ -146,6 +149,8 @@ def manifest():
     identities.update(coverage.validate(matched=True))
     identities.update(device_effects.validate())
     identities.update(batch_scale.validate())
+    identities.update(flight_budget.validate())
+    identities.update(flight_budget_eval.validate())
     identities.update(gradient_share.validate())
     identities.update(lookback.validate())
     identities.update(coverage_eval.validate())
@@ -699,7 +704,7 @@ def dashboard(r, x, times, metadata):
         }
     if "blind" in r:
         report["blind"] = r["blind"]
-    for key in ("device_effects", "batch_scale", "gradient_share"):
+    for key in ("device_effects", "batch_scale", "flight_budget", "gradient_share"):
         if key in r:
             report[key] = r[key]
     if "rover_history" in r:
@@ -918,6 +923,7 @@ def publish(*, check):
     r["coverage"] = coverage_results.summary()
     r["device_effects"] = device_effects.summary()
     r["batch_scale"] = batch_scale.summary()
+    r["flight_budget"] = flight_budget_results.summary()
     r["gradient_share"] = gradient_share.summary()
     r["coverage_transfer"] = coverage_transfer.summary()
     r["flight"] = flight_results.summary(r["coverage"])
@@ -999,6 +1005,7 @@ def publish(*, check):
         ("coverage.md", coverage_results.results(r["coverage"])),
         ("device-effects.md", device_effects.results(r["device_effects"])),
         ("batch-scale.md", batch_scale.results(r["batch_scale"])),
+        ("flight-budget.md", flight_budget_results.results(r["flight_budget"])),
         ("gradient-share.md", gradient_share.results(r["gradient_share"])),
         ("coverage-transfer.md", coverage_transfer.results(r["coverage_transfer"])),
         ("flight.md", flight_results.results(r["flight"])),

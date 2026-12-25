@@ -2907,6 +2907,8 @@ const loopNotes = {
   "round-12/coverage-transfer.md": "Does practice with coupled forces transfer?",
   "round-12/flight-design.md": "How to tell hovering from target tracking",
   "round-12/flight.md": "Time airborne, target distance and the cost to other skills",
+  "round-12/flight-budget-design.md": "Will the longer flight practice help eight other networks?",
+  "round-12/flight-budget.md": "Flight after retraining and the cost to other skills",
   "round-12/blind-design.md": "How to keep two test bodies unseen during training",
   "round-12/blind.md": "What happened on the two hidden bodies?",
   "round-12/refinement-design.md": "Separating practice time, mechanical variety and retention",

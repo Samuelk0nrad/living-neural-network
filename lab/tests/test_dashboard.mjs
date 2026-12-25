@@ -2368,6 +2368,32 @@ test("Sample count ties visits, gradients, clipping and training hardware to the
   }
 });
 
+test("Independent repeats keep new training runs separate from the discovery files", () => {
+  const html = view("#research?group=loop&topic=coverage&physical=counts&sampleCheck=repeat");
+  const { primary: p, sources, references } = data.loop.flight_budget;
+  assert.match(html, /flight-budget-design\.md/);
+  assert.match(html, /flight-budget\.md/);
+  assert.equal(html.includes("did not pass"), !p.passed);
+  assert.ok(html.includes(p.positive + " of eight gains"));
+  assert.ok(html.includes(num(p.p, 6, false)));
+  const [repeated, original] = html.split("Discovery files on the same 64 fresh starts");
+  for (const v of [p.gain, p.low, p.high, ...p.blocks]) assert.ok(repeated.includes(num(v, 4)));
+  const check = (scope, flight) => {
+    for (const { all, delays } of Object.values(flight)) {
+      assert.ok(scope.includes(all.clear + " / " + all.visits));
+      for (const r of [all, ...delays]) assert.ok(scope.includes(num(r.reward, 4)));
+    }
+  };
+  for (const f of Object.values(references)) check(repeated, f);
+  for (const [source, scope] of [[sources.independent, repeated], [sources.discovery, original]]) {
+    for (const r of Object.values(source)) {
+      check(scope, r.flight);
+      for (const v of [r.other, r.bodies.quad.reward, r.bodies.rover.reward, r.tracker.early,
+        r.tracker.steady_early, r.goal[0][2], r.goal[1][2]]) assert.ok(scope.includes(num(v, 4)));
+    }
+  }
+});
+
 test("Wiring changes distinguish steady resets, switched drives and frozen histories", () => {
   const root = "#research?group=loop&topic=coverage&physical=memory";
   const s = data.loop.wiring_reset;

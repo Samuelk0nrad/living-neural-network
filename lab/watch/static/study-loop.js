@@ -329,6 +329,7 @@ export function loopPage(study, filters, picker, ui) {
       step_4096: "Step 4,096 of 16,384", step_8192: "Step 8,192 of 16,384", long_run: "16,384 updates",
     };
     const checks = { visits: "Actual visits", budget: "More updates", gradient: "Gradient agreement", clips: "Clipping", device: "CPU and GPU" };
+    if (study.flight_budget) checks.repeat = "Independent repeats";
     const current = valid(filters.sampleCheck, Object.keys(checks), "visits");
     const tools = '<div class="toolbar research-tools loop-tools">' +
       select("sampleCheck", "Measurement", checks, current) + "</div>";
@@ -336,6 +337,39 @@ export function loopPage(study, filters, picker, ui) {
       note("batch-scale", "All scores") + note("gradient-share", "Gradient estimates") +
       note("device-effects", "All paired runs") + "</div>";
     const print = (title, body) => group(title, tools + body + links);
+    if (current === "repeat") {
+      const { primary: p, sources, fits, references, labels: names } = study.flight_budget;
+      const windows = (key, flight) => ["20", "60"].map((t) => {
+        const { all, delays } = flight[t];
+        return [names[key], t + " s", num(all.reward, 4), ...delays.map((d) => num(d.reward, 4)),
+          all.clear + " / " + all.visits, count(all.crashes), all.per_minute === null ? "—" : num(all.per_minute, 2, false)];
+      });
+      const scores = (rows, title) =>
+        table(["Controller", "Time", "Mean", "0 ms", "40 ms", "Crash-free", "Crashes", "Per active min"],
+          rows.flatMap(([k, f]) => windows(k, f)), title);
+      const skills = (rows, title) => table(
+        ["Controller", "Other ten", "Quad", "Rover", "Steady", "Reversed", "New goal", "Stale feedback"],
+        Object.entries(rows).map(([k, r]) => [names[k], ...[r.other, r.bodies.quad.reward, r.bodies.rover.reward,
+          r.tracker.steady_early, r.tracker.early, r.goal[0][2], r.goal[1][2]].map((v) => num(v, 4))]), title);
+      const fresh = sources.independent;
+      const fixed = sources.discovery;
+      const files = (rows) => Object.entries(rows).map(([k, r]) => [k, r.flight]);
+      return print("Did longer flight practice help after retraining?",
+        caption(`The replication ${p.passed ? "passed" : "did not pass"} the planned test. Average 20-second flight reward changed by ${num(p.gain, 4)}. The 95% interval was ${num(p.low, 4)} to ${num(p.high, 4)}.`) +
+        footnote(`${p.positive} of eight gains exceeded +0.10. The one-sided sign test gave p = ${num(p.p, 6, false)}. Passing required at least seven, p below .05 and a lower interval bound above +0.10. Each pair used the same parent and eight fresh starts with both delays.`) +
+        table(["Training run", "4,096 updates", "16,384 updates", "Change"], fits.map((i, j) =>
+          [i, num(fresh.extended.flight["20"].blocks[j], 4), num(fresh.long_run.flight["20"].blocks[j], 4), num(p.blocks[j], 4)]),
+          "Eight independent pairs") +
+        scores([...files(fresh), ...Object.entries(references)], "How many flights stayed in the air?") +
+        footnote("The first 20 seconds belong to the same uninterrupted minute. Crashes can end in recovery. Expert and Hover see privileged information.") +
+        skills(fresh, "What happened to the earlier skills?") +
+        footnote("Steady and Reversed cover the same two seconds after the tracker motors could change. The goal columns use the last ten seconds with correct feedback or feedback for the previous goal.") +
+        scores(files(fixed), "Discovery files on the same 64 fresh starts") +
+        skills(fixed, "Earlier skills of the discovery files") +
+        footnote("Fit 1240 supplied the original observation. Its new flights do not enter the eight-run test.") +
+        '<div class="more-notes">' + note("flight-budget-design", "Registered comparison") +
+        note("flight-budget", "Flight, wiring and earlier skills") + "</div>");
+    }
     if (current === "budget") {
       const progress = (cases, heading) => table(
         ["File", "Updates", "Flight 0 ms", "Flight 40 ms", "Other ten", "Rover", "Motor change", "Goal change"],

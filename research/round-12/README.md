@@ -150,6 +150,8 @@ An independent pilot suggested a more useful direction. We are testing [practice
 
 The [next comparison](refinement-design.md) varies the dynamics while keeping the same sensors and drive interface. It also checks whether extra practice, gentler updates or rehearsing earlier actions can reduce losses on older tasks. The parent supplies training targets on familiar practice histories. The deployed file still contains one recurrent model.
 
+On 24 development starts, moving from 4,096 to 16,384 updates improved planar flight reward in every paired comparison after averaging motor delays. Only 14 of the 48 longer-trained flights lasted 20 seconds without a crash. We [registered an independent test](flight-budget-design.md) on eight other networks and 64 fresh starts. It keeps behavior on the other ten bodies, surprise motor reversals and hidden goal changes visible alongside the flight score. These extra files cannot enter the sealed or fixed-file comparisons.
+
 ## What did the earlier comparisons establish?
 
 - [Control without separate modules](confirmation.md) worked. A single direct update every 80 ms scored +0.1594 against +0.0376 for Rank on those starts. Learned optional updates reached +0.1774 and every available update reached +0.1899. Erasing the state reduced performance to −0.7027.

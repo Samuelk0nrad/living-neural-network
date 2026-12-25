@@ -63,6 +63,7 @@ This is much slower than checking the saved evidence. The first command is a man
 "$py" -W error -m "$r.coverage_curves" --replay --jobs 4
 "$py" -W error -m "$r.device_effects" --replay --jobs 2
 "$py" -W error -m "$r.batch_scale" --replay --jobs 2
+"$py" -W error -m "$r.flight_budget_eval" --replay --jobs 4
 "$py" -W error -m "$r.rover_history" --replay --jobs 4
 "$py" -W error -m "$r.wiring_reset" --replay --jobs 4
 "$py" -W error -m "$r.state_distance" --replay --jobs 2
@@ -253,6 +254,9 @@ The [independent panel](blind-design.md) is bound to the exact weights, protocol
 "$gpu" -u -m "$r.coverage" --resume --cases reversed alternating blended split ramped matched_sum
 "$gpu" -u -m "$r.coverage" --resume --cases rewire flips both_changes quiet fixed_offset new_offset
 "$gpu" -u -m "$r.batch_scale" --train --resume
+"$gpu" -u -m "$r.flight_budget" --resume --fits 1241 1242 1243
+"$gpu" -u -m "$r.flight_budget" --resume --fits 1244 1245 1246
+"$gpu" -u -m "$r.flight_budget" --resume --fits 1247 1248
 "$gpu" -u -m "$r.volatility" --train --resume
 "$gpu" -u -m "$r.teaching" --train --resume --jobs 3
 CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --train --resume --jobs 3
@@ -300,6 +304,7 @@ done
 "$py" -u -m "$r.coverage_curves" --evaluate --jobs 4
 "$py" -u -m "$r.device_effects" --evaluate --jobs 2
 "$py" -u -m "$r.batch_scale" --evaluate --jobs 2
+"$py" -u -m "$r.flight_budget_eval" --evaluate --resume --jobs 4
 "$gpu" -u -m "$r.gradient_share" --evaluate
 "$gpu" -u -m "$r.practice_order" --collect
 "$gpu" -u -m "$r.fall_audit" --evaluate --resume --jobs 2
