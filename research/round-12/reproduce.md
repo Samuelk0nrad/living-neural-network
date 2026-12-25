@@ -84,6 +84,7 @@ done
 "$py" -W error -m "$r.installed" --replay --jobs 8
 "$py" -W error -m "$r.duration_fixed" --replay --jobs 8
 "$py" -W error -m "$r.frequency_fixed" --replay --jobs 8
+"$py" -W error -m "$r.physical_fixed" --replay --jobs 6
 "$py" -W error -m "$r.endurance" --replay --jobs 8
 "$py" -W error -m "$r.motor_strength" --replay --jobs 6
 ```
@@ -268,6 +269,7 @@ The final steps below apply to the **exact** published weights. The live loader 
 "$py" -u -m "$r.installed" --evaluate --jobs 8
 "$py" -u -m "$r.duration_fixed" --evaluate --jobs 8
 "$py" -u -m "$r.frequency_fixed" --evaluate --jobs 8
+"$py" -u -m "$r.physical_fixed" --evaluate --jobs 6
 "$py" -u -m "$r.endurance" --evaluate --resume --jobs 8
 "$py" -u -m "$r.motor_strength" --evaluate --resume --jobs 6
 "$py" -u -m "$r.blind_panel" --evaluate --resume --jobs 6

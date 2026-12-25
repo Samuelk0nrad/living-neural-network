@@ -2907,6 +2907,8 @@ const loopNotes = {
   "round-12/refinement-design.md": "Separating practice time, mechanical variety and retention",
   "round-12/refinement.md": "Which practice preserved earlier skills?",
   "round-12/refinement-transfer.md": "Does practice on other mechanisms help outside the simulator?",
+  "round-12/physical-fixed-design.md": "How to check the exact flight controllers on 96 new starts",
+  "round-12/physical-fixed.md": "Which flight controllers kept their other skills?",
   "round-12/warmup-design.md": "Train the motor output before changing the recurrent weights",
   "round-12/warm-measurements.md": "Check retention during and after warm-up",
   "round-12/warmup.md": "Does protecting the recurrent weights improve control?",

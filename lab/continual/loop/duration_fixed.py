@@ -39,9 +39,12 @@ def validate():
 
 
 def summary(study=STUDY, *, candidate=CANDIDATE):
+    return fixed_comparisons(study, *installed.read(study), candidate=candidate)
+
+
+def fixed_comparisons(study, data, rows, signals, *, candidate):
     if candidate not in study.new:
         raise ValueError("The nominated file must be one of the direct controllers")
-    data, rows, signals = installed.read(study)
     result = installed.summarize(study, data, rows, signals)
     result["candidate"] = candidate
     result["passed"] = result["both"][candidate]
@@ -120,7 +123,9 @@ def report(study, comparison, *, title, links, history, finding=None):
             ),
         ),
         "## Qualification against both references",
-        "The primary test adjusts for the six comparisons together. Each also needs consistent gains at both delays, no additional ordinary failures on any counted body and no consistent losses among the 21 protected outcomes.",
+        "The primary test adjusts for the "
+        + ("six" if len(comparison.tests) == 6 else str(len(comparison.tests)))
+        + " comparisons together. Each also needs consistent gains at both delays, no additional ordinary failures on any counted body and no consistent losses among the 21 protected outcomes.",
         table(
             "Difference|Mean [95% interval]|Improved groups|Adjusted p|Primary|0 ms|40 ms|Protected losses|More failures|Guards",
             (

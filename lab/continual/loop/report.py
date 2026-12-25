@@ -50,6 +50,7 @@ from . import (
     motor_strength,
     numerics,
     opportunity,
+    physical_fixed,
     post,
     practice_length,
     pretraining,
@@ -162,6 +163,7 @@ def manifest():
     identities.update(duration.validate(duration.FOLLOWUP))
     identities.update(duration_transfer.validate(frequency=True))
     identities.update(frequency_fixed.validate())
+    identities.update(physical_fixed.validate())
     identities.update(warmup.validate())
     identities.update(warm_eval.validate())
     identities.update(warm_transfer.validate())
@@ -641,6 +643,24 @@ def dashboard(r, x, times, metadata):
         }
     if "blind" in r:
         report["blind"] = r["blind"]
+    if "physical_fixed" in r:
+        study = r["physical_fixed"]
+        report["physical_fixed"] = {
+            "candidate": study["candidate"],
+            "passed": study["passed"],
+            "files": {
+                k: {
+                    "model": study["identities"][k]["model"],
+                    "mean": row["mean"],
+                    "reversal": study["means"][k]["reversal"],
+                    "flight": study["flight"][k],
+                    "both": study["both"].get(k),
+                }
+                for k, row in study["records"].items()
+            },
+            "tests": study["tests"],
+            "decisions": {k: v["decision"] for k, v in study["guards"].items()},
+        }
     if "installed" in r:
         current = r["installed"]
         report["installed"] = {
@@ -840,6 +860,7 @@ def publish(*, check):
     r["frequency"] = duration.summary(duration.FOLLOWUP)
     r["frequency_transfer"] = duration_transfer.summary(frequency=True)
     r["frequency_fixed"] = frequency_fixed.summary()
+    r["physical_fixed"] = physical_fixed.summary()
     r["stability"] = stability.summary()
     r["warmup"] = warm_eval.summary()
     r["warm_transfer"] = warm_transfer.summary()
@@ -901,6 +922,7 @@ def publish(*, check):
         ("frequency.md", duration.results(r["frequency"], duration.FOLLOWUP)),
         ("frequency-transfer.md", duration_transfer.results(r["frequency_transfer"], frequency=True)),
         ("frequency-fixed.md", frequency_fixed.results(r["frequency_fixed"])),
+        ("physical-fixed.md", physical_fixed.results(r["physical_fixed"])),
         ("stability.md", stability.results(r["stability"])),
         ("warmup.md", warm_eval.results(r["warmup"])),
         ("warm-transfer.md", warm_transfer.results(r["warm_transfer"])),
