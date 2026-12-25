@@ -34,6 +34,20 @@ These are reasoning examples. They add no probe rule or training condition to Ro
 | Is a better training score portable? | More frequent changes improved recovery here but cost [0.0105 across fourteen tasks in another simulator](frequency-transfer.md). The six larger tasks showed no clear difference. | A different simulator still gives no evidence of real hardware performance. |
 | Is the gradient reliable? | [Agreement between groups](gradient-share.md) fell from 10.17% to 1.03% during one flight continuation. | This can happen when useful gradients conflict, when estimates are noisy or as the mean gradient gets small. A high agreement score alone does not establish that the direction helps. |
 
+### A skill the flight score lets the controller neglect
+
+We checked the same six exploratory CPU fits throughout this example, 1240–1245. Focus spent all its practice on flight, with fixed motor directions within each flight. Its training reward rose in all six fits, averaging −0.739 in the first 128 updates and −0.523 in the last 128. On the [physical trials](coverage-design.md), Focus flew better than its parent. On a different body, the tracker, it paid a much larger penalty when the two motors reversed. Each column below averages the same 48 starting seeds.
+
+| Controller | Planar flight, 0 / 40 ms | Steady tracker | Reversed tracker | Reward lost |
+| --- | ---: | ---: | ---: | ---: |
+| Parent | −0.820 / −0.840 | +0.848 | +0.678 | 0.170 |
+| Lag | −0.527 / −0.686 | +0.817 | +0.454 | 0.364 |
+| Focus | −0.298 / −0.505 | +0.813 | −0.299 | 1.112 |
+
+Flight covers 20 seconds. Tracker reward covers seconds 10–12 with either normal wiring or a reversal at second 10. Reward lost is steady minus reversed within each pair. The training figures use different draws as practice progresses. They describe the training log, not a held-out comparison.
+
+Steady tracker performance stayed close while recovery changed substantially. A belief that motor directions stay fixed can work throughout flight practice. That makes missing variation a plausible cause. These six discovery fits do not isolate the effect of changing wiring in training. The [registered follow-up](changing-design.md) compares matched practice schedules and protects normal performance as well.
+
 ## What would change my mind
 
 First compare feasible behaviors on the **same hidden situation** using a private simulator copy. Score both the existing objective and an independently defined long-run outcome. Give each behavior only information it could actually obtain. Keep a separate privileged upper bound to detect cases where the observations are insufficient.
