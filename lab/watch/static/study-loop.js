@@ -229,7 +229,7 @@ export function loopPage(study, filters, picker, ui) {
     return group(
       "What happens if I leave it running?",
       caption(
-        `We kept the same body and controller across eight rounds. In ${count(visits)} visits, Long Changing scored ${delta(test.gain)} relative to Rank over seconds 80–160. The difference was positive in ${test.positive} of 12 groups of starts.`,
+        `We kept the same body and controller across eight rounds. Each of seven saved files ran ${count(visits / Object.keys(scores).length)} visits. Long Changing scored ${delta(test.gain)} relative to Rank over seconds 80–160. The difference was positive in ${test.positive} of 12 groups of starts.`,
       ) +
         '<div class="toolbar">' +
         select("falls", "Failure counts for", choices, body) +

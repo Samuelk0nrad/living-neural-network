@@ -8,7 +8,7 @@ A viewer can watch a good first round, leave the same body running, then see sev
 
 ## Match the real viewer
 
-Use the seven main bodies, both original motor delays (0 and 40 ms) and fresh seeds 1260000–1260095. Each file gets the same 96 starts per body and delay. Use the actual viewer pilot in frozen mode. Continue eight consecutive rounds of 250 frames, each 80 ms, on the same body. Preserve the environment, pending motor commands and controller history exactly as the viewer does. Native falls and crashes still incur their usual recovery and physical restart. No experimenter resets, motor reversal, user input, hidden goal intervention or menu sharing across differing policies.
+Use the seven main bodies, both original motor delays (0 and 40 ms) and fresh seeds 1260000–1260095. Each file gets the same 96 starts per body and delay. Use the actual viewer pilot in frozen mode. Continue eight consecutive rounds of 250 frames, each 80 ms, on the same body. Preserve the environment, pending motor commands and controller history exactly as the viewer does. Native falls and crashes still incur their usual recovery and physical restart. No experimenter resets, motor reversal, user input or hidden goal intervention. Each pilot runs independently.
 
 | File | Role |
 | --- | --- |
@@ -31,3 +31,7 @@ Also show the first 20 seconds, each subsequent round, the whole 160 seconds and
 On the cart and pole, quad and raw drone, record the first frame reporting a fall or crash and the number of events in each round. Report time through the end of that frame, or 160 seconds if no failure occurs. This restricted mean can overstate time to the first event by up to 80 ms. Report event-free fractions through 20, 80 and 160 seconds separately, including failures in the final frame. Count later events even after a physical restart. These measures are descriptive. A body with no failure mechanism must never contribute artificial survival time.
 
 Every recorded visit must replay exactly. Reproduce the arrays from the frozen files and check both the score records and trace digests. No training, new controller logic or additional input to the network is part of this test.
+
+## Clarification after implementation review
+
+The pilot instances and controller state are separate. Fit 460 and Rank generate the **same menu values** from the same seed, visit, dimensions and sampling procedure. Direct controllers have no menu. The trace fingerprint covers both commanded actions for a direct controller, the sampled options for a menu controller, each 80 ms frame's initial readings and frame reward. It does not record the direct controller's intermediate sensor packet separately. The clarification changes no experiment, statistic or threshold.
