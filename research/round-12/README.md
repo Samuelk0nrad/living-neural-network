@@ -197,6 +197,21 @@ With hidden changes in 60% of practice lives, the prediction method (Paired) ear
 
 On visible goals, the forecast method (Reader) ordered 75.2% of action pairs correctly by reward-weighted accuracy on its own visits. This fell to 59.1% for the two best actual actions. Following the highest forecast once was essentially even with its own issued command (−0.000025 over 160 ms). The evidence supports training the shared state with action comparisons more strongly than deploying a separate selector.
 
+### Does scaling up make the action lessons worthwhile?
+
+We quadrupled the final practice stage from 3,072 to 12,288 updates and stretched the learning rate schedule to match. The [four-way test](consequences.md) used twelve independent parents. The longer runs start from those same parents. This experiment changes the length of the final stage only. The differently named [Long Changing](frequency-design.md) experiment instead extended earlier training stages.
+
+| Training during the final stage | Ordinary control | After hidden reversal |
+| --- | ---: | ---: |
+| Changes, 3,072 updates | +0.2118 | +0.5827 |
+| Changes, 12,288 updates | +0.2280 | +0.6895 |
+| Together, 3,072 updates | +0.1828 | +0.5566 |
+| Together, 12,288 updates | +0.1807 | +0.6257 |
+
+With the real return alone, the longer schedule improved ordinary control by +0.0161 [0.0107, 0.0211] and recovery after reversal by +0.1068 [0.0876, 0.1273]. Eleven of twelve runs improved on ordinary control and all twelve improved after reversal. With the extra steering lessons, recovery also improved by +0.0691. The ordinary change was −0.0021 [−0.0193, +0.0127].
+
+At 12,288 updates, Together beat Changes at ordering pairs of commands by **14.1 percentage points** [11.9, 16.3] across the same histories, weighting pairs by their reward differences. But it scored 0.0473 lower on ordinary control and 0.0639 lower after reversal. The simple return-only method won eleven of the twelve pairs on each outcome. The registered tests asked whether Together was better, so the reverse comparisons are descriptive. Neither live controller chose from a menu.
+
 ## What needs to improve?
 
 [An audit of the learning signals](interference.md) found the gradient teaching differences between commands was tiny compared with the steering gradient. We are testing whether the network can [recognize and learn from improvements to its own command](correction-design.md).
