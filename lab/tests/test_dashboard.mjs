@@ -2278,6 +2278,35 @@ test("Physical follow-up separates delay, previous skills and longer flights", (
   }
 });
 
+test("Learning from falls separates numerical checks, trained comparisons, intermediate files and order", () => {
+  const root = "#research?group=loop&topic=coverage&physical=learning";
+  const s = data.loop.recovery;
+  const basic = view(root);
+  assert.equal(basic, view(root + "&flightPractice=constructor&rigLag=20"));
+  assert.match(basic, /Attached Focus − Focus/);
+  assert.match(basic, /recovery-design\.md/);
+  for (const key of ["original", "attached"]) {
+    const row = s.derivative.finite.all[key];
+    assert.ok(basic.includes(num(row.gain, 6)));
+  }
+  for (const v of Object.values(s.tests)) assert.ok(basic.includes(num(v.adjusted, 5, false)));
+  for (const { paired: v } of Object.values(s.order)) {
+    assert.ok(basic.includes("<td>" + v.gained + "</td><td>" + v.reduced + "</td><td>" + v.erased + "</td>"));
+  }
+  for (const k of new Set(s.curves.filter((r) => r.step).map((r) => r.case))) {
+    for (const d of [0, 1]) {
+      const shown = view(root + "&flightPractice=" + k + "&rigLag=" + d * 40);
+      const part = shown.split("What changed during practice?")[1].split("Did the next four updates")[0];
+      assert.ok(part.includes("flight at " + d * 40 + " ms"));
+      for (const row of s.curves.filter((r) => r.case === k || r.case === "parent")) {
+        assert.ok(part.includes(num(row.air[d], 4)));
+        assert.ok(part.includes(row.clear[d] + " / 24"));
+      }
+      assert.match(part, /coverage-curves\.md/);
+    }
+  }
+});
+
 test("Hidden bodies show all frozen entries while the four primary comparisons stay fixed", () => {
   const root = "#research?group=loop&topic=coverage&physical=sealed";
   const blind = data.loop.blind;

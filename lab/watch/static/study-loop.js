@@ -298,6 +298,7 @@ export function loopPage(study, filters, picker, ui) {
   function coverage() {
     const options = { practice: "Flight practice" };
     if (study.refinement) options.skills = "Retaining skills";
+    if (study.recovery) options.learning = "Learning from falls";
     if (study.physical_fixed) options.files = "Viewer files";
     if (study.blind) options.sealed = "Hidden bodies";
     const selected = valid(filters.physical, Object.keys(options), "practice");
@@ -305,7 +306,105 @@ export function loopPage(study, filters, picker, ui) {
       Object.keys(options).length < 2
         ? ""
         : '<div class="loop-topics">' + tabs("Physical experiments", "physical", options, selected) + "</div>";
-    return tools + { practice: initialPractice, skills: refinement, files: physicalFiles, sealed: hiddenBodies }[selected]();
+    return tools + { practice: initialPractice, skills: refinement, learning: flightLearning, files: physicalFiles, sealed: hiddenBodies }[selected]();
+  }
+
+  function flightLearning() {
+    const s = study.recovery;
+    const audit = s.derivative;
+    const contrast = { attached: "Attached − Lag", attached_focus: "Attached Focus − Focus" };
+    const passed = Object.keys(contrast).filter((k) => s.tests[k].passed);
+    const tests = ["lag", "attached", "focus", "attached_focus"];
+    const { rig, ordinary } = s.order;
+    const matched = (v) => count(v.matches);
+    const delay = valid(filters.rigLag, ["0", "40"], "0");
+    const d = delay === "40" ? 1 : 0;
+    const methods = Object.fromEntries(
+      s.curves.filter((r) => r.step > 0).map((r) => [r.case, r.case[0].toUpperCase() + r.case.slice(1)]),
+    );
+    const method = valid(filters.flightPractice, Object.keys(methods), "preserve");
+    const cohort = s.curves.filter((r) => r.case === method || r.case === "parent");
+    const signs = [
+      ["Tiny change, fall", audit.local.fall],
+      ["Tiny change, no fall", audit.local.clear],
+      ["5%, same contacts", audit.finite.same],
+      ["5%, different contacts", audit.finite.changed],
+    ];
+    const gains = audit.finite.all;
+    return (
+      group(
+        "Did learning from the impact improve flight?",
+        caption(
+          "A fallen body stays visible for a moment. We let the training code trace how changing an earlier command affects those readings and later actions. The observations, restart rule and network stayed the same. " +
+            (passed.length ? "The comparisons that passed were " + passed.map((k) => contrast[k]).join(" and ") + "." : "Neither test established an improvement in flight."),
+        ) +
+          differences(contrast, s.tests) +
+          footnote(
+            "Each test averages both motor delays over 96 starts and pairs twelve independently trained networks. We adjusted for two comparisons. Lag alternates flight and ordinary practice. Focus practises flight throughout.",
+          ) +
+          table(
+            ["Practice", "Planar flight", "Ten previous bodies", "Goal reversal", "Retention concerns"],
+            tests.map((k) => [
+              esc(s.labels[k]),
+              ...["planar", "old", "reversal"].map((m) => num(s.means[k][m], 4)),
+              s.below[k] ? s.below[k].map((b) => esc(name(b))).join(", ") || "None" : "Reference",
+            ]),
+            "Matched practice with and without the derivative through impact readings",
+          ) +
+          footnote("A concern means the comparison could not rule out a reward loss of 0.05 on that body.") +
+          '<div class="more-notes">' + note("recovery", "Flight and retention results") + note("recovery-design", "What changed?") + "</div>",
+      ) +
+      group(
+        "Did the training signal point the right way?",
+        caption(
+          "We tried increasing and decreasing the first command in the same simulated world. These counts show how often the derivative picked the better direction. A change in the moment of impact can still reverse the answer.",
+        ) +
+          table(
+            ["Change to first command", "Comparisons", "Original correct", "Attached correct", "Tied outcomes"],
+            signs.map(([label, row]) => [label, count(row.n), matched(row.original), matched(row.attached), count(row.ties)]),
+            "Numerical check on shared practice worlds, before additional training",
+          ) +
+          footnote(
+            "Three controllers shared each of 960 worlds. The tiny test left out " + count(audit.excluded) +
+              " comparisons where contact timing changed. With the larger change, average reward gained over guessing was " +
+              num(gains.original.gain, 6) + " originally and " + num(gains.attached.gain, 6) +
+              " with the derivative restored. Counting correct directions alone ignores how much reward was at stake.",
+          ) +
+          '<div class="more-notes">' + note("fall-audit", "Numerical checks and limits") + "</div>",
+      ) +
+      group(
+        "What changed during practice?",
+        caption(
+          "Explore one training run on the 24 starts used during development. The parent starts at zero updates. The previous skills average both delays. We kept each final file for independent testing even if an earlier one looked better.",
+        ) +
+          '<div class="toolbar research-tools loop-tools">' +
+          select("flightPractice", "Training method", methods, method) +
+          select("rigLag", "Flight delay", { 0: "0 ms", 40: "40 ms" }, delay) +
+          "</div>" +
+          table(
+            ["Updates", "Flight reward", "Clear visits", "Crashes", "Telescoping arm", "Arm", "Ball on tray"],
+            cohort.map((r) => [
+              count(r.step), num(r.air[d], 4), r.clear[d] + " / 24", count(r.events[d]),
+              ...r.previous.map((v) => num(v, 4)),
+            ]),
+            "Fit 1240 · " + methods[method] + " · flight at " + delay + " ms",
+          ) +
+          '<div class="more-notes">' + note("coverage-curves", "Every intermediate file") + "</div>",
+      ) +
+      group(
+        "Did the next four updates erase a gain?",
+        caption(
+          "We branched four times from each of four training runs and tried both orders on the same draws. We counted a gain as erased if the score fell back to its starting value or below.",
+        ) +
+          table(
+            ["First four updates", "Initial gains", "Reduced by next four", "Fully erased"],
+            [["Flight", rig.paired], ["Ordinary", ordinary.paired]].map(([label, v]) => [label, v.gained, v.reduced, v.erased]),
+            "Short-term interference across 16 related branch points",
+          ) +
+          footnote("The branches share weights and optimizer history. This small check cannot establish long-term forgetting.") +
+          '<div class="more-notes">' + note("practice-order", "Branch points and both orders") + "</div>",
+      )
+    );
   }
 
   function physicalFiles() {
