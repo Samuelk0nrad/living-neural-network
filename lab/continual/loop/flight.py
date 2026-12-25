@@ -152,7 +152,7 @@ def measure(case, net, seeds, delay, plan=PLAN):
     frames = np.empty((TICKS[-1] // 4, n))
     if net is not None:
         body = flights[0].body
-        driver = Rhythm(net, len(body.observation), body.motors, seeds)
+        driver = Rhythm(net, len(body.observation), body.motors, seeds, score_intervals=len(frames))
         feedback = np.zeros(n)
         always = np.ones(n, dtype=bool)
 

@@ -3,12 +3,21 @@
 import argparse
 import hashlib
 from concurrent.futures import ProcessPoolExecutor
-from itertools import product
+from itertools import batched, chain, product
 
 import numpy as np
 
 from .. import motor_switch, ring, timed_goals
-from . import archive, cohort, coverage, coverage_eval, guards, preference, wiring_reset
+from . import (
+    archive,
+    cohort,
+    coverage,
+    coverage_eval,
+    guard_groups,
+    guards,
+    preference,
+    wiring_reset,
+)
 
 PLAN = coverage_eval.CHANGING
 ROOT = coverage.CHANGING / "adaptation"
@@ -117,12 +126,17 @@ def tracker(net, seed, *, independent=False):
 
 
 def goals(net, seed):
-    """Only truthful endpoint feedback enters the controller. All physical ticks contribute to scoring."""
+    """Independent replay from a fresh controller and simulator for each family."""
     histories = []
     for family in FAMILIES:
         body = timed_goals._Reversal(family, seed)
         guards.generated(net, "full", seed, body)
         histories.append(body.body.scores)
+    return _goal_scores(histories)
+
+
+def _goal_scores(histories):
+    """Keep the original family order, reductions and digest of every physical tick for one start."""
     scores = np.asarray(histories)
     if scores.shape != (len(FAMILIES), 2 * timed_goals.CUT) or not np.isfinite(scores).all():
         raise ValueError("Incomplete hidden goal history")
@@ -130,10 +144,32 @@ def goals(net, seed):
     return preference.windows(scores), digests
 
 
-def _visit(job):
-    case, i, seed, replay = job
+def _grouped_goals(net, seeds):
+    """Run one family at a time through the native guards' eight independent lives."""
+    if len(seeds) != cohort.LIVES or len(set(seeds)) != len(seeds):
+        raise ValueError("Expected one complete group of distinct adaptation starts")
+    histories = []
+    for family in FAMILIES:
+        worlds = [timed_goals._Reversal(family, seed) for seed in seeds]
+        guard_groups._generated(net, seeds, worlds)
+        histories.append([world.body.scores for world in worlds])
+    return [_goal_scores(rows) for rows in zip(*histories, strict=True)]
+
+
+def _batch(job):
+    case, i, seeds = job
     net = PLAN.model(case, i)
-    t, td = tracker(net, seed, independent=replay)
+    results = []
+    for seed, (g, gd) in zip(seeds, _grouped_goals(net, seeds), strict=True):
+        t, td = tracker(net, seed)
+        results.append((t, g, td, gd))
+    return results
+
+
+def _replay(job):
+    case, i, seed = job
+    net = PLAN.model(case, i)
+    t, td = tracker(net, seed, independent=True)
     g, gd = goals(net, seed)
     return t, g, td, gd
 
@@ -202,7 +238,12 @@ def collect(pool, i, *, resume, replay):
         return
     original = read(i) if replay else None
     data = metadata(i)
-    records = pool.map(_visit, product(CASES, [i], data["starts"], [replay]))
+    if replay:
+        # Reconstruct each Tracker branch from birth and each goal path separately.
+        records = pool.map(_replay, product(CASES, [i], data["starts"]))
+    else:
+        groups = batched(data["starts"], cohort.LIVES, strict=True)
+        records = chain.from_iterable(pool.map(_batch, product(CASES, [i], groups)))
     dims = shapes()
     for k, rows in zip(ARRAYS, zip(*records, strict=True), strict=True):
         data[k] = np.stack(rows).reshape(dims[k])

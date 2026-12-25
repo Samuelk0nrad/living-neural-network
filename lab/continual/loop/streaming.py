@@ -27,7 +27,8 @@ def rollout(
     if schedule is not None and (schedule.shape != (length, len(seeds)) or not np.isin(schedule, [1, 2]).all()):
         raise ValueError("Expected one or two calls in each physical interval")
     bodies = [motion_check.body(name, seed) for seed in seeds]
-    driver = Rhythm(net, len(bodies[0].observation), bodies[0].motors, seeds, price=price)
+    scoring = int(length) if schedule is not None else None
+    driver = Rhythm(net, len(bodies[0].observation), bodies[0].motors, seeds, price=price, score_intervals=scoring)
     pending = np.zeros_like(driver.agent.u)
     feedback = np.zeros(len(bodies))
     rewards, power, calls, requests, changes = [], [], [], [], []

@@ -1,5 +1,6 @@
 """Independent development starts and synthetic archives for the expanded adaptation panel."""
 
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, redirect_stdout
 from io import StringIO
@@ -26,12 +27,11 @@ from lab.continual.loop.rhythm import Rhythm
 START = 63900131
 
 
-def example():
+def example(width=6, scale=0.45):
     rng = np.random.default_rng(9522)
-    width = 6
 
     def draw(*shape):
-        return rng.uniform(-0.45, 0.45, shape).astype(np.float32)
+        return rng.uniform(-scale, scale, shape).astype(np.float32)
 
     return policy.Weights(
         draw(2 * width, 3 * width + 8), draw(2 * width), draw(8, width), draw(8), attention=True, change=40.0
@@ -115,6 +115,39 @@ class Adaptation(TestCase):
         first = preference.reversed_feedback(net, "full", START, study.FAMILIES[0])
         self.assertTrue(study._same(values[0], first[0]))
 
+    def test_grouped_goal_commands_observations_and_rewards_match_single_starts(self):
+        net = example(width=128, scale=0.05)
+        seeds = tuple(START + j for j in (7, 4, 1, 0, 3, 5, 6, 2))
+        tapes = {}
+
+        class Observed(timed_goals._Reversal):
+            def __init__(self, family, seed):
+                super().__init__(family, seed)
+                self.trace = tapes[family, seed] = hashlib.sha256()
+
+            def step(self, action):
+                self.trace.update(np.ascontiguousarray(action))
+                feedback = super().step(action)
+                self.trace.update(np.ascontiguousarray(self.observation))
+                return feedback
+
+        with patch.object(timed_goals, "_Reversal", Observed):
+            actual = study._grouped_goals(net, seeds)
+            self.assertEqual(len(actual), len(seeds))
+            self.assertEqual(len(tapes), len(seeds) * len(study.FAMILIES))
+            recorded = {key: value.digest() for key, value in tapes.items()}
+            # Inspect both ends of a full group in deliberately unsorted order.
+            for j in (0, -1):
+                seed = seeds[j]
+                expected = study.goals(net, seed)
+                for a, b in zip(actual[j], expected, strict=True):
+                    self.assertTrue(study._same(a, b))
+                for family in study.FAMILIES:
+                    self.assertEqual(tapes[family, seed].digest(), recorded[family, seed])
+        for bad in (seeds[:-1], seeds[:1] * cohort.LIVES):
+            with self.assertRaises(ValueError):
+                study._grouped_goals(net, bad)
+
     def test_single_motor_interface_preserves_controller_command(self):
         body = practice_check.body("tracker", START)
         original = np.array([0.75, -0.5], dtype=np.float32)
@@ -142,12 +175,14 @@ class Archive(TestCase):
         stack.enter_context(patch.object(coverage_eval, "starts", lambda i, plan: tuple(range(START, START + 8))))
         stack.enter_context(patch.object(coverage_eval, "path", lambda i, plan: self.native_file))
         stack.enter_context(patch.object(coverage_eval, "read", self.native))
-        stack.enter_context(patch.object(coverage, "model", lambda case, i: example()))
+        stack.enter_context(patch.object(coverage, "model", lambda case, i: (coverage.CONTROLS.get(case, case), i)))
         stack.enter_context(patch.object(coverage, "path", lambda case, i: root / case))
         for case in (*study.CASES, "gpu_lag"):
             (root / case).write_text(case)
-        self.visits = []
-        stack.enter_context(patch.object(study, "_visit", self.visit))
+        self.visits, self.groups, self.replays = [], [], []
+        stack.enter_context(patch.object(study, "tracker", self.tracker))
+        stack.enter_context(patch.object(study, "_grouped_goals", self.grouped))
+        stack.enter_context(patch.object(study, "goals", self.replay))
         self.collect()
         self.file = study.path(self.i)
         self.data = study.read(self.i)
@@ -164,9 +199,8 @@ class Archive(TestCase):
             raise FileNotFoundError(self.native_file)
         return self.panel
 
-    def visit(self, job):
-        case, i, seed, _replay = job
-        self.visits.append(job)
+    def visit(self, net, seed):
+        case, i = net
         j = study.CASES.index(case)
         s = study.starts(i).index(seed)
         base = (32 * j + s) / 1024
@@ -174,11 +208,29 @@ class Archive(TestCase):
         goals = base + np.arange(12).reshape(4, 3) / 32
         return tracker, goals, np.full((4, 3, 32), s + 1, np.uint8), np.full((4, 32), j + 1, np.uint8)
 
+    def tracker(self, net, seed, *, independent=False):
+        self.visits.append((*net, seed, independent))
+        return self.visit(net, seed)[::2]
+
+    def grouped(self, net, seeds):
+        self.groups.append((*net, seeds))
+        return [self.visit(net, seed)[1::2] for seed in seeds]
+
+    def replay(self, net, seed):
+        self.replays.append((*net, seed))
+        return self.visit(net, seed)[1::2]
+
     def collect(self, *, resume=False, replay=False):
         study.collect(self.pool, self.i, resume=resume, replay=replay)
 
     def test_staged_collection_exact_inventory_order_and_independent_replay(self):
         self.assertEqual(len(self.visits), 256)
+        self.assertFalse(any(v[-1] for v in self.visits))
+        self.assertFalse(self.replays)
+        self.assertEqual(
+            self.groups,
+            [(case, self.i, study.starts(self.i)[j : j + 8]) for case in study.CASES for j in range(0, 32, 8)],
+        )
         self.assertEqual(self.data["tracker"][7, 31, 0, 0], 255 / 1024)
         self.assertEqual(self.data["goals"][3, 1, 0, 0], 97 / 1024)
         with self.assertRaises(FileExistsError):
@@ -194,6 +246,8 @@ class Archive(TestCase):
         self.assertEqual(study.validate(), manifest)
         self.collect(replay=True)
         self.assertEqual(len(self.visits), 512)
+        self.assertEqual(len(self.groups), 32)
+        self.assertEqual(self.replays, [v[:3] for v in self.visits[256:]])
         self.assertTrue(all(v[-1] for v in self.visits[256:]))
         self.assertEqual(study.validate(), manifest)
         (study.ROOT / "extra.npz").touch()

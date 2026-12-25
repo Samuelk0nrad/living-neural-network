@@ -12,14 +12,23 @@ class Rhythm:
     Overriding rows or sensor availability is for controlled experiments.
     """
 
-    def __init__(self, net, sensors, motors, seeds, *, price=0.25):
+    def __init__(self, net, sensors, motors, seeds, *, price=0.25, score_intervals=None):
         self.agent = Stream(net, sensors, motors, seeds)
         self.price = price
         self.elapsed = np.ones(len(seeds), np.float32)
+        # Offline scoring always draws exactly one sample per motor and interval.
+        # Only the evaluator knows the length. It never enters the cell or its state.
+        self.samples = None
+        if score_intervals is not None:
+            if type(score_intervals) is not int or score_intervals < 1:
+                raise ValueError("Expected a positive number of scoring intervals")
+            draws = [g.uniform(-1, 1, (score_intervals, motors)) for g in self.agent.rng]
+            self.samples = iter(np.stack(draws, 1).astype(np.float32))
 
     def start(self, x, feedback, *, requests=None):
         a = self.agent
-        a.receive(x, feedback, elapsed=self.elapsed, price=self.price)
+        noise = None if self.samples is None else next(self.samples)
+        a.receive(x, feedback, elapsed=self.elapsed, price=self.price, noise=noise)
         self.probability = a.request()
         if requests is None:
             self.requested = np.array([g.random() for g in a.clock]) < self.probability
@@ -28,14 +37,22 @@ class Rhythm:
             if self.requested.shape != self.probability.shape:
                 raise ValueError("Provide one resource assignment per body")
         self.first = a.issue()
-        self.predicted = a.r.astype(float) + a.out[..., 5].mean((1, 2)) / 5
-        self.win = sigmoid(a.out[..., 6].mean((1, 2)))
+        # The offline scorer records actions, requests and scores. The live
+        # interface also displays two summaries of the unchanged readout.
+        if self.samples is None:
+            self.predicted = a.r.astype(float) + a.out[..., 5].mean((1, 2)) / 5
+            self.win = sigmoid(a.out[..., 6].mean((1, 2)))
         return self.first.copy()
 
     def middle(self, x, feedback, *, evidence="fresh"):
         a = self.agent
-        rows = np.flatnonzero(self.requested)
         self.early = np.asarray(feedback).copy()
+        if self.samples is not None and evidence == "fresh" and self.requested.all():
+            # Avoid gathering and scattering a copy of the full recurrent tensor.
+            a.update(x, self.early, slice(None), elapsed=0.5)
+            self.elapsed.fill(0.5)
+            return a.issue()
+        rows = np.flatnonzero(self.requested)
         self.elapsed.fill(1.0)
         if len(rows):
             if evidence == "repeat":

@@ -19,6 +19,7 @@ from lab.continual.loop import (
     guards,
     policy,
     preference,
+    rhythm,
     rover_history,
 )
 
@@ -82,6 +83,39 @@ class Grouped(TestCase):
                 for grouped, independent in zip(together.packets, individual.packets, strict=True):
                     for x, y in zip(grouped, independent, strict=True):
                         self.assertExact(x[j : j + 1] if np.ndim(x) else x, y)
+
+    def test_scoring_matches_live_stream_on_full_and_partial_requests(self):
+        rng = np.random.default_rng(831365)
+        net = example()
+        for motors in (1, 2, 3, 4):
+            ordinary = rhythm.Rhythm(net, 5, motors, SEEDS)
+            scored = rhythm.Rhythm(net, 5, motors, SEEDS, score_intervals=20)
+            for t in range(20):
+                requested = ((True, True), (False, True), (False, False), None)[t % 4]
+                obs = rng.normal(size=(2, 5))
+                receipts = rng.normal(size=(3, 2))
+                a, b = [v.start(obs, receipts[0], requests=requested) for v in (ordinary, scored)]
+                self.assertExact(a, b)
+                self.assertExact(ordinary.probability, scored.probability)
+                self.assertExact(ordinary.agent.noise, scored.agent.noise)
+                packet = rng.normal(size=(2, 5))
+                a, b = [v.middle(packet, receipts[1]) for v in (ordinary, scored)]
+                self.assertExact(a, b)
+                self.assertExact(ordinary.agent.h, scored.agent.h)
+                self.assertExact(ordinary.agent.out, scored.agent.out)
+                self.assertExact(ordinary.agent.calls, scored.agent.calls)
+                self.assertExact(ordinary.complete(receipts[2]), scored.complete(receipts[2]))
+            for left, right in zip(ordinary.agent.rng, scored.agent.rng, strict=True):
+                self.assertEqual(left.bit_generator.state, right.bit_generator.state)
+        with self.assertRaises(ValueError):
+            rhythm.Rhythm(net, 5, 1, SEEDS, score_intervals=0)
+
+    def test_conditions_require_distinct_world_objects(self):
+        rows = [timed_goals._Reversal("lattice", seed) for seed in SEEDS]
+        with self.assertRaises(ValueError):
+            guard_groups._conditions(example(), SEEDS, [rows, rows])
+        with self.assertRaises(ValueError):
+            guard_groups._conditions(example(), SEEDS, [rows[:1]])
 
     def test_generated_uses_endpoint_feedback_and_preserves_every_tick(self):
         net = example()

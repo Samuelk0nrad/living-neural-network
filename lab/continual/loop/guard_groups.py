@@ -1,6 +1,7 @@
 """Full-rate guard visits grouped by body, with separate physical states and random streams."""
 
 from copy import copy
+from itertools import chain
 
 import numpy as np
 
@@ -22,7 +23,7 @@ def _visit(net, seeds, bodies, *, reverse=False, generated_step=None):
     """Keep the original per-life matrix multiplication, motor queues, noise and 40 ms receipts."""
     if generated_step is None:
         cables = [live_files.Live("r12-full", net, seed) for seed in seeds]
-    driver = Rhythm(net, len(bodies[0].observation), bodies[0].motors, seeds)
+    driver = Rhythm(net, len(bodies[0].observation), bodies[0].motors, seeds, score_intervals=250)
     requests = np.ones(len(seeds), bool)
     feedback = np.zeros(len(seeds))
     scores = np.empty((len(seeds), 250))
@@ -140,11 +141,25 @@ def _generated(net, seeds, bodies):
     return bodies
 
 
+def _conditions(net, seeds, groups):
+    """Run independent copies of one world family in a single batch.
+
+    Every copy has its own physics, feedback, draws and recurrent state.
+    _generated advances the supplied objects in place, in condition-major order.
+    """
+    if not groups or not len(seeds) or any(len(bodies) != len(seeds) for bodies in groups):
+        raise ValueError("Each condition needs its own complete set of starts")
+    bodies = list(chain.from_iterable(groups))
+    if len(set(map(id, bodies))) != len(bodies):
+        raise ValueError("Cannot reuse a running world between conditions")
+    _generated(net, tuple(seeds) * len(groups), bodies)
+    return groups
+
+
 def _goals(net, seeds, family):
-    center, circle = [
-        _generated(net, seeds, [ring.RingTrial(family, seed, kind) for seed in seeds]) for kind in ("center", "ring")
-    ]
-    reversal = _generated(net, seeds, [timed_goals._Reversal(family, seed) for seed in seeds])
+    groups = [[ring.RingTrial(family, seed, kind) for seed in seeds] for kind in ("center", "ring")]
+    groups.append([timed_goals._Reversal(family, seed) for seed in seeds])
+    center, circle, reversal = _conditions(net, seeds, groups)
     rows = []
     for c, r, change in zip(center, circle, reversal, strict=True):
         scored = ring.scores(np.asarray(c.readings))
@@ -160,21 +175,20 @@ def _goals(net, seeds, family):
 
 
 def _moving(net, seeds):
-    rows = []
+    groups = []
     for feedback in (True, False):
         bodies = [planning_check.Moving(seed, feedback=feedback) for seed in seeds]
         for body, seed in zip(bodies, seeds, strict=True):
             body.targets = timed_goals._targets(seed)
-        _generated(net, seeds, bodies)
-        rows.append([np.mean(body.actual[timed_goals.CUT :]) for body in bodies])
-    return np.array(rows).T
+        groups.append(bodies)
+    return np.array(
+        [[np.mean(body.actual[timed_goals.CUT :]) for body in group] for group in _conditions(net, seeds, groups)]
+    ).T
 
 
 def _reversed(net, seeds, family):
-    actual, previous = [
-        _generated(net, seeds, [cls(family, seed) for seed in seeds])
-        for cls in (timed_goals._Reversal, preference.Previous)
-    ]
+    groups = [[cls(family, seed) for seed in seeds] for cls in (timed_goals._Reversal, preference.Previous)]
+    actual, previous = _conditions(net, seeds, groups)
     rows = []
     for a, b in zip(actual, previous, strict=True):
         trace = np.asarray([a.body.scores, b.body.scores])
