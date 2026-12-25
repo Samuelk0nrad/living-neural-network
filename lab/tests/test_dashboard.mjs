@@ -1745,6 +1745,25 @@ test("Flight and transfer keep delay, counts, privileged controls and outside ta
   }
 });
 
+test("Air time uses the right delay, horizon and hover reference", () => {
+  const root = "#research?group=loop&topic=coverage&rigBody=raw_drone";
+  assert.equal(view(root), view(root + "&airTime=constructor"));
+  for (const delay of [0, 40]) {
+    for (const length of [20, 60]) {
+      const page = view(root + "&rigLag=" + delay + "&airTime=" + length);
+      const section = page.split("Staying up or following the target?")[1].split("Which changes held up")[0];
+      assert.match(section, /Hover at launch/);
+      for (const records of Object.values(data.loop.flight.rows)) {
+        const row = records[length + "_" + delay];
+        assert.ok(section.includes(num(row.rate, 2, false)));
+        assert.ok(section.includes(num(row.reward, 4)));
+        assert.ok(section.includes(row.free + " / " + row.visits));
+      }
+    }
+  }
+  assert.doesNotMatch(view("#research?group=loop&topic=coverage&rigBody=quad"), /Hover at launch/);
+});
+
 test("The new file controls and challenger tests refer to the displayed training and timing", () => {
   const { loop } = data;
   const files = view("#research?group=loop&topic=control");

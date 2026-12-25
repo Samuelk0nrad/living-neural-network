@@ -32,6 +32,8 @@ from . import (
     exposure,
     external,
     findings,
+    flight,
+    flight_results,
     followthrough,
     frequency_fixed,
     history_probe,
@@ -123,6 +125,7 @@ def manifest():
     identities.update(coverage.validate())
     identities.update(coverage_eval.validate())
     identities.update(coverage_transfer.validate())
+    identities.update(flight.validate())
     identities.update(followthrough.validate())
     identities.update(between.validate())
     identities.update(external.validate())
@@ -615,6 +618,8 @@ def dashboard(r, x, times, metadata):
                 for suite, panel in r["coverage_transfer"].items()
             },
         }
+    if "flight" in r:
+        report["flight"] = {k: r["flight"][k] for k in ("rows", "test", "retained", "bodies", "sensitivity")}
     if "installed" in r:
         current = r["installed"]
         report["installed"] = {
@@ -782,6 +787,7 @@ def publish(*, check):
     r["motor_strength"] = motor_strength.summary()
     r["coverage"] = coverage_results.summary()
     r["coverage_transfer"] = coverage_transfer.summary()
+    r["flight"] = flight_results.summary(r["coverage"])
     r["followthrough"] = followthrough.summary()
     r["between"] = between.summary()
     r["spare"] = opportunity.summary()
@@ -844,6 +850,7 @@ def publish(*, check):
         ("motor-strength.md", motor_strength.results(r["motor_strength"])),
         ("coverage.md", coverage_results.results(r["coverage"])),
         ("coverage-transfer.md", coverage_transfer.results(r["coverage_transfer"])),
+        ("flight.md", flight_results.results(r["flight"])),
         ("followthrough.md", tables.followthrough_results(r["followthrough"])),
         ("between.md", tables.between_results(r["between"])),
         ("spare.md", tables.spare_results(r["spare"])),

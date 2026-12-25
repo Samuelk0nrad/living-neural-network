@@ -57,6 +57,7 @@ This is much slower than checking the saved evidence. The first command is a man
 "$py" -W error -m "$r.duration" --replay --jobs 6 --frequency
 "$py" -W error -m "$r.warm_eval" --replay --jobs 6
 "$py" -W error -m "$r.coverage_eval" --replay --jobs 6
+"$py" -W error -m "$r.flight" --replay --jobs 4
 "$py" -W error -m "$r.motor_noise" --replay --jobs 8
 "$py" -W error -m "$r.numerics" --replay --jobs 8
 "$py" -W error -m "$r.equal" --replay --jobs 8
@@ -223,6 +224,7 @@ done
 "$py" -u -m "$r.duration" --evaluate --resume --jobs 6 --frequency
 "$py" -u -m "$r.warm_eval" --evaluate --resume --jobs 6
 "$py" -u -m "$r.coverage_eval" --evaluate --resume --jobs 6
+"$py" -u -m "$r.flight" --evaluate --resume --jobs 4
 for group in $series; do
   "$gpu" -u -m "$r.consequence" --series "$group" --evaluate --resume --jobs 6
 done

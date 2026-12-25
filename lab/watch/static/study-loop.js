@@ -252,6 +252,49 @@ export function loopPage(study, filters, picker, ui) {
     );
   }
 
+  function flightTime(labels, delay) {
+    const f = study.flight;
+    if (!f) return "";
+    const length = valid(filters.airTime, ["20", "60"], "20");
+    const period = length + "_" + (delay ? "40" : "0");
+    const list = ["zero", "hover", "expert", "parent", "familiar", "fresh", "continuous", "clear", "lag", "focus"];
+    const bad = Object.entries(f.bodies).filter(([, v]) => v.low <= -0.05);
+    return group(
+      "Staying up or following the target?",
+      caption(
+        "The hover reference holds the launch point with privileged information. We score it against the same moving target. Crashes per minute exclude time spent grounded after a crash.",
+      ) +
+        '<div class="toolbar research-tools loop-tools">' +
+        select("airTime", "Planar flight", { 20: "First 20 seconds", 60: "Full minute" }, length) +
+        "</div>" +
+        table(
+          ["Control", "Reward", "Clear visits", "First crash", "Crashes / air min", "Target miss"],
+          list.map((k) => {
+            const v = f.rows[k][period];
+            return [
+              k === "hover" ? "Hover at launch" : esc(labels[k]),
+              num(v.reward, 4),
+              v.free + " / " + v.visits,
+              num(v.first, 2, false) + " s",
+              num(v.rate, 2, false),
+              v.distance == null ? "—" : num(v.distance, 3, false),
+            ];
+          }),
+          "Planar flight over " + length + " seconds with " + (delay ? "40" : "0") + " ms delay",
+        ) +
+        footnote(
+          "Mean time to first crash counts the full visit when a flight stays clear. Target miss is the average distance on ticks completed in flight. The reward also counts crashes and recovery.",
+        ) +
+        caption(
+          bad.length
+            ? "Compared with Long Changing, Lag could not rule out a reward loss of 0.05 or more on " +
+              bad.map(([k]) => esc(name(k))).join(", ") + "."
+            : "Lag cleared the 0.05 retention margin on all ten other bodies.",
+        ) +
+        '<div class="more-notes">' + note("flight", "All flight measures") + note("flight-design", "What counts as time airborne?") + "</div>",
+    );
+  }
+
   function coverage() {
     const c = study.coverage;
     const choices = Object.fromEntries(Object.keys(c.panels).map((b) => [b, name(b)]));
@@ -303,9 +346,10 @@ export function loopPage(study, filters, picker, ui) {
                 : body === "quad" ? "The four-rotor body has different dynamics and measurements. Zero commands still produce thrust." : ""),
           ),
       ) +
+      (body === "raw_drone" ? flightTime(c.labels, d) : "") +
       group(
         "Which changes held up across training runs?",
-        caption("These four comparisons use the same twelve training runs per method, with one vote per run. The body and delay selectors affect only the first panel.") +
+        caption("These four comparisons use the same twelve training runs per method, with one vote per run. Changing the controls above leaves the registered comparisons unchanged.") +
           differences(criteria, c.tests) +
           footnote(
             "As a separate memory check, keeping the recurrent state across practice windows changed planar reward by " +
