@@ -15,6 +15,7 @@ from lab.continual.loop import (
     frequency_fixed,
     guards,
     installed,
+    report,
 )
 from lab.continual.loop import physical_fixed as fixed
 from lab.watch.experiment import MODELS
@@ -75,6 +76,12 @@ class PhysicalFiles(TestCase):
             result = fixed.summary(study)
             self.assertTrue(result["passed"])
             self.assertIn("Preserve passed", fixed.results(result))
+            self.assertIn("12 comparisons together", fixed.results(result))
+            chart = report.physical_files_chart(result)
+            self.assertEqual(len(chart["decisions"]), 12)
+            self.assertIsNone(chart["files"]["fit460"]["both"])
+            self.assertTrue(chart["files"]["preserve"]["both"])
+            self.assertEqual(chart["files"]["preserve"]["flight"]["clear"], [96, 96])
             self.assertAlmostEqual(result["flight"]["rank"]["changes"][1]["gain"], 0.32)
             self.assertEqual(result["flight"]["preserve"]["clear"], [96, 96])
             self.assertEqual(len(result["descriptive"]), 5)

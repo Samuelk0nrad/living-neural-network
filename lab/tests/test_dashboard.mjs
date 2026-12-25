@@ -1739,8 +1739,41 @@ test("Flight and transfer keep delay, counts, privileged controls and outside ta
       }
       assert.ok(screen.includes(num(c.external.large.idle, 4)));
       assert.ok(screen.includes(num(c.external.standard.lag, 4)));
+      for (const id of ["r12-lag", "r12-focus"]) {
+        assert.ok(screen.includes("model=" + id + "&amp;body=raw_drone"));
+        assert.ok(screen.includes("seed=1300000&amp;delay=" + j * 40 + "&amp;stop=1"));
+      }
       assert.match(screen, /coverage-transfer\.md/);
       assert.doesNotMatch(screen, /NaN|undefined/);
+    }
+  }
+});
+
+test("Flight files compare the exact viewer entries on the same starts and distinguish the two delays", () => {
+  const files = data.loop.physical_fixed;
+  const root = "#research?group=loop&topic=coverage&physical=files";
+  assert.equal(view(root), view(root + "&flightFile=constructor&rigLag=20"));
+  assert.equal(files.candidate, "preserve");
+  assert.equal(files.passed, files.files.preserve.both);
+  assert.equal(Object.keys(files.files).length, 8);
+  for (const [k, file] of Object.entries(files.files)) {
+    if (k === "fit460" || k === "rank") {
+      assert.equal(file.both, null);
+      continue;
+    }
+    for (const d of [0, 1]) {
+      const screen = view(root + "&flightFile=" + k + "&rigLag=" + d * 40);
+      assert.match(screen, /physical-fixed-design\.md/);
+      assert.ok(screen.includes("model=" + file.model + "&amp;reference="));
+      assert.ok(screen.includes("seed=1380000&amp;stop=1&amp;body=raw_drone&amp;delay=" + d * 40));
+      assert.ok(screen.includes(num(file.flight.mean[d], 4)));
+      assert.ok(screen.includes(file.flight.clear[d] + " / 96"));
+      assert.ok(screen.includes(num(file.reversal, 4)));
+      for (const ref of ["fit460", "rank"]) {
+        const test = files.tests[k + "-" + ref];
+        assert.ok(screen.includes(num(test.adjusted, 5, false)));
+        assert.ok(screen.includes(test.positive + " / 12"));
+      }
     }
   }
 });

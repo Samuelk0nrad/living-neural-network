@@ -285,6 +285,25 @@ def continuity_chart(study):
     }
 
 
+def physical_files_chart(study):
+    return {
+        "candidate": study["candidate"],
+        "passed": study["passed"],
+        "files": {
+            k: {
+                "model": study["identities"][k]["model"],
+                "mean": row["mean"],
+                "reversal": study["means"][k]["reversal"],
+                "flight": {field: study["flight"][k][field] for field in ("mean", "clear")},
+                "both": study["both"].get(k),
+            }
+            for k, row in study["records"].items()
+        },
+        "tests": study["tests"],
+        "decisions": {k: v["decision"] for k, v in study["guards"].items()},
+    }
+
+
 def dashboard(r, x, times, metadata):
     """Supply only fields used by the dashboard. Keep every block in the research files."""
 
@@ -644,23 +663,7 @@ def dashboard(r, x, times, metadata):
     if "blind" in r:
         report["blind"] = r["blind"]
     if "physical_fixed" in r:
-        study = r["physical_fixed"]
-        report["physical_fixed"] = {
-            "candidate": study["candidate"],
-            "passed": study["passed"],
-            "files": {
-                k: {
-                    "model": study["identities"][k]["model"],
-                    "mean": row["mean"],
-                    "reversal": study["means"][k]["reversal"],
-                    "flight": study["flight"][k],
-                    "both": study["both"].get(k),
-                }
-                for k, row in study["records"].items()
-            },
-            "tests": study["tests"],
-            "decisions": {k: v["decision"] for k, v in study["guards"].items()},
-        }
+        report["physical_fixed"] = physical_files_chart(r["physical_fixed"])
     if "installed" in r:
         current = r["installed"]
         report["installed"] = {

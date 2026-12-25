@@ -298,13 +298,81 @@ export function loopPage(study, filters, picker, ui) {
   function coverage() {
     const options = { practice: "Flight practice" };
     if (study.refinement) options.skills = "Retaining skills";
+    if (study.physical_fixed) options.files = "Viewer files";
     if (study.blind) options.sealed = "Hidden bodies";
     const selected = valid(filters.physical, Object.keys(options), "practice");
     const tools =
       Object.keys(options).length < 2
         ? ""
         : '<div class="loop-topics">' + tabs("Physical experiments", "physical", options, selected) + "</div>";
-    return tools + { practice: initialPractice, skills: refinement, sealed: hiddenBodies }[selected]();
+    return tools + { practice: initialPractice, skills: refinement, files: physicalFiles, sealed: hiddenBodies }[selected]();
+  }
+
+  function physicalFiles() {
+    const s = study.physical_fixed;
+    const labels = {
+      fit460: "Fit 460", rank: "Rank", long_changing: "Long Changing", lag: "Lag", focus: "Focus",
+      extended: "Extended", preserve: "Preserve", varied: "Varied",
+    };
+    const d = valid(filters.rigLag, ["0", "40"], "0") === "40" ? 1 : 0;
+    const selected = valid(filters.flightFile, Object.keys(labels).slice(2), s.candidate);
+    const file = s.files[selected];
+    const compare = selected === "long_changing" ? "rank" : selected === "preserve" ? "extended" : "long_changing";
+    const examples = { model: file.model, reference: s.files[compare].model, seed: 1380000, stop: 1 };
+    const explain = (v) => [
+      ...(!v.main ? ["0 ms"] : []),
+      ...(!v.delayed ? ["40 ms"] : []),
+      ...v.increased.map((k) => "more failures on " + name(k)),
+      ...v.losses.map((k) => k === "long" ? "long lag" : name(k)),
+    ].map(esc).join(", ") || "Clear";
+    return (
+      group(
+        "How do the saved files perform?",
+        caption(
+          "Preserve " + (s.passed ? "passed" : "missed") +
+          " the comparison with both references. We nominated that file before scoring the 96 starts. Each row uses one checkpoint. The other tabs compare independently trained networks.",
+        ) +
+          '<div class="toolbar research-tools loop-tools">' +
+          select("rigLag", "Flight delay", { 0: "0 ms", 40: "40 ms" }, String(d * 40)) +
+          "</div>" +
+          table(
+            ["Viewer file", "Seven bodies", "After reversal", "Planar flight", "Crash-free", "Both checks"],
+            Object.entries(labels).map(([k, title]) => {
+              const v = s.files[k];
+              return [
+                title, num(v.mean, 4), num(v.reversal, 4), num(v.flight.mean[d], 4), v.flight.clear[d] + " / 96",
+                v.both == null ? "Reference" : v.both ? "Passed" : "Missed",
+              ];
+            }),
+            "Exact saved controllers on 96 paired starts",
+          ) +
+          footnote("Only the flight score and crash-free visits change with the delay. The seven-body average includes both delays. Reversal uses the ten seconds after the goal changes."),
+      ) +
+      group(
+        "What decided the result?",
+        '<div class="toolbar research-tools loop-tools">' +
+          select("flightFile", "Controller", Object.fromEntries(Object.entries(labels).slice(2)), selected) +
+          "</div>" +
+          table(
+            ["Against", "Mean change", "95% interval", "Groups up", "Adjusted p", "Mean test", "Other checks missed"],
+            ["rank", "fit460"].map((ref) => {
+              const key = selected + "-" + ref;
+              const test = s.tests[key];
+              return [
+                labels[ref], delta(test.gain), band(test), test.positive + " / 12", num(test.adjusted, 5, false),
+                test.passed ? "Passed" : "Missed", explain(s.decisions[key]),
+              ];
+            }),
+            labels[selected] + " against each earlier controller",
+          ) +
+          footnote("We adjust for all twelve comparisons. A file must also gain at both delays, avoid extra ordinary failures and keep 21 protected scores. These checks leave Fit 460 as the default.") +
+          '<div class="more-notes">' +
+          liveLink({ ...examples, body: "raw_drone", delay: d * 40 }, "Fly against " + labels[compare]) +
+          note("physical-fixed", "All file comparisons") +
+          note("physical-fixed-design", "What counts as a pass?") +
+          "</div>",
+      )
+    );
   }
 
   function refinement() {
@@ -575,6 +643,9 @@ export function loopPage(study, filters, picker, ui) {
           note("coverage-design", "What did each model practise?") +
           note("coverage-transfer", "Outside tasks") +
           note("anchors-design", "Zero and expert controls") +
+          watch("r12-lag", "Fly against Long Changing", { delay: d * 40 }) +
+          watch("r12-focus", "Fly against Lag", { delay: d * 40 }) +
+          liveLink({ body: "hidden-slide", model: "r12-focus", reference: "r12-lag", seed: 1300000, stop: 1 }, "Watch the goal change") +
           "</div>",
       )
     );
