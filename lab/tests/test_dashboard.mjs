@@ -2313,6 +2313,53 @@ test("Learning from falls separates numerical checks, trained comparisons, inter
   }
 });
 
+test("Wiring changes distinguish steady resets, switched drives and frozen histories", () => {
+  const root = "#research?group=loop&topic=coverage&physical=memory";
+  const s = data.loop.wiring_reset;
+  const initial = view(root);
+  assert.equal(initial, view(root + "&resetBody=constructor&resetWhen=first&resetWindow=0-8"));
+  assert.ok(initial.includes(num(data.loop.motor_memory.replication.comparison.cost.p, 6, false)));
+  assert.ok(initial.includes(data.loop.state_distance.check.positive + " of five"));
+  assert.match(initial, /state-distance-design\.md/);
+  for (const body of ["arm", "rover", "tracker"]) {
+    for (const when of ["later","at_switch"]) {
+      for (const window of s.windows) {
+        const page = view(root + "&resetBody=" + body + "&resetWhen=" + when + "&resetWindow=" + window);
+        assert.equal(page.includes("before the late reset"), when === "later" && window !== "14-20");
+        for (const row of Object.values(s.records)) {
+          const v = row[body][when][window];
+          for (const k of ["steady_effect", "switched_effect","corrected"]) assert.ok(page.includes(num(v[k].gain, 4)));
+          assert.ok(page.includes(num(v.corrected.low, 4) + " to " + num(v.corrected.high, 4)));
+        }
+      }
+    }
+  }
+});
+
+test("Practice with changes uses the expanded endpoints only for tracker and hidden goals", () => {
+  const root = "#research?group=loop&topic=coverage&physical=changes";
+  const s = data.loop.changing;
+  assert.equal(view(root), view(root + "&practiceChange=constructor&changeTime=10-16"));
+  for (const test of ["old", "switched", "reversal"]) {
+    for (const window of ["10-12","10-20"]) {
+      const page = view(root + "&practiceChange=" + test + "&changeTime=" + window);
+      assert.equal(page.includes("the first eight starts are part"), test !== "old");
+      assert.ok(page.includes((test === "old" ? 8 : 32) + " starts per run"));
+      for (const [k,v] of Object.entries(s.tests)) {
+        if (!k.endsWith("-" + test)) continue;
+        assert.ok(page.includes(num(v.adjusted,6,false)));
+        assert.ok(page.includes(num(v.low,4) + " to " + num(v.high,4)));
+        if (test !== "old") assert.ok(page.includes(num(s.sensitivity[k]["8"].gain,4)));
+      }
+      for (const x of Object.values(s.isolated)) {
+        const row = x[window];
+        for (const motor of ["motor_0", "motor_1", "average"]) assert.ok(page.includes(num(row[motor].mean,4)));
+      }
+      assert.match(page, /changing-design\.md/);
+    }
+  }
+});
+
 test("Rover commands separate the parent history from driving and score reward only on autonomous runs", () => {
   const root = "#research?group=loop&topic=coverage&physical=rover";
   const s = data.loop.rover_history;

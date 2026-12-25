@@ -301,6 +301,8 @@ export function loopPage(study, filters, picker, ui) {
     if (study.recovery) options.learning = "Learning from falls";
     if (study.batching) options.order = "Practice order";
     if (study.rover_history) options.rover = "Rover commands";
+    if (study.motor_memory) options.memory = "Old evidence";
+    if (study.changing) options.changes = "Learning to adapt";
     if (study.physical_fixed) options.files = "Viewer files";
     if (study.blind) options.sealed = "Hidden bodies";
     const selected = valid(filters.physical, Object.keys(options), "practice");
@@ -308,7 +310,8 @@ export function loopPage(study, filters, picker, ui) {
       Object.keys(options).length < 2
         ? ""
         : '<div class="loop-topics">' + tabs("Physical experiments", "physical", options, selected) + "</div>";
-    const render = { practice: initialPractice, skills: refinement, learning: flightLearning, order: practiceOrder, rover: roverCommands, files: physicalFiles, sealed: hiddenBodies };
+    const render = { practice: initialPractice, skills: refinement, learning: flightLearning, order: practiceOrder,
+      rover: roverCommands, memory: oldEvidence, changes: changeLessons, files: physicalFiles, sealed: hiddenBodies };
     return tools + render[selected]();
   }
 
@@ -385,6 +388,140 @@ export function loopPage(study, filters, picker, ui) {
           ) +
           '<div class="more-notes">' + note("batching", "Comparisons and flight margins") +
           note("batching-design", "What stayed fixed?") + note("practice-order", "Early changes") + "</div>",
+      )
+    );
+  }
+
+  function oldEvidence() {
+    const visits = study.motor_memory;
+    const observation = visits.replication.comparison.cost;
+    const result = study.state_distance;
+    const h = study.wiring_reset;
+    const task = valid(filters.resetBody, ["arm", "tracker", "rover"], "tracker");
+    const date = valid(filters.resetWhen, ["at_switch", "later"], "at_switch");
+    const section = valid(filters.resetWindow, h.windows, "10-20");
+    const options = { at_switch: "At 10 s", later: "At 11.04 s" };
+    const windows = { "10-12": "10–12 s", "10-20": "10–20 s", "14-20": "14–20 s" };
+    const title = (k) => k === "parent" ? "Long Changing" : k[0].toUpperCase() + k.slice(1);
+    const switched = (k) => h.records[k][task];
+    const arms = ["parent", "familiar", "continuous", "clear", "lag", "focus", "extended", "preserve", "varied"];
+    return (
+      group(
+        "Did longer memories make a change in wiring harder?",
+        caption(
+          "Continuous keeps the neural state between flight practice windows. Clear erases it at the boundaries. Both keep every memory when tested. We reversed the tracker’s two motor signs at ten seconds. The cost is reward lost over the next two seconds compared with unchanged wiring.",
+        ) +
+          table(
+            ["Training runs", "Unchanged", "Reversed", "Difference in cost", "Higher cost", "One-sided p"],
+            [["First six", "discovery"], ["Next six", "replication"], ["All twelve", "all"]].map(([label, key]) => {
+              const { comparison: c, fits } = visits[key];
+              return [label, num(c.steady.gain, 4), num(c.switched.gain, 4), num(c.cost.gain, 4), c.cost.positive + " / " + fits.length,
+                key === "replication" ? num(c.cost.p, 6, false) : "—"];
+            }),
+            "Continuous minus Clear · the prediction used only the next six runs",
+          ) +
+          footnote((observation.passed ? "The prediction passed." : "The prediction did not pass.") +
+            " Compare both reward columns. Improving on unchanged motors can raise the measured cost even without a worse response to reversed motors.") +
+          '<div class="more-notes">' + note("motor-memory", "All changes and delays") + note("motor-memory-design", "What was predicted?") + "</div>",
+      ) +
+      group(
+        "What happens if we erase the neural state once?",
+        caption("We tried it at the moment the motors reversed and again in a separate run just over a second later. The same interventions on unchanged motors reveal how much a reset costs on its own. Only this diagnostic knows the timing.") +
+          '<div class="toolbar research-tools loop-tools">' +
+          select("resetBody", "Body", { arm: name("arm"), tracker: name("tracker"), rover: name("rover") }, task) +
+          select("resetWhen", "Erase state", options, date) + select("resetWindow", "Reward window", windows, section) + "</div>" +
+          table(
+            ["Controller", "Reversed, intact", "Reversed, erased", "Gain on reversed", "Gain on unchanged", "Difference", "95% interval"],
+            arms.map((k) => {
+              const original = switched(k).intact[section];
+              const v = switched(k)[date][section];
+              return [title(k), num(original.switched, 4), num(v.switched, 4), num(v.switched_effect.gain, 4),
+                num(v.steady_effect.gain, 4), num(v.corrected.gain, 4), band(v.corrected)];
+            }),
+            name(task) + " · " + options[date] + " · reward at " + windows[section],
+          ) +
+          footnote("A positive difference can also mean that erasing state hurts ordinary control more. The live controller never gets a scheduled reset." +
+            (date === "later" && section !== "14-20" ? " This window includes the 1.04 seconds before the late reset." : "")) +
+          '<div class="more-notes">' + note("wiring-reset", "Reward and paired effects") + note("wiring-reset-design", "Exactly what was erased?") + "</div>",
+      ) +
+      group(
+        "How long do old commands still affect the state?",
+        caption("Two copies of the same network watched one recorded drive. One heard the opposite command history for ten seconds. Both then received identical inputs. We compared the remaining distance between their states at 14–16 seconds with the distance just before the change.") +
+          table(
+            ["Controller", "Earlier runs", "Next five", "Before", "After", "Mean command gap later"],
+            ["parent", "familiar", "fresh", "clear", "continuous", "lag", "focus"].map((k) => {
+              const v = result.records.check.tracker[k];
+              return [title(k), num(result.records.initial.tracker[k].mean, 4, false),
+                ...["mean", "before", "after", "proposals"].map((m) => num(v[m], 4, false))];
+            }),
+            "Tracker · the first two columns give distance ratios · absolute distances use the next five",
+          ) +
+          footnote("Continuous had a larger ratio than Clear in " + result.check.positive +
+            " of five new runs. The prediction required all five. A persistent state difference does not tell us how well the controller would drive. These proposals never reached a motor.") +
+          '<div class="more-notes">' + note("state-distance", "Results by training run") + note("state-distance-design", "How replay works") + "</div>",
+      )
+    );
+  }
+
+  function changeLessons() {
+    const s = study.changing;
+    const outcome = { switched: "Reversed tracker", reversal: "Hidden goal change", old: "Ten previous bodies" };
+    const target = valid(filters.practiceChange, Object.keys(outcome), "switched");
+    const span = valid(filters.changeTime, ["10-12", "10-20"], "10-12");
+    const keys = Object.keys(s.tests).filter((k) => k.endsWith("-" + target));
+    const methods = ["parent", "lag", "rewire", "flips", "both_changes", "quiet", "fixed_offset", "new_offset"];
+    const passes = Object.values(s.tests).filter((q) => q.useful).length;
+    const labelPair = (pair) => pair.split("-").slice(0, 2).map((k) => s.labels[k]).join(" − ");
+    const mark = (v) => v ? "Yes" : "No";
+    return (
+      group(
+        "Can the network learn to revise a decision?",
+        caption(
+          "Rewire changes motor effects during flight. Flips does it in ordinary practice. Both changes combines the two. Quiet removes an auxiliary training loss during flight. The last two methods hide an offset from the apparent goal and either keep it fixed or change it once.",
+        ) +
+          '<div class="toolbar research-tools loop-tools">' +
+          select("practiceChange", "Tested skill", outcome, target) + "</div>" +
+          table(
+            ["Comparison", "Reward gain", "95% interval", "Runs up", "Adjusted p", "Passed", "Kept flight", "All margins"],
+            keys.map((k) => {
+              const v = s.tests[k];
+              return [labelPair(k), num(v.gain, 4), band(v), v.positive + " / 12", num(v.adjusted, 6, false),
+                mark(v.passed), mark(v.kept_flight), mark(v.useful)];
+            }),
+            outcome[target] + " · " + s.tests[keys[0]].starts + " starts per run · eight tests in one family",
+          ) +
+          footnote(passes + " of eight tests passed with all margins. We required flight at both delays against the comparison file, plus flight, steady tracker and the ten-body average against Lag. Each margin allows a reward loss below 0.05.") +
+          '<div class="more-notes">' + note("changing", "All eight comparisons") + note("changing-design", "Why expand the starts?") + "</div>",
+      ) +
+      group(
+        "What else changed?",
+        table(
+          ["Controller", "Steady tracker", "Both reversed", "Hidden goal", "Rover", "Ten previous", "Flight 0 ms", "Flight 40 ms"],
+          methods.map((k) => [s.labels[k], ...["steady","switched","reversal","rover","old","now","late"].map((m) => num(s.means[k][m], 4))]),
+          "Tracker and goal use 384 starts per controller. The other tests use 96.",
+        ) +
+          footnote("We scored the first two seconds after reversing both motors. The hidden goal score averages ten seconds after the change over four families. Higher rewards are better.") +
+          (target === "old" ? "" : table(
+            ["Comparison", "First 8", "Runs up", "All 32", "Runs up"],
+            keys.map((k) => [labelPair(k), ...["8", "32"].flatMap((n) => [num(s.sensitivity[k][n].gain, 4), s.sensitivity[k][n].positive + " / 12"])]),
+            "Reward difference · the first eight starts are part of the full 32",
+          )),
+      ) +
+      group(
+        "What if only one motor reverses?",
+        caption("The training change reversed both motors at once. Here we reverse just one motor at a time to see how well that experience transfers.") +
+          '<div class="toolbar research-tools loop-tools">' +
+          select("changeTime", "Time after the change", { "10-12": "First 2 seconds", "10-20": "Full 10 seconds" }, span) +
+          "</div>" +
+          table(
+            ["Controller", "First motor", "Second motor", "Average", "Change from Lag", "95% interval"],
+            methods.map((k) => {
+              const v = s.isolated[k][span];
+              return [s.labels[k], ...["motor_0", "motor_1", "average"].map((m) => num(v[m].mean, 4)),
+                num(v.average.gain, 4), band(v.average)];
+            }),
+            "Tracker · descriptive comparisons · 32 starts in each of twelve runs",
+          ),
       )
     );
   }

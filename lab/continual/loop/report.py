@@ -14,6 +14,8 @@ from . import (
     breadth,
     cadence,
     capacity,
+    change_starts,
+    changing_results,
     cohort,
     consequence,
     continuity,
@@ -72,6 +74,7 @@ from . import (
     silent_value,
     spare_exchange,
     stability,
+    state_distance,
     streaming,
     tables,
     teaching,
@@ -145,6 +148,7 @@ def manifest():
     identities.update(coverage_curves.validate())
     identities.update(rover_history.validate())
     identities.update(wiring_reset.validate())
+    identities.update(state_distance.validate())
     identities.update(practice_order.validate())
     identities.update(fall_audit.validate())
     identities.update(coverage.validate(recovery=True))
@@ -153,6 +157,10 @@ def manifest():
     identities.update(coverage.validate(batching=True))
     identities.update(coverage_eval.validate(plan=coverage_eval.BATCHING))
     identities.update(flight.validate(plan=coverage_eval.BATCHING))
+    identities.update(coverage.validate(changing=True))
+    identities.update(coverage_eval.validate(plan=coverage_eval.CHANGING))
+    identities.update(flight.validate(plan=coverage_eval.CHANGING))
+    identities.update(change_starts.validate())
     identities.update(blind_panel.validate())
     identities.update(followthrough.validate())
     identities.update(between.validate())
@@ -694,6 +702,12 @@ def dashboard(r, x, times, metadata):
             for key, row in original.items()
         }
         report["wiring_reset"] = r["wiring_reset"]
+        report["state_distance"] = r["state_distance"]
+    if "changing" in r:
+        report["changing"] = {
+            k: r["changing"][k]
+            for k in ("labels", "starts", "means", "tests", "below", "sensitivity", "isolated", "interaction")
+        }
     if "physical_fixed" in r:
         report["physical_fixed"] = physical_files_chart(r["physical_fixed"])
     if "batching" in r:
@@ -897,6 +911,8 @@ def publish(*, check):
     r["rover_history"] = rover_history.summary()
     r["motor_memory"] = motor_memory.summary()
     r["wiring_reset"] = wiring_reset.summary()
+    r["state_distance"] = state_distance.summary()
+    r["changing"] = changing_results.summary()
     r["coverage_interpolation"] = coverage_curves.summary(interior=True)
     r["practice_order"] = practice_order.summary()
     r["fall_audit"] = fall_audit.summary()
@@ -973,6 +989,8 @@ def publish(*, check):
         ("rover-history.md", rover_history.results(r["rover_history"])),
         ("motor-memory.md", motor_memory.results(r["motor_memory"])),
         ("wiring-reset.md", wiring_reset.results(r["wiring_reset"])),
+        ("state-distance.md", state_distance.results(r["state_distance"])),
+        ("changing.md", changing_results.results(r["changing"])),
         ("practice-order.md", practice_order.results(r["practice_order"])),
         ("fall-audit.md", fall_audit.results(r["fall_audit"])),
         ("recovery.md", recovery_results.results(r["recovery"])),
