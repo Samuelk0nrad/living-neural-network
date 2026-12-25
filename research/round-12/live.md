@@ -81,6 +81,8 @@ The same five files can also control ordinary bodies with their native goals.
 | [60% vs 20% changes · both hit the second puck](http://127.0.0.1:8770/live.html?body=hidden-contact&model=r12-long-changing&reference=r12-long-mixed&seed=1120005&stop=1) | The first collisions occur at 0.32 and 0.34 seconds. Long Mixed hits the second puck again at 1.38 seconds. Both receive truthful feedback when the goal changes at 10 seconds. |
 | [60% vs 20% changes · rover](http://127.0.0.1:8770/live.html?body=rover&model=r12-long-changing&reference=r12-long-mixed&seed=1120000&stop=1) | Ordinary driving, with no change of goal. Check whether each model retains steady control. |
 
+Across [twelve training runs](frequency.md) Long Changing gained 0.1601 on reward after a goal reversal relative to Long Mixed, while ordinary reward fell by 0.0260. The viewer uses one fixed file of each kind. The [96-start comparison](frequency-fixed.md) found the same tradeoff with different magnitudes. Fit 460 remains the default.
+
 ## Development pilots
 
 These are exploratory models trained with seed 1200. Use the last two examples to isolate the effect of allowing extra forecasts with the same weights, sensory rate and motor timing. All three paths run through one set of weights. A path is a copy of part of the hidden state with its own random draw. The paths exchange information. They can converge on similar guesses.

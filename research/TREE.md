@@ -60,7 +60,10 @@ experiment trains from the effect of granting or denying those calls.
 The [longer-trained Mixed file](round-12/duration-fixed.md) improved steering
 but failed the goal reversal check. We tested the same starting weights with
 more frequent goal changes. [Long Changing](round-12/frequency-fixed.md)
-passed both live comparisons on fresh starts. [Eight consecutive rounds](round-12/endurance-design.md)
+passed both live comparisons on fresh starts. Across [twelve training runs](round-12/frequency.md) it
+beat Rank on ordinary control and after hidden goal changes. Its advantage after changes
+came at a [cost in a second simulator](round-12/frequency-transfer.md) relative to Long Mixed.
+[Eight consecutive rounds](round-12/endurance-design.md)
 test whether a good start lasts, including time to first failure.
 The [warm-up](round-12/warmup-design.md)
 study tests a different question. Can delaying updates to the recurrent

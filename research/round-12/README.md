@@ -100,6 +100,21 @@ Long Mixed passed the outcome checks against Rank across the twelve fits. Its [i
 
 In the [independent simulator](duration-transfer.md), longer training with occasional hidden goals scored 0.0841 on the fourteen-task suite compared with 0.0960 for long visible-goal training. Only two of twelve runs improved. We still pay a transfer cost for the skill of reacting when a visible target becomes misleading.
 
+### How often should the goal change?
+
+We [repeated the comparison across twelve training runs](frequency.md). Each pair started from the same longer-trained parent. We changed how often the hidden objective changed during the final practice stage, keeping the number of updates and architecture fixed.
+
+| Controller | Ordinary reward | First 2 s after reversal | Full 10 s after reversal | Fourteen external tasks |
+| --- | ---: | ---: | ---: | ---: |
+| Rank | 0.0404 | −0.1430 | 0.4591 | — |
+| Long | 0.2800 | −0.2909 | 0.1265 | 0.0815 |
+| Long Mixed · 20% | 0.2831 | −0.1546 | 0.4331 | 0.0830 |
+| Long Changing · 60% | 0.2571 | 0.0608 | 0.5932 | 0.0725 |
+
+Long Changing beat Rank on both ordinary control and reversal in all twelve blocks. It passed all four planned comparisons and the 21 protected outcomes against Rank. Compared with Long Mixed, its **reversal reward rose by 0.1601** [0.1221, 0.1986]. Its ordinary reward fell by 0.0260 [−0.0379, −0.0130]. Withholding new feedback from Long Changing took its reversal reward from 0.5932 to −0.5642. These copies had the same weights.
+
+There is a [transfer cost](frequency-transfer.md). Across fourteen tasks in the second simulator, Long Changing trailed Long Mixed by 0.0105 [−0.0226, −0.0004]. On six larger tasks their estimated difference was only +0.0008 [−0.0013, +0.0025]. We treat these comparisons as descriptive. For now Long Changing is the strongest of these choices when goals can become misleading. Long Mixed retains more ordinary control.
+
 ## Which live files are worth trying?
 
 The [fixed-file test](installed.md) uses 96 other starts. Each row represents one trained model, with the same weights across all visits. Fixed, Changing and Mixed cleared the prespecified checks against both Fit 460 and Rank. The full replay reproduced the scores and command fingerprints.
@@ -117,7 +132,7 @@ On [96 new starts](duration-fixed.md), the [longer-trained Mixed controller](htt
 
 On [96 further starts](frequency-fixed.md), **Long Changing passed all 21 checks** against both Rank and Fit 460. It scored +0.2854 on ordinary control and +0.6284 after reversal. Its [20% and 60% comparison](http://127.0.0.1:8770/live.html?body=hidden-contact&model=r12-long-changing&reference=r12-long-mixed&seed=1120005&stop=1) holds the starting weights and number of updates fixed. Increasing the fraction of lives with changing goals cost 0.0142 on ordinary control and gained 0.1508 after reversal. Long Mixed passed on this second set of starts. Its first failure still stands. These are results for particular files. Variation across training runs is a separate measurement.
 
-The [failure audit](stability-design.md) corrected a body and controller mix-up in an exploratory calculation. On the first eight starts the Short, Long and Long Mixed controllers recorded 379, 371 and 390 events. Long Mixed had about 5% more events than Long on those starts and about 1.2% more over the 96 matched starts. The larger comparison is consistent with either a small increase or a small decrease. The failure counts alone cannot diagnose catastrophic forgetting.
+The [failure audit](stability.md) corrected a body and controller mix-up in an exploratory calculation. On the first eight starts the Short, Long and Long Mixed controllers recorded 379, 371 and 390 events. Long Mixed had about 5% more events than Long on those starts and about 1.2% more over the 96 matched starts. The larger comparison is consistent with either a small increase or a small decrease. The failure counts alone cannot diagnose catastrophic forgetting.
 
 The [warm-up experiment](warmup-design.md) tests whether delaying changes to the recurrent weights can protect what the network learned in pretraining. All variants use the same network at deployment. We measure prediction, control, goal changes and transfer separately because improvements in one can coincide with losses in another.
 
