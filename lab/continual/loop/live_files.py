@@ -11,6 +11,9 @@ from .rhythm import Rhythm
 # The first fit is chosen before measuring the cohort.
 INIT = 1240
 DIGESTS = {
+    "changes": "c6531eb378b364af86a9ae159a908ae50c6058801c730f9d659ae9c529999d5a",
+    "long_changes": "87a03a595f5a3b8073ac8a650a6f61dd7b1a2fcc44f0cfd4507e4a49daee501c",
+    "long_together": "db69a892ddf6de6aac87825f7331bf8cccc39b774cb71bfbf3907f2074918b86",
     "lag": "9245aeead4902280b3b2eaad2feac7bb4330d0aafa25aabdaf4b7f913ec6daf2",
     "focus": "df45e5be99bf8b8db68fe7e06041592cd7413cf43d586c6b2c318b8177afb726",
     "long_changing": "a5338b9754b1479adf0624921b1346ba6a72af4cb0b1683b6f3a2ee1ca97b37a",
@@ -105,6 +108,18 @@ def physical(label, name, reference, text):
     root = "coverage" if name in ("lag", "focus") else "refinement"
     return dict(
         spec, file=f"{root}/models/{name}-{INIT}.npz", group="Round 12 · Physical practice", online=True, physical=name
+    )
+
+
+def action_practice(label, name, reference, text):
+    spec = entry(label, name, reference, text, full=True)
+    series = "combined" if name == "changes" else "scaled"
+    return dict(
+        spec,
+        file=f"consequences/{series}/models/{name}-{INIT}.npz",
+        group="Round 12 · Learning from alternatives",
+        online=True,
+        consequence=name,
     )
 
 
@@ -235,6 +250,24 @@ SPECS = {
         "long_changing",
         "r12-long-mixed",
         "Same longer-trained parent and practice budget. Three in five lives included a hidden change of goal.",
+    ),
+    "r12-changes-short": action_practice(
+        "Changes · 3,072 updates",
+        "changes",
+        "r12-joint",
+        "The original physics and practice model received 3,072 further updates on changing goals.",
+    ),
+    "r12-changes-long": action_practice(
+        "Changes · 12,288 updates",
+        "long_changes",
+        "r12-changes-short",
+        "The same starting model had four times as much practice with changing goals. Only the final stage grew.",
+    ),
+    "r12-action-long": action_practice(
+        "Together · 12,288 updates",
+        "long_together",
+        "r12-changes-long",
+        "The network also learned from alternative actions during training. It sends its own continuous commands here.",
     ),
     "r12-lag": physical(
         "Lag · mixed practice",
@@ -369,7 +402,10 @@ class Live:
                 firstReward=float(early),
                 fullRate=self.full,
             )
-            if self.private is None:
+            if "consequence" in self.spec:
+                # The two recipes no longer supervise comparable 40 ms predictions.
+                record["commandChange"] = float(np.mean(np.abs(command[0] - first[0])))
+            elif self.private is None:
                 record.update(prediction=float(d.predicted[0]), winChance=float(d.win[0]))
             if self.paths:
                 record.update(
@@ -383,7 +419,7 @@ class Live:
                 # Return-only continuation. No fresh supervision of the
                 # auxiliary readouts, so the viewer reports actual work.
                 record.update(privateCalls=[int(before_reading[0]), int(after_reading[0])], privateLimit=self.private)
-            else:
+            elif "consequence" not in self.spec:
                 record["requestChance"] = float(d.probability[0])
         else:
             command = self.agent.step(x, r)

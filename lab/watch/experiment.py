@@ -537,7 +537,7 @@ CONTROLS = {
 GOAL_MODELS = {
     key
     for key, spec in loop_files.SPECS.items()
-    if spec["seed"] == loop_files.FIRST_GOAL or "duration" in spec or "physical" in spec
+    if spec["seed"] == loop_files.FIRST_GOAL or any(k in spec for k in ("duration", "physical", "consequence"))
 }
 
 

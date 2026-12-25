@@ -783,8 +783,13 @@ function result(f, fromHistory = false) {
   show("reward", signed(a.firstReward ?? a.reward, 3));
   el("firstOutcome").hidden = !a.firstAction;
   if (a.firstAction) show("firstOutcome", "Full 80 ms reward " + signed(a.reward, 3) + " · " + directReadout(a).selection);
-  show("predictionLabel", a.privateCalls ? "Private updates" : a.firstAction ? "Predicted · 40 ms" : a.scoreKind === "rank" ? "Base forecast" : "Predicted reward");
-  show("prediction", a.privateCalls ? a.privateCalls.join(" + ") : signed(a.prediction, 3));
+  if (a.commandChange != null) {
+    show("predictionLabel", "Command change");
+    show("prediction", a.commandChange.toFixed(3));
+  } else {
+    show("predictionLabel", a.privateCalls ? "Private updates" : a.firstAction ? "Predicted · 40 ms" : a.scoreKind === "rank" ? "Base forecast" : "Predicted reward");
+    show("prediction", a.privateCalls ? a.privateCalls.join(" + ") : signed(a.prediction, 3));
+  }
   show("decisionMode", a.privateCalls ? a.calls + " calls" : a.direct ? (a.pathBefore ? a.calls + " rounds" : a.calls === 2 ? "Two updates" : "One update") : a.explore ? "Exploring" : a.count + " proposals");
   el("reversal").hidden = !f.reversed;
   a.action.forEach((value, i) => {

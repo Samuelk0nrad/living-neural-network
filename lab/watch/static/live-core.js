@@ -45,6 +45,9 @@ export const researchTrials = {
   "r12-long": { body: "cartpole", reference: "r12-joint", seed: 1090000 },
   "r12-long-mixed": { body: "arm", reference: "r12-long", seed: 1090000, delay: 40 },
   "r12-long-changing": { body: "rover", reference: "r12-long-mixed", seed: 1120000 },
+  "r12-changes-short": { body: "rover", reference: "r12-joint", seed: 570000 },
+  "r12-changes-long": { body: "polar", reference: "r12-changes-short", seed: 570000 },
+  "r12-action-long": { body: "arm", reference: "r12-changes-long", seed: 570000, delay: 40 },
   "r12-lag": { body: "raw_drone", reference: "r12-long-changing", seed: 1300000 },
   "r12-focus": { body: "raw_drone", reference: "r12-lag", seed: 1300000, delay: 40 },
   "r12-measured": { body: "polar", reference: "r12-budget", seed: 300100 },
@@ -154,6 +157,13 @@ export function directReadout(step) {
       summary: step.privateLimit
         ? "The model can update memory up to " + step.privateLimit + " times after each command. These calls receive no new readings and cannot change the command in force."
         : "Private updates are disabled. The same network still responds to every reading, once per 40 ms.",
+      commands: "First " + command(first) + " · Then " + command(step.action),
+    };
+  }
+  if (step.commandChange != null) {
+    return {
+      selection: "Updated at 40 ms",
+      summary: "Both commands come directly from the network. Command change is the mean absolute difference across motors after the second reading.",
       commands: "First " + command(first) + " · Then " + command(step.action),
     };
   }

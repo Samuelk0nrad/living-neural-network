@@ -83,6 +83,18 @@ The same five files can also control ordinary bodies with their native goals.
 
 Across [twelve training runs](frequency.md) Long Changing gained 0.1601 on reward after a goal reversal relative to Long Mixed, while ordinary reward fell by 0.0260. The viewer uses one fixed file of each kind. The [96-start comparison](frequency-fixed.md) found the same tradeoff with different magnitudes. Fit 460 remains the default.
 
+## Learning from alternatives
+
+These are the first fit from the [action comparison](consequences.md). All three start from the original Physics + live practice weights. Here only the final stage grows. Changes receives the physical return. Together also sees measured alternatives during training. In the viewer, each sends its own two commands per 80 ms. The command change display shows their mean absolute difference across motors. These training methods no longer teach directly comparable 40 ms forecasts.
+
+| Start a comparison | What to check |
+| --- | --- |
+| [Goal practice vs parent · rover](http://127.0.0.1:8770/live.html?body=rover&model=r12-changes-short&reference=r12-joint&seed=570000&stop=1) | What happens to ordinary control after 3,072 updates with changing goals? |
+| [Four times the practice · telescoping arm](http://127.0.0.1:8770/live.html?body=polar&model=r12-changes-long&reference=r12-changes-short&seed=570000&stop=1) | Both start from the same parent. The longer run has 12,288 final updates. |
+| [Action lessons vs equal practice · delayed arm](http://127.0.0.1:8770/live.html?body=arm&model=r12-action-long&reference=r12-changes-long&seed=570000&delay=40&stop=1) | Both train for the same number of updates. Extra lessons cost additional training compute. |
+| [Four times the practice · changing goal](http://127.0.0.1:8770/live.html?body=hidden-slide&model=r12-changes-long&reference=r12-changes-short&seed=575000&stop=1) | Only reward indicates that the target moved at ten seconds. |
+| [Action lessons vs equal practice · changing goal](http://127.0.0.1:8770/live.html?body=hidden-slide&model=r12-action-long&reference=r12-changes-long&seed=575000&stop=1) | Check what happens when the same feedback has a new meaning. |
+
 ## Flight practice
 
 Choose **Round 12 · Physical practice** in the controller list. These use the first training seed and the first start in the [physical practice test](coverage-design.md). The new worlds include signed motors and delays. The controller receives no flight mode, body name or instructions for staying upright.

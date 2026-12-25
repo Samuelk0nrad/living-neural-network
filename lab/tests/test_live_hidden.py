@@ -26,6 +26,9 @@ class HiddenViewer(TestCase):
                 "long",
                 "long-mixed",
                 "long-changing",
+                "changes-short",
+                "changes-long",
+                "action-long",
                 "lag",
                 "focus",
             )

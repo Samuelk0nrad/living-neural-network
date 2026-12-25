@@ -2206,6 +2206,9 @@ test("A good action now and a good action later use the same seven-command trial
     }
   }
   assert.doesNotMatch(view("#research?group=loop&topic=decisions&decisionSet=scaled"), /Does the quickest win last/);
+  const scaled = view("#research?group=loop&topic=decisions&decisionSet=scaled");
+  assert.match(scaled, /model=r12-action-long&amp;body=arm&amp;reference=r12-changes-long/);
+  assert.match(scaled, /model=r12-changes-long&amp;reference=r12-changes-short&amp;seed=575000/);
 });
 
 test("Comparisons of request training keep each controller's own schedules", () => {

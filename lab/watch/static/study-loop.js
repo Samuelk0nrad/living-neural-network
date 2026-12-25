@@ -2349,6 +2349,11 @@ export function loopPage(study, filters, picker, ui) {
           note("consequences", "Paired results") +
           note("consequence-design", "How training differs") +
           note("selection", "Which methods advanced") +
+          (current === "scaled"
+            ? watch("r12-action-long", "Compare the delayed arm in 3D") +
+              liveLink({ body: "hidden-slide", model: "r12-changes-long", reference: "r12-changes-short", seed: 575000, stop: 1 }, "Watch the goal reverse") +
+              liveLink({ body: "hidden-slide", model: "r12-action-long", reference: "r12-changes-long", seed: 575000, stop: 1 }, "Compare the extra lessons")
+            : "") +
           "</div>",
       ) +
       group(

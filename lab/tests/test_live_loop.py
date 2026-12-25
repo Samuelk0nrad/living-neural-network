@@ -143,6 +143,27 @@ class LiveLoop(TestCase):
             self.assertEqual(run.primary.agent.agent.h.shape, history.shape)
             self.assertEqual(len(run.primary.scores), 1)
 
+    def test_scaled_action_controllers_use_the_registered_full_rate_trajectory(self):
+        from lab.continual.loop import consequence
+
+        for key in ("r12-changes-short", "r12-changes-long", "r12-action-long"):
+            spec = files.SPECS[key]
+            case = spec["consequence"]
+            net = consequence.model(consequence.SERIES["scaled"], case, 1240)
+            for a, b in zip(net.arrays, files.load(key, LOOP).arrays, strict=True):
+                np.testing.assert_array_equal(a, b)
+            run = Experiment(model=key, reference=spec["reference"], body="arm", seed=570000, delay=40)
+            run.start()
+            frames = [run.step()["model"] for _ in range(250)]
+            expected, _ = streaming.rollout(net, "arm", [570000], 40, schedule=np.full((250, 1), 2))
+            self.assertAlmostEqual(frames[-1]["mean"], expected[0, 0], places=12)
+            for row in frames:
+                self.assertEqual(row["calls"], 2)
+                self.assertNotIn("prediction", row)
+                self.assertNotIn("winChance", row)
+                difference = np.abs(np.subtract(row["action"], row["firstAction"])).mean()
+                self.assertAlmostEqual(row["commandChange"], difference, delta=2e-7)
+
     def test_pilots_send_real_commands_and_report_each_window(self):
         examples = list(verify_live.presets())
         self.assertEqual({row["model"] for row in examples}, files.SPECS.keys())

@@ -8,6 +8,7 @@ const groups = {
   "Round 12 · One recurrent network": ["r12-joint", "r12-budget", "r12-value", "r12-private", "r12-skip", "r12-practiced", "r12-stream", "r12-full", "r12-single", "r12-physics", "r12-base"],
   "Round 12 · Goal training": ["r12-parent", "r12-visible", "r12-fixed", "r12-changing", "r12-mixed"],
   "Round 12 · Longer training": ["r12-long", "r12-long-mixed", "r12-long-changing"],
+  "Round 12 · Learning from alternatives": ["r12-changes-short", "r12-changes-long", "r12-action-long"],
   "Round 12 · Physical practice": ["r12-lag","r12-focus"],
   "Round 12 · Development pilots": ["r12-measured", "r12-prefix", "r12-ongoing", "r12-no-extra"],
   "Round 11 · Action generation": ["r11-direct-select", "r11-refine-slope", "r11-hybrid-utility", "r11-solo"],
@@ -150,7 +151,7 @@ test("every research preset is selectable and matches its live guide", () => {
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r9-")).length, 7);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r10-")).length, 10);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r11-")).length, 8);
-  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r12-")).length, 25);
+  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r12-")).length, 28);
   assert.equal(researchDemo(menu, trial({ model: "r12-stream", reference: "r10-rank" })).href, "dashboard.html#notes?file=round-12/live.md");
   assert.equal(
     researchDemo(menu, trial({ model: "r11-solo", reference: "r10-rank" })).href,
@@ -207,4 +208,13 @@ test("direct readouts distinguish single, held and updated outputs and disclose 
   assert.match(memory.summary,/no new readings/)
   assert.doesNotMatch(memory.summary,/chance|predict|undefined|NaN/)
   assert.match(directReadout({...step,privateLimit:0,privateCalls:[0,0]}).summary,/disabled/)
+});
+
+test("Goal practice displays a real command revision without an unsupported confidence estimate", () => {
+  for (const commandChange of [0, 0.1]) {
+    const row = directReadout({ firstAction: [0.2], action: [0.2 + commandChange], commandChange, calls: 2 });
+    assert.match(row.summary, /difference across motors/);
+    assert.doesNotMatch(row.summary, /chance|NaN|undefined/);
+    assert.match(row.commands, /First .*Then/);
+  }
 });

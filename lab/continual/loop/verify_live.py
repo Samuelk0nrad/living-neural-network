@@ -68,7 +68,11 @@ def check_hidden(row, frames):
         previous = row[role] == "previous"
         key = row["model"] if previous else row[role]
         case = key.split("-", 1)[1]
-        if key in live_files.SPECS and "physical" in live_files.SPECS[key]:
+        if key in live_files.SPECS and "consequence" in live_files.SPECS[key]:
+            from . import consequence
+
+            net = consequence.model(consequence.SERIES["scaled"], live_files.SPECS[key]["consequence"], live_files.INIT)
+        elif key in live_files.SPECS and "physical" in live_files.SPECS[key]:
             from . import coverage
 
             net = coverage.model(live_files.SPECS[key]["physical"], live_files.INIT)
@@ -122,6 +126,12 @@ def verify(port):
             if not all(len(f["poses"]) == 4 and f["direct"] and f["chosen"] is None for f in frames):
                 raise ValueError("Incomplete pose stream or external action selection")
             net = live_files.load(key, cohort.FOLDER)
+            if "consequence" in shape:
+                for frame in frames:
+                    if "winChance" in frame or "prediction" in frame:
+                        raise ValueError("This practice schedule has no comparable 40 ms forecast")
+                    gap = np.abs(np.subtract(frame["action"], frame["firstAction"])).mean()
+                    np.testing.assert_allclose(frame["commandChange"], gap, atol=2e-7, rtol=0.0)
             args = net, row["body"], [row["seed"]], row["delay"]
             if shape.get("paths"):
                 values = check_paths(args, shape, frames)
