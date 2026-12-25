@@ -70,3 +70,16 @@ For both Lag and Focus, compare the original CPU file with the new GPU version o
 ### Correcting the gradient estimate
 
 The collaborator corrected the initial estimate by excluding comparisons within the same four windows and resampling entire groups. They reported about 3.4% for the parent and 0.9% for CPU Lag with motor and reading cost only. Their corresponding numbers for the full objective were 10.2% and 1.0%. The smaller mean gradient near the end could simply reflect learning. We will independently compute the same comparison at frozen weights, including an intermediate CPU Lag checkpoint at step 512. Use one host thread, stream 7700001, the 96 rig windows in the first 192 positions and derivatives after the local bounds and before the global clip. Each network drives its own lives. Measure agreement only between distinct groups and resample the 24 groups. Avoid extrapolating a precise number of useful rows when the estimate is near or below zero.
+
+### Equal experience with a faster learning rate
+
+Added before fitting any sample-count treatment. The collaborator pointed out that the wider updates get only one twelfth or one quarter as many optimizer steps at equal experience. Fixed rates answer whether simple batching works, yet the reduced step count could outweigh any improvement in gradient quality. Retain the fixed rates and add two further rows with the same draws and a higher initial rate.
+
+| Matched to | Rows | Updates | Initial rate | Parameter norm limit | Local bound |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GPU Lag | 1,024 | 80 | .0007 × √(1024/80) | .5 | 4 |
+| Extended | 320 | 1,024 | .0004 × √(320/80) | .5 | 4 |
+
+Only the learning rate changes within each equal-experience pair of wide batches. This tests the rate component of a square-root scaling rule. We keep the original AdamW moments and epsilon. Success or failure here cannot validate or reject the full scaling prescription. The step count ratio for the first pair is exactly 12.8.
+
+Use all 24 development starts for both tracker and goal changes. Show the previously specified first eight separately so that the effect of this change is visible. The collaborator measured substantial variation between sets of eight starts in the earlier trials. More starts improve the comparison for these files. All schedules still share a single parent, and every comparison on this page is exploratory.
