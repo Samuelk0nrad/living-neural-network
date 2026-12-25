@@ -64,6 +64,7 @@ This is much slower than checking the saved evidence. The first command is a man
 "$py" -W error -m "$r.device_effects" --replay --jobs 2
 "$py" -W error -m "$r.batch_scale" --replay --jobs 2
 "$py" -W error -m "$r.flight_budget_eval" --replay --jobs 4
+"$py" -W error -m "$r.long_wiring" --replay --jobs 3
 "$py" -W error -m "$r.rover_history" --replay --jobs 4
 "$py" -W error -m "$r.wiring_reset" --replay --jobs 4
 "$py" -W error -m "$r.state_distance" --replay --jobs 2
@@ -208,6 +209,8 @@ The [six refinements](refinement-design.md) continue the same parents in separat
 
 The [batch-size comparisons](device-design.md) use eleven additional GPU schedules for fit 1240, plus one fourfold extension of Extended. The latter is `batch_scale --train --resume --cases long_run` and is also part of the full command below. Its first four milestones and endpoint come from the same training folder. Keep the training folders for GPU Lag, Extended and these twelve schedules until `batch_scale --evaluate` has archived the norm before global clipping and multiplier for every update. The portable check compares these records to the training histories, checks the prefixes and recomputes clipping per layout. Replay reproduces the visits from the saved weights. Validating every optimizer step from its inputs requires retraining. The separate `device_effects` comparison pairs the CPU and GPU training results on the original physical starts for each of the twelve fits.
 
+The [independent duration study](flight-budget-design.md) reuses the ordinary Extended checkpoint from each corresponding training run. The longer files start from the same parent within each pair. The [long motor pilot](long-wiring-design.md) has only one additional training run and shares its control measurements with the discovery cohort. Keep these files in their individual directories. Its validation compares all unchanged endpoint flights with their original visits, including the complete crash tapes for the first 20 seconds.
+
 The fixed-weight gradient check requires the training environment on one CPU thread. It uses the parent, original CPU Lag at step 512 and original CPU Lag at the end of training. The 512-step file is also part of `coverage_curves`. The two collectors check that any existing copy is identical. Run `"$gpu" -W error -m "$r.gradient_share" --replay` to regenerate the complete measurement. The portable report recomputes estimates from the saved dot products and energies without Torch.
 
 The [independent look-back check](review.md) uses the four supplied directions as fixed inputs. The portable command prints the signed reward estimates. In the training environment use `"$gpu" -W error -m "$r.lookback" --replay` on one CPU thread to reproduce the 64 parent windows and 512 signed changes. The two files in `lookback` belong to the external diagnostic and are checked by SHA-256. No collaborator code, paths or additional dependencies are needed. Replaying a direction does not independently recover how it was fitted.
@@ -257,6 +260,7 @@ The [independent panel](blind-design.md) is bound to the exact weights, protocol
 "$gpu" -u -m "$r.flight_budget" --resume --fits 1241 1242 1243
 "$gpu" -u -m "$r.flight_budget" --resume --fits 1244 1245 1246
 "$gpu" -u -m "$r.flight_budget" --resume --fits 1247 1248
+"$gpu" -u -m "$r.long_wiring" --train --resume
 "$gpu" -u -m "$r.volatility" --train --resume
 "$gpu" -u -m "$r.teaching" --train --resume --jobs 3
 CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --train --resume --jobs 3
@@ -305,6 +309,7 @@ done
 "$py" -u -m "$r.device_effects" --evaluate --jobs 2
 "$py" -u -m "$r.batch_scale" --evaluate --jobs 2
 "$py" -u -m "$r.flight_budget_eval" --evaluate --resume --jobs 4
+"$py" -u -m "$r.long_wiring" --evaluate --resume --jobs 3
 "$gpu" -u -m "$r.gradient_share" --evaluate
 "$gpu" -u -m "$r.practice_order" --collect
 "$gpu" -u -m "$r.fall_audit" --evaluate --resume --jobs 2

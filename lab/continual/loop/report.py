@@ -57,6 +57,8 @@ from . import (
     later_readings,
     lifetime_eval,
     lifetime_transfer,
+    long_wiring,
+    long_wiring_results,
     lookback,
     motor_memory,
     motor_noise,
@@ -151,6 +153,7 @@ def manifest():
     identities.update(batch_scale.validate())
     identities.update(flight_budget.validate())
     identities.update(flight_budget_eval.validate())
+    identities.update(long_wiring.validate())
     identities.update(gradient_share.validate())
     identities.update(lookback.validate())
     identities.update(coverage_eval.validate())
@@ -704,7 +707,7 @@ def dashboard(r, x, times, metadata):
         }
     if "blind" in r:
         report["blind"] = r["blind"]
-    for key in ("device_effects", "batch_scale", "flight_budget", "gradient_share"):
+    for key in ("device_effects", "batch_scale", "flight_budget", "long_wiring", "gradient_share"):
         if key in r:
             report[key] = r[key]
     if "rover_history" in r:
@@ -924,6 +927,7 @@ def publish(*, check):
     r["device_effects"] = device_effects.summary()
     r["batch_scale"] = batch_scale.summary()
     r["flight_budget"] = flight_budget_results.summary()
+    r["long_wiring"] = long_wiring_results.summary()
     r["gradient_share"] = gradient_share.summary()
     r["coverage_transfer"] = coverage_transfer.summary()
     r["flight"] = flight_results.summary(r["coverage"])
@@ -1006,6 +1010,7 @@ def publish(*, check):
         ("device-effects.md", device_effects.results(r["device_effects"])),
         ("batch-scale.md", batch_scale.results(r["batch_scale"])),
         ("flight-budget.md", flight_budget_results.results(r["flight_budget"])),
+        ("long-wiring.md", long_wiring_results.results(r["long_wiring"])),
         ("gradient-share.md", gradient_share.results(r["gradient_share"])),
         ("coverage-transfer.md", coverage_transfer.results(r["coverage_transfer"])),
         ("flight.md", flight_results.results(r["flight"])),

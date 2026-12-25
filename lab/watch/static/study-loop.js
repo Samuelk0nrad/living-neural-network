@@ -330,6 +330,7 @@ export function loopPage(study, filters, picker, ui) {
     };
     const checks = { visits: "Actual visits", budget: "More updates", gradient: "Gradient agreement", clips: "Clipping", device: "CPU and GPU" };
     if (study.flight_budget) checks.repeat = "Independent repeats";
+    if (study.long_wiring) checks.wiring = "Reverse motors in flight";
     const current = valid(filters.sampleCheck, Object.keys(checks), "visits");
     const tools = '<div class="toolbar research-tools loop-tools">' +
       select("sampleCheck", "Measurement", checks, current) + "</div>";
@@ -337,6 +338,34 @@ export function loopPage(study, filters, picker, ui) {
       note("batch-scale", "All scores") + note("gradient-share", "Gradient estimates") +
       note("device-effects", "All paired runs") + "</div>";
     const print = (title, body) => group(title, tools + body + links);
+    if (current === "wiring") {
+      const { changes, recovery, trajectory, promising } = study.long_wiring;
+      const interval = (x) => num(x.gain, 4) + " [" + num(x.low, 4) + ", " + num(x.high, 4) + "]";
+      const metrics = {
+        flight: "Planar flight", early: "Reversed tracker · first 2 s", late: "Reversed tracker · full 10 s",
+        steady_early: "Steady tracker · first 2 s", steady_late: "Steady tracker · full 10 s", other: "Other ten bodies",
+        goals: "Hidden goal changes",
+      };
+      return print("What if the motors reverse in midair?",
+        caption(`One pair of 16,384-update files ${promising ? "met" : "did not meet"} both exploratory thresholds. We looked for at least +0.20 in the first two seconds after the tracker reversed, with a planar flight change of −0.10 or better.`) +
+        table(["Measure", "Both changes minus ordinary practice [95% interval]", "Starts up"],
+          Object.entries(metrics).map(([k, title]) => [title, interval(changes[k]), changes[k].positive + " / 64"]),
+          "Same parent, practice time and learning rate") +
+        footnote("The intervals describe 64 paired starts for one training run. Recovery on a tracker and recovery on the aircraft are separate questions.") +
+        table(["Updates", "Steady · 10 s", "Reversed · 2 s", "Reversed · 10 s", "Extra gain after reversal"],
+          Object.entries(trajectory).map(([n, r]) => [count(+n), ...[r.steady, r.early, r.late, r.interaction].map(interval)]),
+          "Aircraft reward change between the two runs, averaged across delays") +
+        footnote("The last column subtracts the steady gain from the reversed gain over seconds 10–20. Worse steady flight can make that contrast look better.") +
+        table(["Practice", "Delay", "Motors", "First 2 s", "Full 10 s", "Crashes", "Stayed clear"],
+          [["long_run", "Ordinary"], ["both_16384", "Both changes"]].flatMap(([k, title]) =>
+            recovery[k].flatMap((modes, d) => ["steady", "switched"].map((mode) => {
+              const v = modes[mode];
+              return [title, 40 * d + " ms", mode === "steady" ? "Steady" : "Reversed", num(v.early, 4), num(v.late, 4),
+                v.crashes, v.clear10 ? v.clear20 + " / " + v.clear10 : "—"];
+            }))), "Aircraft after ten seconds, at the end of training") +
+        footnote("Only flights that were crash-free at ten seconds can stay clear. Crashes include all impacts after that time. A delayed command already in the cable also changes sign when it reaches the motors.") +
+        '<div class="more-notes">' + note("long-wiring-design", "What changed?") + note("long-wiring", "Every checkpoint and delay") + "</div>");
+    }
     if (current === "repeat") {
       const { primary: p, sources, fits, references, labels: names } = study.flight_budget;
       const windows = (key, flight) => ["20", "60"].map((t) => {

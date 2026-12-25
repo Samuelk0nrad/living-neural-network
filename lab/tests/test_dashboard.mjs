@@ -2394,6 +2394,25 @@ test("Independent repeats keep new training runs separate from the discovery fil
   }
 });
 
+test("In-flight motor changes report eligible flights and separate the tracker from the plane", () => {
+  const html = view("#research?group=loop&topic=coverage&physical=counts&sampleCheck=wiring");
+  const r = data.loop.long_wiring;
+  assert.match(html, /long-wiring-design\.md/);
+  assert.match(html, /long-wiring\.md/);
+  assert.equal(html.includes("did not meet"), !r.promising);
+  for (const v of [r.changes.early, r.changes.steady_late, r.changes.flight, r.changes.goals,
+    ...Object.values(r.trajectory).flatMap(Object.values)]) {
+    for (const value of [v.gain, v.low, v.high]) assert.ok(html.includes(num(value, 4)));
+  }
+  for (const key of ["long_run", "both_16384"]) {
+    for (const v of r.recovery[key].flatMap(Object.values)) {
+      assert.ok(html.includes(num(v.early, 4)));
+      assert.ok(html.includes(num(v.late, 4)));
+      if (v.clear10) assert.ok(html.includes(v.clear20 + " / " + v.clear10));
+    }
+  }
+});
+
 test("Wiring changes distinguish steady resets, switched drives and frozen histories", () => {
   const root = "#research?group=loop&topic=coverage&physical=memory";
   const s = data.loop.wiring_reset;
