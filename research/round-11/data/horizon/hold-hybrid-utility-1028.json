@@ -1,0 +1,15 @@
+{
+  "config": {
+    "init": 1028,
+    "kind": "hold",
+    "recipe": "hybrid-utility",
+    "inputs": "5ab2c11987e0767ad7a8133d49695a15364f6192fc057bc02364e8cfff7cd3b5",
+    "schedule": "33aaf4304b04ed750811eb175fd752ac5fdb54f3e98cb3449083c85f381fb9b7",
+    "updates": 1024,
+    "source": "957b0354c9686c66ac3a2ca797f5341482a33d799320531b9773e4b922023942",
+    "horizon": 8
+  },
+  "labels": "8d076d973cb1dc39e77c84660c2508943dc342479f1b7a6623b5c0cd0ec7e172",
+  "sha256": "9116da659d0709a8982406976de33203146696b1834cb6f4cc1f57fe61625dc5",
+  "device": "cuda"
+}

@@ -81,6 +81,8 @@ async def replay(socket, plan, *, lookup=expected):
                     raise ValueError(
                         f"{plan[side]} issued a different command or received a different reward at step {step}"
                     )
+            if "poses" in record and msg[side]["poses"] != record["poses"][step - 1]:
+                raise ValueError(f"{plan[side]} showed a different pose at step {step}")
             proposals[side] += msg[side]["count"]
     for side, record in records.items():
         if record["decisions"] != 250 or proposals[side] != record["proposals"]:
@@ -90,6 +92,8 @@ async def replay(socket, plan, *, lookup=expected):
                 msg[side][field], record[field], atol=1e-14, rtol=0, err_msg=f"{plan[side]} {field}"
             )
     inspection = await send(type="inspect", number=250)
+    if "offered" in records["model"] and inspection["proposals"] != records["model"]["offered"]:
+        raise ValueError("The inspector showed different commands from those scored by the pilot")
     if inspection["outcomes"][msg["model"]["chosen"]][0] != msg["model"]["reward"]:
         raise ValueError("Inspecting the chosen command did not reproduce its first reward")
 

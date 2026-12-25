@@ -1,0 +1,15 @@
+{
+  "init": 1025,
+  "case": "hybrid-utility",
+  "inputs": "9dbfdb8e1adcb20a8166d2ff3cd04778d343c93e92965d933d8ab2e0f95fc4cf",
+  "rank": "6fde4d6b88c1635dc5616aa63f0b56bf4424e4dca465108f2976bd4dc847ffed",
+  "schedule": "7f4e3c5e874a653e1bcc8095be731e9549d70a146ae3c5b61acd28c262231218",
+  "updates": 1024,
+  "epochs": 8,
+  "batch": 256,
+  "device": "cuda",
+  "seconds": 1.8781915690051392,
+  "sha256": "a061fb5c17ab141c95957ce58ad9d28c93b2c6e983d5542dd9735b7b274f21b2",
+  "parameters": 1969,
+  "peak_bytes": 72368128
+}

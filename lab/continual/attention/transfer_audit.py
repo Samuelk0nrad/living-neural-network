@@ -66,11 +66,12 @@ def _restore(net, seen, actions):
     return observer
 
 
-def forecast(observer, before, menu):
+def forecast(observer, before, menu, *, adjustment=None):
     """Return both forecast endpoints and the unchanged adjustment fitted before branching."""
     model = observer.model
     valid = observer.memory[-model.history :, -1]
-    adjustment = model.adjust(observer.memory[-model.reward_window :], observer.past)
+    if adjustment is None:
+        adjustment = model.adjust(observer.memory[-model.reward_window :], observer.past)
     first = model.dynamics.predict(observer.past, menu, valid=valid)
     second = model.dynamics.predict(advance(observer.past, menu, first), menu, valid=np.append(valid[1:], 1.0))
     origin = before[:-1] + first

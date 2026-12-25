@@ -1,0 +1,22 @@
+{
+  "config": {
+    "init": 1024,
+    "method": "relative-residual",
+    "menus": "ordinary",
+    "stream": 11015,
+    "states": 32768,
+    "labels": 655360,
+    "epochs": 8,
+    "batch": 256,
+    "updates": 1024,
+    "policies": [
+      "7243d3c32df429909afc4dddff6ef92967582fa10f16c22bbaaf09ce9984f01c",
+      "db360e01d611b0f1fb16078d147c93b001b82aea9bca16ca79a7985c7e8c6a80",
+      "ca998e9c7fea5985db52f4c14e72a61828e9f0f92ebe8d64211a7da46c86b44f",
+      "3c03ba3db458e6e0eb5e9141f2056e4e5de8a70560abff66ee324eb9bd8f15c2"
+    ]
+  },
+  "data": "42fcf0e5b5e1e4137c8f92c0f94b5039d3b457384e781f26a7f90ec48bd2ce3a",
+  "sha256": "4d446a50375730dc19ae499afdfaa595604b2cd58f2e26d7789b9e459fc1264a",
+  "device": "cuda"
+}

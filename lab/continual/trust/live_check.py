@@ -41,19 +41,19 @@ def recorded(key, plan, *, runs):
     return {**row, "trace": trace}
 
 
-def served(port):
+def served(port, *, key="trust", folder=spec.FOLDER):
     """Check the new study and all linked notes in the actual lab process."""
     base = f"http://127.0.0.1:{port}"
     with urlopen(base + "/study.json", timeout=15) as response:
-        study = json.load(response)["trust"]
-    if study != compact(json.loads((archive.DATA / "dashboard.json").read_text())):
+        study = json.load(response)[key]
+    if study != compact(json.loads((folder / "data/dashboard.json").read_text())):
         raise ValueError("The live study is stale")
     static = Path(__file__).resolve().parents[2] / "watch/static"
     files = {
         f: static / f
         for f in ("dashboard.html", "dashboard.js", "dashboard.css", "live.html", "live-core.js", "live.js")
     }
-    files.update({"api/notes/" + k: spec.FOLDER.parent / k for k in study["notes"]})
+    files.update({"api/notes/" + k: folder.parent / k for k in study["notes"]})
     for path, file in files.items():
         with urlopen(base + "/" + path, timeout=10) as response:
             if response.read() != file.read_bytes():

@@ -1,0 +1,15 @@
+{
+  "config": {
+    "init": 1029,
+    "kind": "release",
+    "recipe": "direct-select",
+    "inputs": "2db1b5a3b5691bd3f05f35e3cabe6a77e1a0d545d791b99303b2d7ec7d56dde8",
+    "schedule": "5f18b94cafa9dc172a35bb2087dcab19313c28b3d24f01bc8905fdf6091cd7f6",
+    "updates": 1024,
+    "source": "15f058b7d735fccd0af8b08ea48b30b327a7aa6ac3427218a6585a603887f36c",
+    "horizon": 8
+  },
+  "labels": "ec1c145c2d9c75b7cbe0cbe23f94d7af2bb0a5d26abe6649cf7ba4a535f2a51b",
+  "sha256": "c213c441cb6b97ecc71fc943722f098d87fa324e4903fcd82b18924e30ee3560",
+  "device": "cuda"
+}

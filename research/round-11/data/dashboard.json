@@ -1,0 +1,1226 @@
+{
+  "fits": 12,
+  "starts": 96,
+  "decisions": 10752,
+  "transfer": 6144,
+  "primary": [
+    "direct-select",
+    "refine-slope",
+    "hybrid-utility"
+  ],
+  "methods": {
+    "baseline": {
+      "label": "Rank",
+      "about": "Rank scores the ordinary symmetric draws, including zero.",
+      "primary": false,
+      "live": false,
+      "score": 0.04523696659188463,
+      "main": {
+        "gain": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "positive": 0,
+        "negative": 0
+      },
+      "test": null,
+      "measurements": {
+        "main": 0.07945481569130171,
+        "delayed": 0.011019117492467544,
+        "long": -0.11002063836508078,
+        "change": -0.026804130850354452,
+        "transfer_both": -0.37080979116959845
+      },
+      "failures": {
+        "raw_drone": 1192,
+        "cartpole": 992,
+        "quad": 963
+      },
+      "guards": {
+        "main": false,
+        "delayed": false,
+        "losses": [],
+        "increased": [],
+        "promote": false
+      },
+      "eligible": false,
+      "body": {
+        "polar": 0.0,
+        "arm": 0.0,
+        "raw_drone": 0.0,
+        "cartpole": 0.0,
+        "tracker": 0.0,
+        "quad": 0.0,
+        "rover": 0.0,
+        "tray": 0.0,
+        "crane": 0.0,
+        "tanks": 0.0,
+        "wheel": 0.0
+      },
+      "best": 0.036852779167403836,
+      "picked": 0.012800890405791698,
+      "saturated": 0.004307725694444444,
+      "added": 0.5756138392857143,
+      "cable": -0.05572007981070906,
+      "timing": {
+        "n": 3000,
+        "mean": 1.4154092193333332,
+        "p50": 0.9295215,
+        "p95": 2.9373010999999996,
+        "p99": 3.072697889999999,
+        "worst": 3.319764,
+        "misses": 0
+      },
+      "busy": {
+        "n": 3000,
+        "mean": 4.2376763466666665,
+        "p50": 2.1371295,
+        "p95": 13.259981499999999,
+        "p99": 25.460437349999992,
+        "worst": 79.606492,
+        "misses": 0
+      }
+    },
+    "direct-select": {
+      "label": "Direct",
+      "about": "The generator proposes motor settings from the last 16 commands and their outcomes.",
+      "primary": true,
+      "live": true,
+      "score": 0.0035054761354641048,
+      "main": {
+        "gain": -0.04173149045642052,
+        "low": -0.05382353752921341,
+        "high": -0.03114515461702415,
+        "positive": 0,
+        "negative": 12
+      },
+      "test": {
+        "p": 1.0,
+        "adjusted": 1.0,
+        "passed": false
+      },
+      "measurements": {
+        "main": 0.05874764433004548,
+        "delayed": -0.051736692059117254,
+        "long": -0.1939318897508629,
+        "change": -0.13533192443612105,
+        "transfer_both": -0.37180697850896927
+      },
+      "failures": {
+        "raw_drone": 1231,
+        "cartpole": 974,
+        "quad": 1038
+      },
+      "guards": {
+        "main": false,
+        "delayed": false,
+        "losses": [
+          "polar",
+          "tracker",
+          "quad",
+          "ring",
+          "feedback",
+          "long",
+          "change"
+        ],
+        "increased": [
+          "raw_drone",
+          "quad"
+        ],
+        "promote": false
+      },
+      "eligible": false,
+      "body": {
+        "polar": -0.1950824080535033,
+        "arm": -0.025080945885866457,
+        "raw_drone": -0.008948934862275682,
+        "cartpole": -0.013068231490540561,
+        "tracker": -0.006322428788757263,
+        "quad": -0.032835712741249,
+        "rover": -0.010781771372751422,
+        "tray": 0.010090885117627124,
+        "crane": -0.009039327537867157,
+        "tanks": 0.011477576156032407,
+        "wheel": -0.016517883093275832
+      },
+      "best": 0.04282274641555132,
+      "picked": 0.011603526998416396,
+      "saturated": 0.6411989242311508,
+      "added": 0.6630394345238095,
+      "cable": -0.18205017782464192,
+      "timing": {
+        "n": 3000,
+        "mean": 1.4658040123333334,
+        "p50": 0.982776,
+        "p95": 2.99450015,
+        "p99": 3.1185268299999986,
+        "worst": 3.299615,
+        "misses": 0
+      },
+      "busy": {
+        "n": 3000,
+        "mean": 5.0090492520000005,
+        "p50": 2.1347240000000003,
+        "p95": 18.237578349999993,
+        "p99": 28.856437079999896,
+        "worst": 61.753691,
+        "misses": 0
+      }
+    },
+    "refine-slope": {
+      "label": "Refinement",
+      "about": "The planner estimates a direction of improvement from the scores of nine probes, then searches along it.",
+      "primary": true,
+      "live": true,
+      "score": 0.04549507272203632,
+      "main": {
+        "gain": 0.00025810613015168617,
+        "low": -0.005021084934173252,
+        "high": 0.005506538675348232,
+        "positive": 6,
+        "negative": 6
+      },
+      "test": {
+        "p": 0.61279296875,
+        "adjusted": 1.0,
+        "passed": false
+      },
+      "measurements": {
+        "main": 0.08103361312409595,
+        "delayed": 0.009956532319976693,
+        "long": -0.13219265287648926,
+        "change": -0.06132346116413664,
+        "transfer_both": -0.36309753699504493
+      },
+      "failures": {
+        "raw_drone": 1212,
+        "cartpole": 995,
+        "quad": 974
+      },
+      "guards": {
+        "main": false,
+        "delayed": false,
+        "losses": [
+          "quad",
+          "change"
+        ],
+        "increased": [
+          "raw_drone",
+          "cartpole",
+          "quad"
+        ],
+        "promote": false
+      },
+      "eligible": false,
+      "body": {
+        "polar": -0.01055160603204213,
+        "arm": -0.00892939663748943,
+        "raw_drone": -0.0029754401027442825,
+        "cartpole": -0.01846919902238545,
+        "tracker": 0.014685725851925471,
+        "quad": -0.0059306034563616356,
+        "rover": 0.03397726231015926,
+        "tray": -0.0015634485888861092,
+        "crane": -0.009183467203005861,
+        "tanks": 0.016492156932788573,
+        "wheel": 0.025103775557317246
+      },
+      "best": 0.03988497042178187,
+      "picked": 0.01302580743665764,
+      "saturated": 0.0207825675843254,
+      "added": 0.7885974702380952,
+      "cable": -0.05601007139557013,
+      "timing": {
+        "n": 3000,
+        "mean": 1.7563696216666667,
+        "p50": 1.272555,
+        "p95": 3.2954128000000003,
+        "p99": 3.4311277899999997,
+        "worst": 3.617674,
+        "misses": 0
+      },
+      "busy": {
+        "n": 3000,
+        "mean": 6.7121000576666665,
+        "p50": 3.1711755,
+        "p95": 21.646393799999995,
+        "p99": 31.879474159999994,
+        "worst": 83.285033,
+        "misses": 1
+      }
+    },
+    "hybrid-utility": {
+      "label": "Hybrid",
+      "about": "A shared network uses the probes’ forecasts and recent outcomes to generate new commands.",
+      "primary": true,
+      "live": true,
+      "score": 0.013879463525611877,
+      "main": {
+        "gain": -0.031357503066272746,
+        "low": -0.03853462427772221,
+        "high": -0.023325025745275247,
+        "positive": 0,
+        "negative": 12
+      },
+      "test": {
+        "p": 1.0,
+        "adjusted": 1.0,
+        "passed": false
+      },
+      "measurements": {
+        "main": 0.0638231740917864,
+        "delayed": -0.03606424704056264,
+        "long": -0.17206563058786697,
+        "change": -0.10359588209888167,
+        "transfer_both": -0.3571230298013395
+      },
+      "failures": {
+        "raw_drone": 1221,
+        "cartpole": 963,
+        "quad": 1010
+      },
+      "guards": {
+        "main": false,
+        "delayed": false,
+        "losses": [
+          "polar",
+          "tracker",
+          "quad",
+          "ring",
+          "feedback",
+          "reversal",
+          "long",
+          "change"
+        ],
+        "increased": [
+          "raw_drone",
+          "quad"
+        ],
+        "promote": false
+      },
+      "eligible": false,
+      "body": {
+        "polar": -0.14995241394086323,
+        "arm": -0.04194973308376996,
+        "raw_drone": -0.004782682379406561,
+        "cartpole": 0.0015172133385935125,
+        "tracker": -0.02307003212222955,
+        "quad": -0.019209480323004822,
+        "rover": 0.01794460704677139,
+        "tray": 0.06277120394076494,
+        "crane": -0.004381943205985954,
+        "tanks": 0.003229075835581515,
+        "wheel": -0.006871291097324538
+      },
+      "best": 0.039611399612661406,
+      "picked": 0.01184332384019243,
+      "saturated": 0.5830295138888889,
+      "added": 0.6358816964285714,
+      "cable": -0.09462870834904906,
+      "timing": {
+        "n": 3000,
+        "mean": 1.784671328,
+        "p50": 1.293885,
+        "p95": 3.33347565,
+        "p99": 3.45709082,
+        "worst": 3.679865,
+        "misses": 0
+      },
+      "busy": {
+        "n": 3000,
+        "mean": 4.888359431333333,
+        "p50": 2.908995,
+        "p95": 12.804714599999999,
+        "p99": 24.84097448999995,
+        "worst": 104.167035,
+        "misses": 1
+      }
+    },
+    "uniform": {
+      "label": "Uniform draws",
+      "about": "Keep the probes and replace the rest with independent uniform draws.",
+      "primary": false,
+      "live": false,
+      "score": 0.04976324852581825,
+      "main": {
+        "gain": 0.004526281933933632,
+        "low": -0.0022787976257195503,
+        "high": 0.011990635492706033,
+        "positive": 7,
+        "negative": 5
+      },
+      "test": null,
+      "measurements": {
+        "main": 0.09032570426255926,
+        "delayed": 0.009200792789077256,
+        "long": -0.11272764254792553,
+        "change": -0.033021428443828424,
+        "transfer_both": -0.3689743567114346
+      },
+      "failures": {
+        "raw_drone": 1184,
+        "cartpole": 983,
+        "quad": 968
+      },
+      "guards": {
+        "main": false,
+        "delayed": false,
+        "losses": [],
+        "increased": [
+          "quad"
+        ],
+        "promote": false
+      },
+      "eligible": false,
+      "body": {
+        "polar": -0.002024756422455669,
+        "arm": 0.0093550810135058,
+        "raw_drone": -0.0011138145941048487,
+        "cartpole": -0.006461435953141016,
+        "tracker": -0.0011305621269892148,
+        "quad": 0.0005159175474694876,
+        "rover": 0.03254354407325089,
+        "tray": -0.002475629488525551,
+        "crane": -0.0029653724539449827,
+        "tanks": 0.013353660551858312,
+        "wheel": -0.00057092077673225
+      },
+      "best": 0.038518751890175805,
+      "picked": 0.012329291023312176,
+      "saturated": 0.01012757316468254,
+      "added": 0.6478794642857143,
+      "cable": -0.06329861943653309,
+      "timing": {
+        "n": 3000,
+        "mean": 1.4212236536666667,
+        "p50": 0.9397285,
+        "p95": 2.95850585,
+        "p99": 3.095443889999992,
+        "worst": 3.755393,
+        "misses": 0
+      },
+      "busy": {
+        "n": 3000,
+        "mean": 4.277019157333333,
+        "p50": 2.930323,
+        "p95": 12.407718549999998,
+        "p99": 20.70931962,
+        "worst": 137.493569,
+        "misses": 2
+      }
+    },
+    "corners": {
+      "label": "Full strength",
+      "about": "The extra commands use full strength on every motor. Several commands can be identical.",
+      "primary": false,
+      "live": false,
+      "score": -0.0069553929950532814,
+      "main": {
+        "gain": -0.052192359586937916,
+        "low": -0.06267956370029976,
+        "high": -0.04294239232682617,
+        "positive": 0,
+        "negative": 12
+      },
+      "test": null,
+      "measurements": {
+        "main": 0.05658068648984957,
+        "delayed": -0.07049147247995613,
+        "long": -0.22412024494988028,
+        "change": -0.14519748375462788,
+        "transfer_both": -0.36760213155966975
+      },
+      "failures": {
+        "raw_drone": 1229,
+        "cartpole": 994,
+        "quad": 1025
+      },
+      "guards": {
+        "main": false,
+        "delayed": false,
+        "losses": [
+          "polar",
+          "quad",
+          "ring",
+          "feedback",
+          "reversal",
+          "long",
+          "change"
+        ],
+        "increased": [
+          "raw_drone",
+          "cartpole",
+          "quad"
+        ],
+        "promote": false
+      },
+      "eligible": false,
+      "body": {
+        "polar": -0.19626346537137204,
+        "arm": -0.05587153777043825,
+        "raw_drone": -0.004170000331403967,
+        "cartpole": -0.027319382823361087,
+        "tracker": -0.012857155416861096,
+        "quad": -0.026271091987159823,
+        "rover": -0.04259388340796912,
+        "tray": 0.012245162948371392,
+        "crane": -0.008993054676023042,
+        "tanks": -0.0002895955085547037,
+        "wheel": 0.009868125675921198
+      },
+      "best": 0.042273202932474344,
+      "picked": 0.010668030632470573,
+      "saturated": 1.0,
+      "added": 0.6286272321428571,
+      "cable": -0.21465891587891348,
+      "timing": {
+        "n": 3000,
+        "mean": 1.419641792333333,
+        "p50": 0.9573929999999999,
+        "p95": 2.9201775999999997,
+        "p99": 3.0671474,
+        "worst": 3.262029,
+        "misses": 0
+      },
+      "busy": {
+        "n": 3000,
+        "mean": 3.7562813759999996,
+        "p50": 3.0940855000000003,
+        "p95": 7.258444799999999,
+        "p99": 12.13251892999998,
+        "worst": 39.224547,
+        "misses": 0
+      }
+    },
+    "solo": {
+      "label": "Direct alone",
+      "about": "The generator proposes every command except zero. It receives no probe forecasts.",
+      "primary": false,
+      "live": true,
+      "score": -0.0466201781386615,
+      "main": {
+        "gain": -0.09185714473054611,
+        "low": -0.12656388225390128,
+        "high": -0.06106933736208155,
+        "positive": 0,
+        "negative": 12
+      },
+      "test": null,
+      "measurements": {
+        "main": 0.011978352661661477,
+        "delayed": -0.10521870893898445,
+        "long": -0.2533720836808306,
+        "change": -0.1802243746407209,
+        "transfer_both": -0.3595408865407778
+      },
+      "failures": {
+        "raw_drone": 1278,
+        "cartpole": 1010,
+        "quad": 1038
+      },
+      "guards": {
+        "main": false,
+        "delayed": false,
+        "losses": [
+          "polar",
+          "raw_drone",
+          "tracker",
+          "quad",
+          "ring",
+          "feedback",
+          "early",
+          "late",
+          "long",
+          "change"
+        ],
+        "increased": [
+          "raw_drone",
+          "cartpole",
+          "quad"
+        ],
+        "promote": false
+      },
+      "eligible": false,
+      "body": {
+        "polar": -0.32275917430460316,
+        "arm": -0.08327795698137488,
+        "raw_drone": -0.013622533223068632,
+        "cartpole": -0.04826799873610355,
+        "tracker": -0.0479936220407798,
+        "quad": -0.028690061872267997,
+        "rover": -0.09838866595562477,
+        "tray": 0.03712279442504187,
+        "crane": -0.007892899647087462,
+        "tanks": -0.0012007053300831007,
+        "wheel": 0.017046429067411318
+      },
+      "best": 0.04160296667387998,
+      "picked": 0.01070987078731471,
+      "saturated": 0.6378848121279761,
+      "added": 0.8726748511904762,
+      "cable": -0.240917695024469,
+      "timing": {
+        "n": 3000,
+        "mean": 1.486725864,
+        "p50": 0.9822385,
+        "p95": 3.156815899999999,
+        "p99": 3.341836709999999,
+        "worst": 3.565395,
+        "misses": 0
+      },
+      "busy": {
+        "n": 3000,
+        "mean": 3.5764296750000004,
+        "p50": 2.1878165000000003,
+        "p95": 7.200017249999996,
+        "p99": 21.328075249999983,
+        "worst": 33.407565,
+        "misses": 0
+      }
+    },
+    "direct-static": {
+      "label": "Direct without history",
+      "about": "The direct generator was retrained without its recent history. It can still use random noise.",
+      "primary": false,
+      "live": false,
+      "score": -0.004066730263584372,
+      "main": {
+        "gain": -0.049303696855469,
+        "low": -0.061335987056429314,
+        "high": -0.03868282271108575,
+        "positive": 0,
+        "negative": 12
+      },
+      "test": null,
+      "measurements": {
+        "main": 0.05141464738237963,
+        "delayed": -0.05954810790954836,
+        "long": -0.20949133626555871,
+        "change": -0.14325496050881983,
+        "transfer_both": -0.3589437903932336
+      },
+      "failures": {
+        "raw_drone": 1241,
+        "cartpole": 1013,
+        "quad": 1020
+      },
+      "guards": {
+        "main": false,
+        "delayed": false,
+        "losses": [
+          "arm",
+          "quad",
+          "ring",
+          "feedback",
+          "moving",
+          "long",
+          "change"
+        ],
+        "increased": [
+          "raw_drone",
+          "cartpole",
+          "quad"
+        ],
+        "promote": false
+      },
+      "eligible": false,
+      "body": {
+        "polar": -0.17753804029251033,
+        "arm": -0.06536777746961378,
+        "raw_drone": -0.0074742362093382095,
+        "cartpole": -0.035516202221320424,
+        "tracker": -0.006364292047101701,
+        "quad": -0.02572048252762131,
+        "rover": -0.02714484722077724,
+        "tray": 0.014790532561638856,
+        "crane": -0.012921875669436691,
+        "tanks": 0.007765071595869268,
+        "wheel": 0.03783027461738801
+      },
+      "best": 0.04282901283891162,
+      "picked": 0.010856293932449176,
+      "saturated": 0.8193119109623017,
+      "added": 0.6628534226190477,
+      "cable": -0.20698594782127128,
+      "timing": {
+        "n": 3000,
+        "mean": 1.4721292053333332,
+        "p50": 0.9960585,
+        "p95": 2.99239395,
+        "p99": 3.1191133399999997,
+        "worst": 3.305074,
+        "misses": 0
+      },
+      "busy": {
+        "n": 3000,
+        "mean": 3.290004848666667,
+        "p50": 2.176716,
+        "p95": 7.0685807,
+        "p99": 8.166346619999988,
+        "worst": 19.782223,
+        "misses": 0
+      }
+    },
+    "hybrid-static": {
+      "label": "Hybrid without history",
+      "about": "The hybrid was retrained without its recent history. Its probes still carry information from the predictor.",
+      "primary": false,
+      "live": false,
+      "score": 0.001635385515766179,
+      "main": {
+        "gain": -0.04360158107611845,
+        "low": -0.05516559296119152,
+        "high": -0.03283417247474007,
+        "positive": 0,
+        "negative": 12
+      },
+      "test": null,
+      "measurements": {
+        "main": 0.05092984333476932,
+        "delayed": -0.04765907230323697,
+        "long": -0.20263556458174342,
+        "change": -0.13474058715223003,
+        "transfer_both": -0.3586444065319679
+      },
+      "failures": {
+        "raw_drone": 1248,
+        "cartpole": 1022,
+        "quad": 1035
+      },
+      "guards": {
+        "main": false,
+        "delayed": false,
+        "losses": [
+          "arm",
+          "raw_drone",
+          "quad",
+          "ring",
+          "feedback",
+          "long",
+          "change"
+        ],
+        "increased": [
+          "raw_drone",
+          "cartpole",
+          "quad"
+        ],
+        "promote": false
+      },
+      "eligible": false,
+      "body": {
+        "polar": -0.14015987404897132,
+        "arm": -0.06147985321263452,
+        "raw_drone": -0.007142355486685652,
+        "cartpole": -0.044235032983434286,
+        "tracker": 0.0012720509032531676,
+        "quad": -0.025694754210434174,
+        "rover": -0.02777124849392233,
+        "tray": 0.03640153317879365,
+        "crane": -0.0005016195113767153,
+        "tanks": 0.009287272724590793,
+        "wheel": 0.0034743521585145244
+      },
+      "best": 0.0411693970897828,
+      "picked": 0.011359391571055252,
+      "saturated": 0.7474097842261905,
+      "added": 0.7084263392857143,
+      "cable": -0.17548362584841493,
+      "timing": {
+        "n": 3000,
+        "mean": 1.7853211850000001,
+        "p50": 1.299136,
+        "p95": 3.3249559,
+        "p99": 3.4587727299999993,
+        "worst": 3.646926,
+        "misses": 0
+      },
+      "busy": {
+        "n": 3000,
+        "mean": 5.217704454666667,
+        "p50": 3.0010765,
+        "p95": 16.149102499999998,
+        "p99": 19.85011352999998,
+        "worst": 301.32113,
+        "misses": 4
+      }
+    }
+  },
+  "bodies": {
+    "polar": "Telescoping arm",
+    "arm": "Reaching arm",
+    "raw_drone": "Drone",
+    "cartpole": "Cart and pole",
+    "tracker": "Tracker",
+    "quad": "Quadcopter",
+    "rover": "Rover",
+    "tray": "Tilting tray",
+    "crane": "Overhead crane",
+    "tanks": "Connected tanks",
+    "wheel": "Wheel"
+  },
+  "headroom": {
+    "motors": [
+      1,
+      2,
+      4
+    ],
+    "count": 1344,
+    "ranking": 0.025515572390324034,
+    "options": [
+      0.0,
+      0.003827147525763176,
+      0.008310237682850745
+    ],
+    "gained": [
+      0.0,
+      0.0002939424956530284,
+      0.000754842215366454
+    ],
+    "wins": 8,
+    "opportunities": 0.6674107142857143
+  },
+  "budgets": {
+    "eleven-baseline": {
+      "score": {
+        "mean": 0.0250750631159579,
+        "gain": -0.020161903475926727,
+        "low": -0.030556796549326314,
+        "high": -0.010335324537817953,
+        "positive": 1,
+        "negative": 11
+      },
+      "matched": {
+        "mean": 0.0250750631159579,
+        "gain": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "positive": 0,
+        "negative": 0
+      },
+      "cost": 2750,
+      "label": "Rank · 11",
+      "cpu": 0.8433455000000001
+    },
+    "eleven-direct-select": {
+      "score": {
+        "mean": 0.016758127450952214,
+        "gain": -0.02847883914093241,
+        "low": -0.03885915631402747,
+        "high": -0.01826637511984977,
+        "positive": 1,
+        "negative": 11
+      },
+      "matched": {
+        "mean": 0.016758127450952214,
+        "gain": -0.008316935665005685,
+        "low": -0.021795039876639073,
+        "high": 0.005897699220766947,
+        "positive": 5,
+        "negative": 7
+      },
+      "cost": 2750,
+      "label": "Direct · 11",
+      "cpu": 0.893238
+    },
+    "eleven-refine-slope": {
+      "score": {
+        "mean": 0.03867907101422453,
+        "gain": -0.006557895577660102,
+        "low": -0.015154563415639066,
+        "high": 0.0017564260824579731,
+        "positive": 4,
+        "negative": 8
+      },
+      "matched": {
+        "mean": 0.03867907101422453,
+        "gain": 0.013604007898266624,
+        "low": 0.005201346611503979,
+        "high": 0.022923458168680095,
+        "positive": 10,
+        "negative": 2
+      },
+      "cost": 2750,
+      "label": "Refinement · 11",
+      "cpu": 1.1968904999999999
+    },
+    "eleven-hybrid-utility": {
+      "score": {
+        "mean": 0.01049735477491106,
+        "gain": -0.03473961181697357,
+        "low": -0.04251086472581151,
+        "high": -0.02707764761009267,
+        "positive": 0,
+        "negative": 12
+      },
+      "matched": {
+        "mean": 0.01049735477491106,
+        "gain": -0.01457770834104684,
+        "low": -0.02871148109607589,
+        "high": -0.0005074753371777297,
+        "positive": 2,
+        "negative": 10
+      },
+      "cost": 2750,
+      "label": "Hybrid · 11",
+      "cpu": 1.201373
+    },
+    "wide40": {
+      "score": {
+        "mean": 0.05322773002982836,
+        "gain": 0.007990763437943735,
+        "low": 0.002327412870923516,
+        "high": 0.013478093094666702,
+        "positive": 9,
+        "negative": 3
+      },
+      "matched": {
+        "mean": 0.05322773002982836,
+        "gain": 0.028152666913870462,
+        "low": 0.018996831970449508,
+        "high": 0.037150155222568926,
+        "positive": 12,
+        "negative": 0
+      },
+      "cost": 10000,
+      "label": "Rank · 40",
+      "cpu": 1.2547885
+    },
+    "wide128": {
+      "score": {
+        "mean": 0.04569688755762249,
+        "gain": 0.00045992096573785785,
+        "low": -0.00440775340929682,
+        "high": 0.004865798222426954,
+        "positive": 6,
+        "negative": 6
+      },
+      "matched": {
+        "mean": 0.04569688755762249,
+        "gain": 0.020621824441664587,
+        "low": 0.011847139162611663,
+        "high": 0.02990399184536802,
+        "positive": 11,
+        "negative": 1
+      },
+      "cost": 32000,
+      "label": "Rank · 128",
+      "cpu": 2.5798615
+    }
+  },
+  "followup": {
+    "baseline": {
+      "score": {
+        "mean": 0.03482611593517072,
+        "gain": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "positive": 0,
+        "negative": 0
+      },
+      "matched": {
+        "mean": 0.03482611593517072,
+        "gain": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "positive": 0,
+        "negative": 0
+      },
+      "motors": {
+        "saturated": 0.0051518849206349205,
+        "power": 0.3819860782910001,
+        "additional": 0.5704821428571429
+      },
+      "label": "Rank"
+    },
+    "direct-select": {
+      "score": {
+        "mean": -0.0019649721619588332,
+        "gain": -0.036791088097129554,
+        "low": -0.04728413654922348,
+        "high": -0.026016778744696767,
+        "positive": 1,
+        "negative": 11
+      },
+      "matched": {
+        "mean": -0.0019649721619588332,
+        "gain": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "positive": 0,
+        "negative": 0
+      },
+      "motors": {
+        "saturated": 0.6493039558531747,
+        "power": 0.6533807275085354,
+        "additional": 0.6423630952380952
+      },
+      "label": "Direct"
+    },
+    "refine-slope": {
+      "score": {
+        "mean": 0.034270719750982594,
+        "gain": -0.0005553961841881336,
+        "low": -0.007390279169249078,
+        "high": 0.005248747666422007,
+        "positive": 8,
+        "negative": 4
+      },
+      "matched": {
+        "mean": 0.034270719750982594,
+        "gain": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "positive": 0,
+        "negative": 0
+      },
+      "motors": {
+        "saturated": 0.01965150049603174,
+        "power": 0.48198476601579177,
+        "additional": 0.7824077380952381
+      },
+      "label": "Refinement"
+    },
+    "hybrid-utility": {
+      "score": {
+        "mean": 0.006412056637071963,
+        "gain": -0.028414059298098763,
+        "low": -0.03532945620025309,
+        "high": -0.02272556619623226,
+        "positive": 0,
+        "negative": 12
+      },
+      "matched": {
+        "mean": 0.006412056637071963,
+        "gain": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "positive": 0,
+        "negative": 0
+      },
+      "motors": {
+        "saturated": 0.6029460193452381,
+        "power": 0.6056565093417986,
+        "additional": 0.5983809523809525
+      },
+      "label": "Hybrid"
+    },
+    "rescore-baseline": {
+      "score": {
+        "mean": 0.030886866831657766,
+        "gain": -0.003939249103512962,
+        "low": -0.009966182072670594,
+        "high": 0.002091099123925763,
+        "positive": 5,
+        "negative": 7
+      },
+      "matched": {
+        "mean": 0.030886866831657766,
+        "gain": -0.003939249103512962,
+        "low": -0.009966182072670594,
+        "high": 0.002091099123925763,
+        "positive": 5,
+        "negative": 7
+      },
+      "motors": {
+        "saturated": 0.0051518849206349205,
+        "power": 0.3812689658738808,
+        "additional": 0.5711785714285714
+      },
+      "label": "Rank + residual"
+    },
+    "rescore-direct-select": {
+      "score": {
+        "mean": -0.006568353425274166,
+        "gain": -0.04139446936044489,
+        "low": -0.056401844759093885,
+        "high": -0.028194811220047356,
+        "positive": 0,
+        "negative": 12
+      },
+      "matched": {
+        "mean": -0.006568353425274166,
+        "gain": -0.0046033812633153315,
+        "low": -0.012488490345997444,
+        "high": 0.002713566037037642,
+        "positive": 6,
+        "negative": 6
+      },
+      "motors": {
+        "saturated": 0.6485397569444444,
+        "power": 0.6530682832055733,
+        "additional": 0.6418303571428571
+      },
+      "label": "Direct + residual"
+    },
+    "rescore-refine-slope": {
+      "score": {
+        "mean": 0.028631388790203174,
+        "gain": -0.006194727144967548,
+        "low": -0.012580319901822963,
+        "high": -0.00019835524007862348,
+        "positive": 4,
+        "negative": 8
+      },
+      "matched": {
+        "mean": 0.028631388790203174,
+        "gain": -0.005639330960779416,
+        "low": -0.012108864369710917,
+        "high": -0.0002456970171279369,
+        "positive": 3,
+        "negative": 9
+      },
+      "motors": {
+        "saturated": 0.019586024305555543,
+        "power": 0.4802122085044741,
+        "additional": 0.778092261904762
+      },
+      "label": "Refinement + residual"
+    },
+    "rescore-hybrid-utility": {
+      "score": {
+        "mean": 0.00716776379730355,
+        "gain": -0.027658352137867184,
+        "low": -0.036183420031218806,
+        "high": -0.019229542631344968,
+        "positive": 0,
+        "negative": 12
+      },
+      "matched": {
+        "mean": 0.00716776379730355,
+        "gain": 0.0007557071602315859,
+        "low": -0.004881161107741632,
+        "high": 0.006365123759626632,
+        "positive": 6,
+        "negative": 6
+      },
+      "motors": {
+        "saturated": 0.6013411830357143,
+        "power": 0.5985303200409685,
+        "additional": 0.5881815476190477
+      },
+      "label": "Hybrid + residual"
+    },
+    "hold-direct-select": {
+      "score": {
+        "mean": 0.01300420448234037,
+        "gain": -0.021821911452830352,
+        "low": -0.03299628642576901,
+        "high": -0.011166890985510783,
+        "positive": 2,
+        "negative": 10
+      },
+      "matched": {
+        "mean": 0.01300420448234037,
+        "gain": 0.0149691766442992,
+        "low": 0.0027995154435139055,
+        "high": 0.027059281172526543,
+        "positive": 10,
+        "negative": 2
+      },
+      "motors": {
+        "saturated": 0.10508769841269841,
+        "power": 0.44366097281510636,
+        "additional": 0.38297023809523817
+      },
+      "label": "Direct + hold"
+    },
+    "hold-hybrid-utility": {
+      "score": {
+        "mean": 0.02749799458354399,
+        "gain": -0.007328121351626737,
+        "low": -0.017316816078168644,
+        "high": 0.0021894149808203787,
+        "positive": 5,
+        "negative": 7
+      },
+      "matched": {
+        "mean": 0.02749799458354399,
+        "gain": 0.021085937946472028,
+        "low": 0.012447981681148695,
+        "high": 0.028674456247262087,
+        "positive": 9,
+        "negative": 3
+      },
+      "motors": {
+        "saturated": 0.13823474702380953,
+        "power": 0.453441927922922,
+        "additional": 0.4647857142857143
+      },
+      "label": "Hybrid + hold"
+    },
+    "release-direct-select": {
+      "score": {
+        "mean": 0.023116889515011747,
+        "gain": -0.01170922642015898,
+        "low": -0.02015380173923257,
+        "high": -0.003282041309025185,
+        "positive": 4,
+        "negative": 8
+      },
+      "matched": {
+        "mean": 0.023116889515011747,
+        "gain": 0.025081861676970577,
+        "low": 0.013148609692705818,
+        "high": 0.03588360320240715,
+        "positive": 11,
+        "negative": 1
+      },
+      "motors": {
+        "saturated": 0.24458420138888887,
+        "power": 0.5014143861509498,
+        "additional": 0.48066666666666663
+      },
+      "label": "Direct + release"
+    },
+    "release-hybrid-utility": {
+      "score": {
+        "mean": 0.030927546935781532,
+        "gain": -0.003898568999389196,
+        "low": -0.01140094443896662,
+        "high": 0.0035881722847868063,
+        "positive": 4,
+        "negative": 8
+      },
+      "matched": {
+        "mean": 0.030927546935781532,
+        "gain": 0.02451549029870956,
+        "low": 0.01761970732394901,
+        "high": 0.031156881670835957,
+        "positive": 12,
+        "negative": 0
+      },
+      "motors": {
+        "saturated": 0.2500967757936508,
+        "power": 0.5025082591921488,
+        "additional": 0.5353928571428571
+      },
+      "label": "Hybrid + release"
+    }
+  },
+  "notes": [
+    "round-11/README.md",
+    "round-11/driving.md",
+    "round-11/decisions.md",
+    "round-11/headroom.md",
+    "round-11/research.md",
+    "round-11/direct.md",
+    "round-11/direct-scale.md",
+    "round-11/refine.md",
+    "round-11/hybrid.md",
+    "round-11/hybrid-scale.md",
+    "round-11/live.md",
+    "round-11/cable.md",
+    "round-11/axes.md",
+    "round-11/selection.md",
+    "round-11/budgets.md",
+    "round-11/timing.md",
+    "round-11/horizon.md",
+    "round-11/audit.md",
+    "round-11/protocol.md",
+    "round-11/nominations.md",
+    "round-11/cable-plan.md",
+    "round-11/selection-plan.md",
+    "round-11/budget-plan.md",
+    "round-11/horizon-plan.md",
+    "round-11/reproduce.md"
+  ]
+}

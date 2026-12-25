@@ -1,0 +1,15 @@
+{
+  "config": {
+    "init": 1030,
+    "kind": "release",
+    "recipe": "hybrid-utility",
+    "inputs": "0608f3e59845b640391bc0805dbbf004a8c72724211c3710d370a37bc097eb60",
+    "schedule": "18406f6576e3bdcda540f42b5fbf4106d5172465fb7606a88f1b51ddfb0e69c1",
+    "updates": 1024,
+    "source": "09de715882088317d0225986bb616b480d0cc8cec85d7fa91f5cb1f8bcd8679c",
+    "horizon": 8
+  },
+  "labels": "cf6e9afbf7f75afac629361dfa23127cdb85b01c74c1adb54ef0ce06adb36715",
+  "sha256": "0c017e9bd94dc379a810b6ca4311feeae353aa8f9f1f2c419f909bea4864a190",
+  "device": "cuda"
+}

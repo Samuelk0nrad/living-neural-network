@@ -19,8 +19,8 @@ def _inputs(history, menu):
     """Keep row order out of the features. Subtract offsets before combining the forecasts."""
     history = np.asarray(history, dtype=np.float64)
     menu = np.asarray(menu, dtype=np.float64)
-    if history.shape != (len(menu), spec.PAST, len(spec.FIELDS)) or menu.shape[1:] != (spec.WIDTH, len(spec.COLUMNS)):
-        raise ValueError("Expected 16 completed observations and a padded menu of 21 commands per decision")
+    if menu.ndim != 3 or menu.shape[2] != len(spec.COLUMNS) or history.shape != (len(menu), spec.PAST, len(spec.FIELDS)):
+        raise ValueError("Expected 16 completed observations and one menu of forecasts per decision")
     valid = menu[..., 0]
     count = valid.sum(1, keepdims=True)
     if (count < 1).any():

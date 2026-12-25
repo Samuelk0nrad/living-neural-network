@@ -46,7 +46,7 @@ class BatchAgent:
         p, x = training.features(readings, self.past, self.weights, self.recipe.features)
         self.fit, _ = training.calibrate(x[:, :18], p[:, :18], self.memory, self.eyes, self.recipe)
         c = training.apply_fit(x[:, 18:], p[:, 18:], self.fit)
-        self.menu = np.zeros((n, WIDTH, 5))
+        self.menu = np.zeros((n, max(k, WIDTH), 5))
         self.menu[:, :k, 0] = 1
         self.menu[:, :k, 1:] = torch.cat((p[:, 18:].reshape(n, k, 2), c.reshape(n, k, 2)), dim=-1).cpu().numpy()
         return self.menu
