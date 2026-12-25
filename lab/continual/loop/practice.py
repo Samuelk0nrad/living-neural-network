@@ -14,6 +14,8 @@ class Practice:
     through signed, unlabelled scalar sensors. The motor map changes between lives.
     """
 
+    reversal_mask = None
+
     def __init__(
         self, batch, steps, sensors, motors, device, *, variety=0, fast=0.0, stabilize=None, offset_start=None
     ):
@@ -258,19 +260,27 @@ class Practice:
         disturbance = self.commands[t] * self.hide_force if self.variety == 6 else self.commands[t]
         return torch.where((gap >= 0) & (gap < self.override), disturbance, command)
 
+    def reversed_motors(self, t):
+        event = (self.change >= 0) & (self.change <= t)
+        return event if self.reversal_mask is None else event & self.reversal_mask
+
     def step(self, state, u, t, *, wait=None):
         x, v, drive, pending, goal = state[:5]
         delay = self.delay if wait is None else (self.delay + wait).clamp(max=1.0)
         if self.fast:
             delay = (delay / self.periods[t]).clamp(max=1.0)
         request = torch.lerp(u, pending, delay)
+        if self.reversal_mask is not None:
+            # The wiring acts on the command that actually reaches each motor,
+            # including any fraction still in flight at the event.
+            request = torch.where(self.reversed_motors(t), -request, request)
         force = (self.axes * request[:, None]).sum(2)
         if self.variety >= 2:
             drift = self.drift * self.periods[t] if self.fast else self.drift
             target = (x.detach() + self.target).clamp(-1.25, 1.25) if self.variety == 6 else self.target
             goal = torch.where(self.switched == t, target, goal + drift)
-            if self.variety in (3, 4):
-                force = torch.where((self.change >= 0) & (self.change <= t), -force, force)
+            if self.variety in (3, 4) and self.reversal_mask is None:
+                force = torch.where(self.reversed_motors(t), -force, force)
             drive = torch.lerp(drive, force, self.responses[t] if self.fast else self.response)
             rotation = self.twist * drive[:, :1]
             direction = state[5] + (rotation * self.periods[t] if self.fast else rotation)

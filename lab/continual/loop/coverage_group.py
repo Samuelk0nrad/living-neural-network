@@ -111,7 +111,7 @@ class GroupWindows(CudaWindows):
             raise ValueError("Need one independent stream per controller")
         cfg = configs[0]
         if (
-            spec["case"] not in (*coverage.CONTROLS.values(), *coverage.GPU, "both_long")
+            spec["case"] not in (*coverage.CONTROLS.values(), *coverage.GPU, *coverage.PILOT)
             or spec["case"] in HALVES
             or (net.width, net.attention, net.change, net.time_feature)
             != (cfg.width, bool(cfg.attention), cfg.change, False)

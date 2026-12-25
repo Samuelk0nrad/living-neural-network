@@ -13,6 +13,7 @@ EVENTS = {
     "target",
     "drift",
     "change",
+    "reversal_mask",
     "consequence",
     "occlusion",
     "length",
@@ -65,7 +66,8 @@ class OrdinaryWindow(Practice):
                     setattr(self, name, value)
             # Practice.step reverses force within a window. Compose that sign
             # into the next motor map. The command in flight stays unmodified.
-            self.axes = torch.where((previous.change >= 0)[:, :, None], -previous.axes, previous.axes)
+            flipped = previous.reversed_motors(cfg.steps - 1)
+            self.axes = torch.where(flipped[:, None, :], -previous.axes, previous.axes)
 
     def following(self, entry):
         """Reflect drift only where continuing the old goal would leave the arena."""

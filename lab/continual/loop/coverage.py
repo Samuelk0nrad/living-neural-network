@@ -25,6 +25,7 @@ RESTARTS = ("ramped", "matched_sum")
 GROUPING = (*ORDERS, *RESTARTS)
 CHANGING = ROOT.with_name("changing")
 CHANGES = changing_motors.ALL
+PILOT = changing_motors.PILOT
 MATCHED = ROOT.with_name("matched")
 CONTROLS = {"gpu_lag": "lag", "gpu_focus": "focus"}
 GPU = (*CONTROLS, *FOLLOWUP, *ATTACHED, *GROUPING, *CHANGES)
@@ -75,16 +76,7 @@ def folder(case, i):
 def setting(case):
     if case in CONTROLS:
         return setting(CONTROLS[case])
-    if case == "both_long":
-        # A separate pilot. Keep the registered short motor-change panel intact.
-        return {
-            **changing_motors.setting("both_changes"),
-            "case": case,
-            "version": 7,
-            "ordinary_windows": 4,
-            "ordinary_offsets": "60% eligible per life, one independent interior change per eligible window",
-        }
-    if case in CHANGES:
+    if case in (*CHANGES, *PILOT):
         return changing_motors.setting(case)
     if case in RESTARTS:
         return {"case": case, "windows": 4, "version": 5, "restart": RAMP}

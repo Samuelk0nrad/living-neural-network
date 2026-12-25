@@ -167,11 +167,10 @@ class Windows:
         if setting != coverage.setting(self.case) or cfg.clock != "online" or cfg.variety != 12:
             raise ValueError("Unexpected coverage continuation")
         self.attached = setting.get("attached", False)
-        self.treatment = self.case if self.case in coverage.CHANGES else None
-        self.continuing = self.case == "both_long"
+        self.treatment = self.case if self.case in (*coverage.CHANGES, *coverage.PILOT) else None
+        self.continuing = "ordinary_windows" in setting
         if self.continuing:
             ordinary_life.check_layouts(cfg)
-            self.treatment = "both_changes"
             self.ordinary = None
         if self.treatment:
             self.case = "lag"

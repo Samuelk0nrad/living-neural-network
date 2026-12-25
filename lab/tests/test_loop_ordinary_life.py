@@ -30,13 +30,22 @@ def recipe(i=1240, **changes):
 
 class Treatment(TestCase):
     def test_pilot_stays_out_of_the_short_panels(self):
-        self.assertNotIn("both_long", (*coverage.ALL, *coverage.GPU))
+        self.assertEqual(coverage.PILOT, ("both_long", "both_one", "both_long_one"))
+        for case in coverage.PILOT:
+            self.assertNotIn(case, (*coverage.ALL, *coverage.GPU))
+            with self.assertRaises(ValueError):
+                coverage.path(case, 1240)
         for key, value in coverage.setting("both_changes").items():
             if key not in ("case", "version"):
                 self.assertEqual(value, SPEC[key])
         self.assertEqual(SPEC["ordinary_windows"], 4)
-        with self.assertRaises(ValueError):
-            coverage.path("both_long", 1240)
+        self.assertNotIn("scope_seed", SPEC)
+        for case in ("both_one", "both_long_one"):
+            spec = coverage.setting(case)
+            self.assertEqual(spec["case"], case)
+            self.assertEqual(spec["scope_seed"], 923_000_000)
+            self.assertEqual(spec["all_motors_probability"], 0.5)
+            self.assertEqual("ordinary_windows" in spec, case == "both_long_one")
 
 
 class _Fixture(TestCase):
@@ -51,24 +60,25 @@ class _Fixture(TestCase):
 
         torch.testing.assert_close(a, b, atol=0, rtol=0)
 
-    def check_replay(self, device):
+    def check_replay(self, device, case="both_long"):
         import torch
 
         from lab.continual.loop.cell import Loop
         from lab.continual.loop.coverage_group import GroupWindows
         from lab.continual.loop.cuda_windows import CudaWindows
 
-        configs = [recipe(i, steps=8) for i in (1240, 1241)]
+        spec = coverage.setting(case)
+        configs = [recipe(i, steps=8, layouts=",".join(["8x2"] * 4 + ["4x2"] * 4)) for i in (1240, 1241)]
         models = [Loop(c.width, attention=True, change=c.change).to(device) for c in configs]
-        serial = [CudaWindows(deepcopy(m), c, SPEC, graph=False) for m, c in zip(models, configs, strict=True)]
+        serial = [CudaWindows(deepcopy(m), c, spec, graph=False) for m, c in zip(models, configs, strict=True)]
         for start in (120, 128):
             # Resume on a real reporting boundary with no sampler history.
-            packed = GroupWindows(models, configs, SPEC, graph=device == "cuda")
+            packed = GroupWindows(models, configs, spec, graph=device == "cuda")
             for j in range(start, start + 8):
                 references = torch.stack([runner(j) for runner in serial])
                 self.same(packed(j), references)
                 state = packed.entries[0]
-                self.assertEqual(state is None, j % 4 == 3)
+                self.assertEqual(state is None, j % 4 == 3 or (j % 8 >= 4 and "ordinary_windows" not in spec))
                 for lane, (model, reference) in enumerate(zip(models, serial, strict=True)):
                     if state is not None:
                         ref = reference.entries[0]
@@ -81,6 +91,111 @@ class _Fixture(TestCase):
                             x.add_(x.grad, alpha=-0.001)
                             y.add_(y.grad, alpha=-0.001)
         self.assertEqual(packed.entries, [None, None])
+
+
+@skipUnless(TORCH, "Training environment required")
+class MixedReversals(_Fixture):
+    def scope(self, cfg, j):
+        import torch
+
+        seed = 923_000_000 + 100_000 * (cfg.stream - 1_290_000) + j
+        g = torch.Generator(device="cpu").manual_seed(seed)
+        full = torch.rand(cfg.batch, 1, generator=g) < 0.5
+        wire = torch.randint(cfg.motors, (cfg.batch, 1), generator=g)
+        return full | (wire == torch.arange(cfg.motors))
+
+    def test_rig_events_keep_rate_and_queue_while_their_scope_varies(self):
+        import torch
+
+        from lab.continual.loop.rigs import Windows
+
+        cfg = recipe(1241, sensors=8, motors=2, batch=256)
+        base = Windows(None, cfg, SPEC)
+        altered = Windows(None, cfg, coverage.setting("both_long_one"))
+        old = prior = None
+        for j in range(4):
+            ordinary, _ = base.draw(j)
+            rng = torch.get_rng_state()
+            candidate, _ = altered.draw(j)
+            self.same(torch.get_rng_state(), rng)
+            for name, value in vars(ordinary).items():
+                if torch.is_tensor(value) and name != "flip":
+                    self.same(getattr(candidate, name), value)
+            if j == 0:
+                self.same(candidate.flip, ordinary.flip)
+            else:
+                event = (ordinary.flip != old).any(1, keepdim=True)
+                changed = event & self.scope(cfg, j)
+                self.same(candidate.flip != prior, changed)
+                self.assertEqual(set(changed.sum(1).tolist()), {0, 1, 2})
+                current = copy(candidate)
+                current.lag = torch.full_like(current.lag, 4)
+                ref = copy(current)
+                ref.flip = prior
+                queued, issued = current.commands[:2]
+                start = current.start()[:-1]
+                expected = ref.step((*start, torch.where(changed, -queued, queued)), issued, 0)
+                self.same(current.step((*start, queued), issued, 0), expected)
+            old, prior = ordinary.flip.clone(), candidate.flip.clone()
+
+    def test_three_motors_preserve_native_impulses_extra_events_and_prior_wiring(self):
+        import torch
+
+        from lab.continual.loop.rigs import Windows
+
+        cfg = recipe(1241, sensors=6, motors=3, batch=256, layouts=",".join(["8x2"] * 4 + ["6x3"] * 4))
+        for case, control in (("both_one", "both_changes"), ("both_long_one", "both_long")):
+            base = Windows(None, cfg, coverage.setting(control))
+            altered = Windows(None, cfg, coverage.setting(case))
+            prior = None
+            for j in range(4, 8):
+                original, _ = base.draw(j)
+                rng = torch.get_rng_state()
+                env, _ = altered.draw(j)
+                self.same(torch.get_rng_state(), rng)
+                for name, value in vars(original).items():
+                    if torch.is_tensor(value) and name != "axes":
+                        self.same(getattr(env, name), value)
+                mask = self.scope(cfg, j)
+                self.same(env.reversal_mask, mask)
+                if j == 4 or case == "both_one":
+                    self.same(env.axes, original.axes)
+                else:
+                    flips = (prior.change >= 0) & self.scope(cfg, j - 1)
+                    self.same(env.axes, torch.where(flips[:, None, :], -prior.axes, prior.axes))
+                impulse = original.consequence.ne(0).any(1)
+                for rows in (impulse, ~impulse):
+                    observed = mask[rows & (original.change[:, 0] >= 0)]
+                    self.assertEqual(set(observed.sum(1).tolist()), {1, 3})
+                state = env.start()
+                queued, issued = env.commands[:2]
+                state = (*state[:3], queued, *state[4:])
+                for t in (0, 25, cfg.steps - 1):
+                    # Reference flips every wire. Compensate only wires unaffected
+                    # by this event, leaving the original impulse untouched.
+                    active = (original.change >= 0) & (original.change <= t)
+                    ref = copy(env)
+                    ref.reversal_mask = None
+                    ref.axes = torch.where((active & ~mask)[:, None, :], -env.axes, env.axes)
+                    self.same(env.step(state, issued, t), ref.step(state, issued, t))
+                prior = env
+
+    def test_one_motor_has_identical_dynamics(self):
+        from lab.continual.loop.rigs import Windows
+
+        cfg = recipe(sensors=5, motors=1)
+        base = Windows(None, cfg, SPEC)
+        mixed = Windows(None, cfg, coverage.setting("both_long_one"))
+        for j in range(4, 8):
+            old, _ = base.draw(j)
+            new, _ = mixed.draw(j)
+            self.assertTrue(new.reversal_mask.all())
+            self.same(new.axes, old.axes)
+            self.same(new.step(new.start(), new.commands[0], 63), old.step(old.start(), old.commands[0], 63))
+
+    def test_packed_matches_independent_controllers(self):
+        for case in ("both_one", "both_long_one"):
+            self.check_replay("cpu", case)
 
 
 @skipUnless(TORCH, "Training environment required")
@@ -238,6 +353,10 @@ class OrdinaryLives(_Fixture):
         self.check_replay("cpu")
 
     def test_partial_checkpoint_resumes_identically_with_independent_optimizers(self):
+        for case in ("both_long", "both_long_one"):
+            self.check_restart(case)
+
+    def check_restart(self, case):
         import torch
 
         from lab.continual.loop import coverage_parallel, independent, train
@@ -248,10 +367,10 @@ class OrdinaryLives(_Fixture):
         members = []
         with redirect_stdout(StringIO()):
             for i in (1240, 1241):
-                cfg = recipe(i, steps=8, updates=16)
+                cfg = recipe(i, steps=8, updates=16, layouts=",".join(["8x2"] * 4 + ["4x2"] * 4))
                 initial = root / f"{i}.npz"
                 train.save(initial, Loop(cfg.width, attention=True, change=cfg.change), cfg, 0, [])
-                member = independent.Member("both_long", i, root / str(i), cfg, initial, physical=True)
+                member = independent.Member(case, i, root / str(i), cfg, initial, physical=True)
                 args = {**opts, **member.options(), "initial": initial, "resume": True, "record_clipping": True}
                 train.fit(cfg, member.folder / "reference", **args)
                 if not members:
@@ -271,10 +390,17 @@ class OrdinaryLives(_Fixture):
 
 @skipUnless(TORCH and CUDA, "Opt in with LAB_CUDA_WINDOWS_TESTS=1 on a CUDA host")
 class DeviceReplay(_Fixture):
-    def test_captured_matches_independent_controllers_across_report_boundary(self):
+    def setUp(self):
+        super().setUp()
         import torch
 
         if not torch.cuda.is_available():
             self.skipTest("CUDA required")
-        with torch.random.fork_rng(devices=[torch.cuda.current_device()]):
-            self.check_replay("cuda")
+        self.enterContext(torch.random.fork_rng(devices=[torch.cuda.current_device()]))
+
+    def test_captured_matches_independent_controllers_across_report_boundary(self):
+        self.check_replay("cuda")
+
+    def test_mixed_reversals(self):
+        for case in ("both_one", "both_long_one"):
+            self.check_replay("cuda", case)

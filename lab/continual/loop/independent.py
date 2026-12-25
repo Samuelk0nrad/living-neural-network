@@ -39,7 +39,7 @@ class Member:
         self.folder.mkdir(parents=True, exist_ok=True)
         self.net, self.source = train._initialize(self.recipe, self.initial, device)
         if self.physical:
-            if self.case not in (*coverage.GPU, "both_long"):
+            if self.case not in (*coverage.GPU, *coverage.PILOT):
                 raise ValueError("Only the registered GPU continuations may share physical batches")
             spec = coverage.setting(self.case)
             self.source["coverage"] = spec
