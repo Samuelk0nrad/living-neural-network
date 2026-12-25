@@ -236,6 +236,19 @@ def accelerate(net, *, layout=None, strict=False):
         return net
 
 
+def for_visit(net, body, seed):
+    """Check the real layout before a frozen evaluation. Never require packing for narrow models."""
+    if net.width != 256:
+        return net
+    from .. import motion_check
+
+    probe = motion_check.body(body, int(seed))
+    tested = accelerate(net, layout=(len(probe.observation), probe.motors), strict=True)
+    if tested is net:
+        raise RuntimeError("The requested packed projection is unavailable for this wide visit")
+    return tested
+
+
 def _demo():
     import time
 

@@ -54,13 +54,21 @@ def identity(case, i):
     return metadata(case, i, starts(i), capacity.path(case, i, "online"))
 
 
-def visit(job, *, seeds=None):
+def visit(job, *, seeds=None, packed=False):
     net, i, b, d = job
     if seeds is None:
         seeds = starts(i)
+    tested = net
+    if packed:
+        from .fast_projection import for_visit
+
+        tested = for_visit(net, b, seeds[0])
 
     def drive(plan=None):
-        row, used = streaming.rollout(net, b, seeds, d, price=PRICE, schedule=plan, length=WINDOWS)
+        # Generate the actual requests and their reward on the reference path.
+        # Only the five prescribed schedules can use the checked CPU implementation.
+        model = net if plan is None else tested
+        row, used = streaming.rollout(model, b, seeds, d, price=PRICE, schedule=plan, length=WINDOWS)
         if plan is not None and not np.array_equal(plan, used):
             raise ValueError("Did not spend the prescribed calls")
         if not np.isin(used, (1, 2)).all():
@@ -122,7 +130,7 @@ def read(case, i):
     return read_trial(path(case, i), identity(case, i))
 
 
-def collect(pool, net, dest, expected, *, resume, replay):
+def collect(pool, net, dest, expected, *, resume, replay, packed=False):
     i = expected["fit"]
     if dest.exists() and not replay:
         if not resume:
@@ -131,7 +139,7 @@ def collect(pool, net, dest, expected, *, resume, replay):
         return
     original = read_trial(dest, expected) if replay else None
     jobs = product([net], [i], archive.BODIES, archive.DELAYS)
-    rows = pool.map(partial(visit, seeds=expected["starts"]), jobs)
+    rows = pool.map(partial(visit, seeds=expected["starts"], packed=packed), jobs)
     v, calls = [
         np.stack(col).reshape(len(archive.BODIES), len(archive.DELAYS), *col[0].shape)
         for col in zip(*rows, strict=True)

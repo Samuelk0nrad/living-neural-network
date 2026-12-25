@@ -145,6 +145,8 @@ CHECK_PACKED_CPU=1 "$py" -W error -m unittest lab.tests.test_loop_fast_projectio
 
 The same flag is available for the long visit collector with `--evaluate`. Replay always starts a new simulation. It checks all seven time windows, every requested reading and the hash of the issued commands, rewards and call counts.
 
+The `refit` and `exposure` collectors also accept `--packed-projection` during evaluation and replay. Their controller chooses readings and earns the primary score using ordinary NumPy throughout. The checked operation only runs in the five comparisons with preassigned readings. The narrow controls always use NumPy. To compare either archive with an independently executed reference, run the replay commands above without this flag.
+
 ## Replay the external simulator
 
 Follow the [separate simulation environment instructions](external-design.md) before this optional step. The ordinary report and viewer do not import MuJoCo. All of these commands require the exact benchmark files. To collect new arrays, substitute `--evaluate --resume` for `--replay` after finishing the training commands below.

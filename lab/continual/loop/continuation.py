@@ -128,7 +128,12 @@ class Study:
         parser.add_argument("--fits", nargs="+", type=int, choices=capacity.FITS, default=capacity.FITS)
         parser.add_argument("--jobs", type=int, default=4)
         parser.add_argument("--resume", action="store_true")
+        parser.add_argument(
+            "--packed-projection", action="store_true", help="Check and accelerate wide evaluation schedules"
+        )
         args = parser.parse_args()
+        if args.train and args.packed_projection:
+            parser.error("The frozen CPU projection is for evaluation and replay only")
         cases = args.cases or (self.train if args.train else self.cases)
         if (
             args.jobs < 1
@@ -154,6 +159,7 @@ class Study:
                         self.identity(k, i),
                         resume=args.resume,
                         replay=args.replay,
+                        packed=args.packed_projection,
                     )
 
 

@@ -71,13 +71,9 @@ def visit(job, *, packed=False):
     net, body, seeds, delay = job
     tested = net
     if packed:
-        from .. import motion_check
-        from .fast_projection import accelerate
+        from .fast_projection import for_visit
 
-        probe = motion_check.body(body, int(seeds[0]))
-        tested = accelerate(net, layout=(len(probe.observation), probe.motors), strict=True)
-        if net.width == 256 and tested is net:
-            raise RuntimeError("The requested packed projection is unavailable for this lifetime visit")
+        tested = for_visit(net, body, seeds[0])
     trace = Trace()
     full, calls = streaming.rollout(tested, body, seeds, delay, price=PRICE, length=LENGTH, trace=trace)
     # Always check the prefix on the original NumPy implementation.

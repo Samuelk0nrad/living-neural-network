@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import numpy as np
 
+from lab.continual.loop import cadence, lifetime_eval, policy, streaming
 from lab.continual.loop import fast_projection as fp
-from lab.continual.loop import lifetime_eval, policy, streaming
 
 
 def weights(width=256):
@@ -20,6 +20,23 @@ def weights(width=256):
 
 
 class Guard(TestCase):
+    def test_only_preassigned_schedules_can_use_the_optional_backend(self):
+        source, checked = weights(), weights()
+        observed = []
+
+        def capture(net, body, seeds, delay, *, schedule, length, price):
+            observed.append((net is source, net is checked, schedule is None))
+            calls = np.ones((length, len(seeds)), dtype=np.uint8) if schedule is None else schedule
+            return np.zeros((len(seeds), len(streaming.FIELDS))), calls
+
+        with (
+            patch.object(fp, "for_visit", return_value=checked) as gate,
+            patch.object(streaming, "rollout", side_effect=capture),
+        ):
+            cadence.visit((source, 1241, "tracker", 0), seeds=[13, 14], packed=True)
+            gate.assert_called_once_with(source, "tracker", 13)
+        self.assertEqual(observed, [(True, False, True)] + [(False, True, False)] * (len(cadence.ARMS) - 1))
+
     def test_ineligible_models_never_load_the_extension(self):
         net, small = weights(), weights(128)
         with patch.object(fp, "_backend", side_effect=AssertionError):
@@ -64,6 +81,16 @@ class Guard(TestCase):
 
 @skipUnless(os.environ.get("CHECK_PACKED_CPU") == "1", "Optional host-specific projection test")
 class LocalProjection(TestCase):
+    def test_packed_cadence_reproduces_all_six_schedules(self):
+        net = weights()
+        with patch.object(cadence, "WINDOWS", 18):
+            for b, d in (("tracker", 0), ("raw_drone", 40), ("quad", 0)):
+                args = net, 1240, b, d
+                original = cadence.visit(args, seeds=list(range(611, 619)))
+                tested = cadence.visit(args, seeds=list(range(611, 619)), packed=True)
+                for a, b_array in zip(original, tested, strict=True):
+                    self.assertEqual(a.tobytes(), b_array.tobytes())
+
     def test_repeated_inputs_and_unshared_fallbacks(self):
         net = weights()
         fast = fp.accelerate(net, strict=True)
