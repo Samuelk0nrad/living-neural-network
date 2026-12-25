@@ -26,6 +26,7 @@ from . import (
     coverage_results,
     coverage_transfer,
     crossed,
+    demo_results,
     depth_audit,
     depth_return,
     development,
@@ -180,6 +181,7 @@ def manifest():
     identities.update(flight.validate(plan=coverage_eval.CHANGING))
     identities.update(change_starts.validate())
     identities.update(blind_panel.validate())
+    identities.update(demo_results.validate())
     identities.update(followthrough.validate())
     identities.update(between.validate())
     identities.update(external.validate())
@@ -707,7 +709,7 @@ def dashboard(r, x, times, metadata):
         }
     if "blind" in r:
         report["blind"] = r["blind"]
-    for key in ("device_effects", "batch_scale", "flight_budget", "long_wiring", "gradient_share"):
+    for key in ("device_effects", "batch_scale", "flight_budget", "long_wiring", "gradient_share", "demonstration"):
         if key in r:
             report[key] = r[key]
     if "rover_history" in r:
@@ -945,6 +947,7 @@ def publish(*, check):
     r["recovery"] = recovery_results.summary()
     r["batching"] = batching_results.summary()
     r["blind"] = blind_results.summary()
+    r["demonstration"] = demo_results.summary()
     r["followthrough"] = followthrough.summary()
     r["between"] = between.summary()
     r["spare"] = opportunity.summary()
@@ -1027,6 +1030,7 @@ def publish(*, check):
         ("recovery.md", recovery_results.results(r["recovery"])),
         ("batching.md", batching_results.results(r["batching"])),
         ("blind.md", blind_results.results(r["blind"])),
+        ("demo.md", demo_results.results(r["demonstration"])),
         ("followthrough.md", tables.followthrough_results(r["followthrough"])),
         ("between.md", tables.between_results(r["between"])),
         ("spare.md", tables.spare_results(r["spare"])),

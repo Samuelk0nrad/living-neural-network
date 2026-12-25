@@ -11,6 +11,7 @@ from unittest.mock import patch
 import numpy as np
 
 from lab.continual.loop import archive, coverage, flight, flight_budget
+from lab.continual.loop import demo_results as report
 from lab.continual.loop import demo_selection as choice
 from lab.continual.loop import demo_training as d
 from lab.continual.loop import demo_trials as t
@@ -158,6 +159,48 @@ class Demonstration(unittest.TestCase):
             rows = t._wire(net, seeds, b)
             self.assertEqual(rows.shape, (2, 3))
             self.assertTrue(np.all(rows[:, 1] != rows[:, 2]))
+
+    def test_exact_rehearsal_gates_and_generated_model_card(self):
+        baseline = {k: np.concatenate([v] * 12, axis=2 if k == "native" else 0) for k, v in fixture().items()}
+        baseline["event_ms"] = np.tile([10040, 10040, 10040, 10080], (96, 1))
+        data = deepcopy(baseline)
+        data["goals"][72:, 0, 1, 1:] = 0.75
+        data["native"][archive.BODIES.index(flight.BODY), 1, :, 3] = 1
+        # An application can show feedback without clearing the separate flight threshold.
+        score = report.rehearsal(data, baseline)
+        self.assertTrue(score["ready"])
+        self.assertFalse(score["flight_pass"])
+        self.assertEqual(score["hidden"]["slide"]["wins"], 72)
+        self.assertGreater(score["interval"][0], 0.0)
+        self.assertEqual(score["events"]["command"]["median"], 40)
+        row = score["admission"]
+        wire = {"reward": 0.1, "late": 0.2, "events": 5, "active_reward": 0.3}
+        card = report.results(
+            {
+                "chosen": d.PARENT,
+                "fresh": score,
+                "training_recipe": d.PILOTS[0],
+                "mixed_reversals": True,
+                "model_sha256": "a" * 64,
+                "selection_sha256": "b" * 64,
+                "file": "test.npz",
+                "revision": "c" * 40,
+                "unseen": [{"delay": [wire, wire]}] * 2,
+                "development": {k: row for k in d.CASES},
+            }
+        )
+        self.assertIn("72 of 96", card)
+        self.assertIn("flight check **failed**", card)
+        data["goals"][71, 0, 1, 1:] = 0.75
+        self.assertFalse(report.rehearsal(data, baseline)["ready"])
+        for b in report.BODIES:
+            for delay in (0, 1):
+                data = deepcopy(baseline)
+                data["native"][archive.BODIES.index(b), delay, 71:, 0] = 0
+                score = report.rehearsal(data, data)
+                self.assertTrue(score["admission"]["eligible"])
+                self.assertEqual(sum(not v for v in score["checks"].values()), 1)
+                self.assertFalse(score["ready"])
 
     def test_independent_feedback_rehearsal_matches_batched_evaluator(self):
         from lab.continual.loop import guard_groups
