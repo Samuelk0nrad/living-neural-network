@@ -68,3 +68,7 @@ The demonstration fixes the reading rate. It does not test the network's ability
 ### When the best overall pilot misses a motor floor
 
 Before scoring the first pilot, the reviewer pointed out that another pilot could clear all three single-motor floors while the chosen recipe misses one. In this case the registered rule keeps full reversals. The conditional adjustment tests a shortcoming shared by every training schedule. It introduces a new distribution of sign changes whose benefit we have not established. We kept the conservative trigger. This could leave the longer runs with a weak starting recipe for individual reversals. The separate admission rule still excludes any longer file that fails a single-motor floor. We report all three margins for every pilot so the reader can see whether the distinction mattered.
+
+### Can an ineligible pilot win the training budget?
+
+Yes. The reviewer raised this case at 20:58 UTC, after the original pilot had missed the floors and before scoring either alternative. We kept both registered rules. A pilot that already preserves the core skills remains available for final selection even if a different schedule gets the four long runs. The budget explores which schedule comes closest across all four skills. This can spend training on a schedule that never recovers the core skills and leave a promising one unscaled. We cannot infer how that other schedule would have improved with more practice. We will report which pilots were eligible alongside the recipe choice.
