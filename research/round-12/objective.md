@@ -48,6 +48,22 @@ Flight covers 20 seconds. Tracker reward covers seconds 10–12 with either norm
 
 Steady tracker performance stayed close while recovery changed substantially. A belief that motor directions stay fixed can work throughout flight practice. That makes missing variation a plausible cause. These six discovery fits do not isolate the effect of changing wiring in training. The [registered follow-up](changing-design.md) compares matched practice schedules and protects normal performance as well.
 
+## How much experience did the longer network actually get?
+
+The [longer recipe](../../lab/continual/loop/capacity.py) used 8,192 physics updates × 256 lives × 48 transitions. That makes **100,663,296 transitions**. At the nominal 80 ms cadence, this adds up to 93.2 simulated days, spread across 2,097,152 short lives. One lasts only 3.84 seconds. The generated equations use discrete steps. The day count is a way of picturing the volume, with no claim of equivalence to real-world experience.
+
+Increasing all three training budgets together helped control by 0.0528 in the [eight-fit comparison](scaling.md). It changed the amounts of physics, goal and online practice simultaneously. We still do not know what increasing **only physics pretraining** would buy with goal practice held fixed. The [earlier controls](pretraining-design.md) test a smaller budget. The [warm-up experiment](warmup-design.md) trains a single motor row and its bias, just 129 parameters, during the freeze. This is a much narrower intervention than training a latent action encoder and conditioning layers in [CoLA-World](https://proceedings.mlr.press/v306/wang26kz.html).
+
+### A proposal for the next round
+
+First check whether the worlds give a real advantage to predicting further ahead. Start from exactly the same states, give each comparison the same actions, information, search procedure and compute budget, and vary which future outcomes count. Score eventual reward, failures and time to recover. A simulator with privileged access can estimate headroom separately. Its advantage can include information the controller could never obtain.
+
+Then cross two changes in a four-condition experiment. Use the existing or a broader set of physical mechanisms during prediction practice. Use the existing goals or goals with delayed consequences during control practice. Keep the shared network, optimizer, number of examples and decision interface fixed. Reserve entire mechanisms for testing, check both motor delays, and retest earlier skills. Compare the advantage of broader pretraining with and without the need for foresight. A positive interaction would be a reason to test whether a richer objective makes more of what the network learned.
+
+In separate comparisons vary the volume of physics experience, the commands used to collect it and the prediction horizon, one at a time. Check forecasts after both random commands and the network's own actions. Match action diversity and effect size before attributing a fall in correlation to lost knowledge. Evaluate control on untouched bodies even when prediction improves. These are proposals, outside the registered Round 12 tests.
+
+For later inspection, keep open the request to see actual generated training worlds. A useful inspection would follow a recorded draw from its seed through forces, commands, observations, rewards and target labels. The existing native viewer shows deployment examples. It cannot settle whether the training generator contains the right experiences.
+
 ## What would change my mind
 
 First compare feasible behaviors on the **same hidden situation** using a private simulator copy. Score both the existing objective and an independently defined long-run outcome. Give each behavior only information it could actually obtain. Keep a separate privileged upper bound to detect cases where the observations are insufficient.
