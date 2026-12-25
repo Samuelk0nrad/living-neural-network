@@ -45,6 +45,8 @@ export const researchTrials = {
   "r12-long": { body: "cartpole", reference: "r12-joint", seed: 1090000 },
   "r12-long-mixed": { body: "arm", reference: "r12-long", seed: 1090000, delay: 40 },
   "r12-long-changing": { body: "rover", reference: "r12-long-mixed", seed: 1120000 },
+  "r12-lag": { body: "raw_drone", reference: "r12-long-changing", seed: 1300000 },
+  "r12-focus": { body: "raw_drone", reference: "r12-lag", seed: 1300000, delay: 40 },
   "r12-measured": { body: "polar", reference: "r12-budget", seed: 300100 },
   "r12-prefix": { body: "rover", reference: "r12-measured", seed: 300100, delay: 40 },
   "r12-ongoing": { body: "cartpole", reference: "r12-no-extra", seed: 300100 },

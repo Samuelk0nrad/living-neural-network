@@ -109,6 +109,8 @@ const experiments = {
   oldFeedback: { body: "hidden-slide", model: "r12-changing", reference: "previous", seed: 460000, stop: 1 },
   frequentFeedback: { body: "hidden-contact", model: "r12-long-changing", reference: "r12-long-mixed", seed: 1120005, stop: 1 },
   longFeedback: { body: "hidden-slide", model: "r12-long-mixed", reference: "previous", seed: 1090000, stop: 1 },
+  flightTray: { body: "tray", model: "r12-focus", reference: "r12-lag", seed: 1300000, stop: 1 },
+  flightGoal: { body: "hidden-slide", model: "r12-focus", reference: "r12-lag", seed: 1300000, stop: 1 },
   wheel: { body: "wheel", model: "effect", reference: "original480", seed: 60000, stop: 1 },
   gpu: { body: "rover", model: "gpu", reference: "adaptive", seed: 95000, stop: 1 },
   adaptive: { body: "rover", model: "adaptive", reference: "candidate", seed: 66000, stop: 1 },

@@ -68,7 +68,11 @@ def check_hidden(row, frames):
         previous = row[role] == "previous"
         key = row["model"] if previous else row[role]
         case = key.split("-", 1)[1]
-        if key in live_files.SPECS and "duration" in live_files.SPECS[key]:
+        if key in live_files.SPECS and "physical" in live_files.SPECS[key]:
+            from . import coverage
+
+            net = coverage.model(live_files.SPECS[key]["physical"], live_files.INIT)
+        elif key in live_files.SPECS and "duration" in live_files.SPECS[key]:
             from . import duration
 
             net = duration.model(live_files.SPECS[key]["duration"], live_files.INIT)
@@ -104,12 +108,14 @@ def verify(port):
                 raise ValueError(packet["text"])
             return packet
 
-        done = set()
+        done, examples = set(), set()
         for row in presets():
             key = row["model"]
             shape = live_files.SPECS[key]
-            if key in done:
+            trial = tuple(sorted(row.items()))
+            if trial in examples:
                 raise ValueError("Duplicate documented example")
+            examples.add(trial)
             done.add(key)
             command("start", **row)
             frames = [command("step")["model"] for _ in range(250)]

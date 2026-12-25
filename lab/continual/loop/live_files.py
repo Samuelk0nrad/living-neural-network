@@ -11,6 +11,8 @@ from .rhythm import Rhythm
 # The first fit is chosen before measuring the cohort.
 INIT = 1240
 DIGESTS = {
+    "lag": "9245aeead4902280b3b2eaad2feac7bb4330d0aafa25aabdaf4b7f913ec6daf2",
+    "focus": "df45e5be99bf8b8db68fe7e06041592cd7413cf43d586c6b2c318b8177afb726",
     "long_changing": "a5338b9754b1479adf0624921b1346ba6a72af4cb0b1683b6f3a2ee1ca97b37a",
     "long": "c2b27de0563127688a1ed57594277552f81dac8b0d1e4896f4cdae8967b4b345",
     "long_mixed": "b1653e391817b3e8c62aed1f51d3b316ec566592aca68ebca02685b5e2348371",
@@ -96,6 +98,14 @@ def extended(label, name, reference, text):
         "long_changing": "frequency/models/long_changing-1240.npz",
     }[name]
     return dict(spec, file=file, group="Round 12 · Longer training", online=True, duration=name)
+
+
+def physical(label, name, reference, text):
+    spec = entry(label, name, reference, text, full=True)
+    root = "coverage" if name in ("lag", "focus") else "refinement"
+    return dict(
+        spec, file=f"{root}/models/{name}-{INIT}.npz", group="Round 12 · Physical practice", online=True, physical=name
+    )
 
 
 SPECS = {
@@ -225,6 +235,18 @@ SPECS = {
         "long_changing",
         "r12-long-mixed",
         "Same longer-trained parent and practice budget. Three in five lives included a hidden change of goal.",
+    ),
+    "r12-lag": physical(
+        "Lag · mixed practice",
+        "lag",
+        "r12-long-changing",
+        "Half the practice uses coupled force and torque with varying motor delays. Compare with the same model before this practice.",
+    ),
+    "r12-focus": physical(
+        "Focus · flight only",
+        "focus",
+        "r12-lag",
+        "Every practice batch uses the new flight mechanics. Try the tray or a changing goal to check what it lost.",
     ),
     "r12-measured": pilot(
         "Practice when to update",

@@ -17,7 +17,18 @@ class HiddenViewer(TestCase):
         models = routes["models"]
         keys = {
             "r12-" + suffix
-            for suffix in ("parent", "visible", "fixed", "changing", "mixed", "long", "long-mixed", "long-changing")
+            for suffix in (
+                "parent",
+                "visible",
+                "fixed",
+                "changing",
+                "mixed",
+                "long",
+                "long-mixed",
+                "long-changing",
+                "lag",
+                "focus",
+            )
         }
         bodies = {"hidden-" + family for family in ring.FAMILIES}
         self.assertSetEqual({key for key, row in models.items() if "hiddenBodies" in row}, keys)

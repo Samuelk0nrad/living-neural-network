@@ -83,6 +83,19 @@ The same five files can also control ordinary bodies with their native goals.
 
 Across [twelve training runs](frequency.md) Long Changing gained 0.1601 on reward after a goal reversal relative to Long Mixed, while ordinary reward fell by 0.0260. The viewer uses one fixed file of each kind. The [96-start comparison](frequency-fixed.md) found the same tradeoff with different magnitudes. Fit 460 remains the default.
 
+## Flight practice
+
+Choose **Round 12 · Physical practice** in the controller list. These use the first training seed and the first start in the [physical practice test](coverage-design.md). The new worlds include signed motors and delays. The controller receives no flight mode, body name or instructions for staying upright.
+
+| Experiment | What to watch |
+| --- | --- |
+| [Lag vs Long Changing · planar flight](http://127.0.0.1:8770/live.html?body=raw_drone&model=r12-lag&reference=r12-long-changing&seed=1300000&stop=1) | Lag spent half the continuation on new mechanics. Compare it with the original parent. |
+| [Focus vs Lag · delayed flight](http://127.0.0.1:8770/live.html?body=raw_drone&model=r12-focus&reference=r12-lag&seed=1300000&delay=40&stop=1) | Focus spent every batch on the new mechanics. Both have a 40 ms motor delay here. |
+| [Focus vs Lag · tray](http://127.0.0.1:8770/live.html?body=tray&model=r12-focus&reference=r12-lag&seed=1300000&stop=1) | Watch how the same controllers handle a different mechanism. |
+| [Focus vs Lag · changing goal](http://127.0.0.1:8770/live.html?body=hidden-slide&model=r12-focus&reference=r12-lag&seed=1300000&stop=1) | The networks receive true feedback. Only one continued to rehearse these goals. |
+
+On the delayed flight above, Focus crashed twice and Lag five times. Their 20-second rewards were −0.309 and −0.746. On the slider, the same pair scored −0.456 and +0.623 in the ten seconds after reversal. These are individual examples. Both aircraft can still crash. Compare how often they recover and how close they get to the moving goal. A zero command already generates thrust. Surviving on its own does not show that the network can steer.
+
 ## Development pilots
 
 These are exploratory models trained with seed 1200. Use the last two examples to isolate the effect of allowing extra forecasts with the same weights, sensory rate and motor timing. All three paths run through one set of weights. A path is a copy of part of the hidden state with its own random draw. The paths exchange information. They can converge on similar guesses.

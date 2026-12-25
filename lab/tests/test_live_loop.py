@@ -145,7 +145,11 @@ class LiveLoop(TestCase):
 
     def test_pilots_send_real_commands_and_report_each_window(self):
         examples = list(verify_live.presets())
-        self.assertCountEqual([row["model"] for row in examples], files.SPECS)
+        self.assertEqual({row["model"] for row in examples}, files.SPECS.keys())
+        self.assertEqual(len(examples), len({tuple(sorted(row.items())) for row in examples}))
+        self.assertIn(
+            ("r12-long-changing", "raw_drone", 1260000), [(v["model"], v["body"], v["seed"]) for v in examples]
+        )
         for row in examples:
             key = row["model"]
             spec = files.SPECS[key]

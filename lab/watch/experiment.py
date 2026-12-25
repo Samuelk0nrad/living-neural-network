@@ -535,7 +535,9 @@ CONTROLS = {
     "previous": "Same model · old feedback",
 }
 GOAL_MODELS = {
-    key for key, spec in loop_files.SPECS.items() if spec["seed"] == loop_files.FIRST_GOAL or "duration" in spec
+    key
+    for key, spec in loop_files.SPECS.items()
+    if spec["seed"] == loop_files.FIRST_GOAL or "duration" in spec or "physical" in spec
 }
 
 

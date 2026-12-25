@@ -43,6 +43,7 @@ test("the hidden-goal links preserve the requested pair and drop unsupported tim
   const menu = {
     models: {
       "r12-changing": model,
+      "r12-focus": { ...model, label: "Focus", hiddenReferences: ["r12-lag", ...model.hiddenReferences] },
       "r12-long-mixed": { ...model, label: "Longer + mixed" },
       "r12-long-changing": {
         ...model,
@@ -53,8 +54,9 @@ test("the hidden-goal links preserve the requested pair and drop unsupported tim
   };
   const guide = readFileSync(new URL("../../research/round-12/live.md", import.meta.url), "utf8");
   const queries = [...guide.matchAll(/live\.html\?(body=hidden-[^)]*)\)/g)];
-  assert.equal(queries.length, 10);
+  assert.equal(queries.length, 11);
   const expectedSeeds = {
+    "r12-focus": [1300000],
     "r12-changing": [460000],
     "r12-long-mixed": [1090000],
     "r12-long-changing": [1120000, 1120005],
@@ -87,6 +89,8 @@ test("the hidden-goal links preserve the requested pair and drop unsupported tim
     "oldFeedback",
     "longFeedback",
     "frequentFeedback",
+    "flightTray",
+    "flightGoal",
     ...Object.keys(researchTrials).filter((key) => key.startsWith("r12-")),
   ])
     assert.ok(html.includes('option value="' + key + '"'), key);

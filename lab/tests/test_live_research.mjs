@@ -8,6 +8,7 @@ const groups = {
   "Round 12 · One recurrent network": ["r12-joint", "r12-budget", "r12-value", "r12-private", "r12-skip", "r12-practiced", "r12-stream", "r12-full", "r12-single", "r12-physics", "r12-base"],
   "Round 12 · Goal training": ["r12-parent", "r12-visible", "r12-fixed", "r12-changing", "r12-mixed"],
   "Round 12 · Longer training": ["r12-long", "r12-long-mixed", "r12-long-changing"],
+  "Round 12 · Physical practice": ["r12-lag","r12-focus"],
   "Round 12 · Development pilots": ["r12-measured", "r12-prefix", "r12-ongoing", "r12-no-extra"],
   "Round 11 · Action generation": ["r11-direct-select", "r11-refine-slope", "r11-hybrid-utility", "r11-solo"],
   "Round 11 · Longer training targets": [
@@ -142,18 +143,14 @@ test("every research preset is selectable and matches its live guide", () => {
   const guide = [7, 8, 9, 10, 11, 12]
     .map((round) => readFileSync(new URL(`../../research/round-${round}/live.md`, import.meta.url), "utf8"))
     .join("\n");
-  const links = new Map(
-    [...guide.matchAll(/live\.html\?([^)]*)\)/g)].map(([, query]) => {
-      const params = new URLSearchParams(query);
-      return [params.get("model"), params];
-    }),
-  );
+  const queries = new Set([...guide.matchAll(/live\.html\?([^)]*)\)/g)].map(([, query]) => query));
+  const links = [...queries].map((query) => new URLSearchParams(query));
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r7-")).length, 7);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r8-")).length, 9);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r9-")).length, 7);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r10-")).length, 10);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r11-")).length, 8);
-  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r12-")).length, 23);
+  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r12-")).length, 25);
   assert.equal(researchDemo(menu, trial({ model: "r12-stream", reference: "r10-rank" })).href, "dashboard.html#notes?file=round-12/live.md");
   assert.equal(
     researchDemo(menu, trial({ model: "r11-solo", reference: "r10-rank" })).href,
@@ -177,8 +174,10 @@ test("every research preset is selectable and matches its live guide", () => {
     assert.equal(researchDemo(menu, trial({ model, reference })).href, "dashboard.html#notes?file=round-8/live.md");
   }
   for (const [model, options] of Object.entries(researchTrials)) {
-    const params = links.get(model);
-    assert.ok(params, model);
+    const matches = links.filter((p) => p.get("model") === model &&
+      Object.entries(options).every(([key,v]) => p.get(key) === String(v)));
+    assert.equal(matches.length, 1, model);
+    const [params] = matches;
     assert.equal(params.get("stop"), "1");
     assert.deepEqual(specification(menu, params), { model, seed: 44004, ...options, method: "frozen" });
   }
