@@ -1,0 +1,177 @@
+"""Descriptive development curves on the 24 starts used during physical practice.
+
+Only fit 1240. Keep the same final weights and starts in each registered test,
+even if a network earlier in training looked better here.
+"""
+
+import argparse
+from concurrent.futures import ProcessPoolExecutor
+from itertools import product
+
+import numpy as np
+
+from . import archive, cohort, coverage, development, streaming
+
+FIT = 1240
+BODIES = ("raw_drone", "polar", "arm", "tray")
+STARTS = np.arange(1280000, 1280024).reshape(3, 8)
+SHORT = tuple(range(256, 1025, 256))
+LONG = tuple(range(512, 4097, 512))
+ROWS = (("parent", 0), *product(coverage.TRAIN, SHORT), *product(("extended", "preserve"), LONG))
+ROOT = cohort.FOLDER / "coverage-curves"
+FILE = ROOT / "visits.npz"
+
+
+def path(case, step):
+    if (case, step) not in ROWS:
+        raise ValueError("Unregistered development checkpoint")
+    if case == "parent" or step == coverage.schedule(case, FIT).updates:
+        return coverage.path(case, FIT)
+    return ROOT / "models" / f"{case}-{step}.npz"
+
+
+def model(case, step, *, save=False):
+    p = path(case, step)
+    if p.parent != ROOT / "models":
+        return coverage.model(case, FIT)
+    if save:
+        src = coverage.folder(case, FIT) / f"step-{step}.npz"
+        coverage.snapshot(case, FIT, step, src)
+        development.copy_once(src, p)
+    return coverage.snapshot(case, FIT, step, p)
+
+
+def metadata(rows):
+    return {
+        "cases": [c for c, _ in rows],
+        "steps": [s for _, s in rows],
+        "fit": FIT,
+        "bodies": BODIES,
+        "delays": archive.DELAYS,
+        "starts": STARTS,
+        "fields": archive.RESULTS,
+        "weights": [archive.digest(path(*r)) for r in rows],
+    }
+
+
+def check(v, rows=ROWS):
+    shape = (len(rows), len(BODIES), len(archive.DELAYS), STARTS.size, len(archive.RESULTS))
+    if v.shape != shape or not np.isfinite(v).all():
+        raise ValueError("Wrong development measurements")
+    if np.max(abs(v[..., :3])) > 1.00001 or (v[..., 4] < 0).any() or (v[..., 4] > 1.00001).any():
+        raise ValueError("Invalid reward or command power")
+    if (v[..., 3] < 0).any() or (v[..., 3] % 1).any():
+        raise ValueError("Invalid failure counts")
+
+
+def read():
+    meta = metadata(ROWS)
+    with np.load(FILE, allow_pickle=False) as data:
+        if set(data.files) != {*meta, "values"} or any(not np.array_equal(data[k], v) for k, v in meta.items()):
+            raise ValueError("Different development models, visits or starts")
+        values = data["values"]
+    check(values)
+    return values
+
+
+def validate():
+    inventory = {FILE}
+    for r in ROWS:
+        model(*r)
+        p = path(*r)
+        if p.parent == ROOT / "models":
+            inventory.add(p)
+    if set(ROOT.rglob("*.npz")) != inventory:
+        raise ValueError("Unexpected physical practice development files")
+    read()
+    return {str(p.relative_to(cohort.FOLDER)): archive.digest(p) for p in sorted(inventory)}
+
+
+def _job(args):
+    record, calls = streaming.rollout(*args, schedule=np.full((250, 8), 2, np.uint8))
+    if not np.all(calls == 2):
+        raise ValueError("Expected a sensor reading every 40 ms")
+    return record[:, : len(archive.RESULTS)]
+
+
+def collect(jobs, *, replay):
+    if jobs < 1:
+        raise ValueError("Expected at least one worker")
+    if not replay and FILE.exists():
+        raise FileExistsError(FILE)
+    expected = read() if replay else None
+    outputs = []
+    with ProcessPoolExecutor(jobs) as pool:
+        for i, row in enumerate(ROWS):
+            net = model(*row, save=not replay)
+            tasks = ((net, body, seeds.tolist(), d) for body, d, seeds in product(BODIES, archive.DELAYS, STARTS))
+            data = np.stack(list(pool.map(_job, tasks))).reshape(len(BODIES), 2, STARTS.size, len(archive.RESULTS))
+            if replay:
+                np.testing.assert_array_equal(data, expected[i])
+            outputs.append(data)
+            print("Replayed" if replay else "Measured", *row, flush=True)
+    values = np.stack(outputs)
+    check(values)
+    if not replay:
+        archive.output(FILE, values=values, **metadata(ROWS))
+    validate()
+
+
+def summary(values=None):
+    v = read() if values is None else values
+    check(v)
+    return [
+        {
+            "case": k,
+            "step": step,
+            "air": score[0, ..., 0].mean(-1).tolist(),
+            "clear": (score[0, ..., 3] == 0).sum(-1).tolist(),
+            "events": score[0, ..., 3].sum(-1).astype(int).tolist(),
+            "previous": score[1:, ..., 0].mean((1, 2)).tolist(),
+        }
+        for (k, step), score in zip(ROWS, v, strict=True)
+    ]
+
+
+def results(curves):
+    from .tables import number, table
+
+    def row(r):
+        return [
+            "Long Changing" if r["case"] == "parent" else r["case"].title(),
+            r["step"],
+            *map(number, r["air"]),
+            *(" / ".join(map(str, r[m])) for m in ("clear", "events")),
+            *map(number, r["previous"]),
+        ]
+
+    return (
+        "\n\n".join(
+            [
+                "# How did flight and earlier skills change during practice?",
+                "[Training decisions](development.md) · [Practice design](coverage-design.md) · [Refinements](refinement-design.md)",
+                "These are development checks of one training run, fit 1240. They informed the experiments and cannot serve as independent evidence. Each checkpoint uses the same 24 starts from 1280000 to 1280023. Every visit starts with empty memory and lasts 20 seconds.",
+                "Flight shows mean planar reward at each motor delay. Clear visits and total crashes list 0 ms first, then 40 ms. The last three columns average both delays on earlier tasks. Crashes can recur after a forced pause. A clear flight can miss its target.",
+                table(
+                    "Training|Updates|Flight 0 ms|Flight 40 ms|Clear out of 24|Crashes|Polar|Arm|Tray",
+                    [row(r) for r in curves],
+                ),
+                "Focus replaces ordinary practice with a second group of flight exercises. It changes both the amount of flight experience and the amount of rehearsal. Extended and Preserve stretch the entire learning rate schedule. Comparing earlier points on these curves with another method's endpoint can also change the rate. All formal comparisons use the scheduled final checkpoints.",
+            ]
+        )
+        + "\n"
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--evaluate", action="store_true")
+    mode.add_argument("--replay", action="store_true")
+    parser.add_argument("--jobs", type=int, default=4)
+    args = parser.parse_args()
+    collect(args.jobs, replay=args.replay)
+
+
+if __name__ == "__main__":
+    main()
