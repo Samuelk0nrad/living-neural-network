@@ -2897,6 +2897,7 @@ const loopNotes = {
   "round-12/motor-strength-design.md": "How to isolate the effect of a motor command",
   "round-12/motor-strength.md": "Do weaker commands prevent crashes?",
   "round-12/coverage-design.md": "How to test harder practice without changing the network",
+  "round-12/device-design.md": "Which controls change after moving practice to the GPU?",
   "round-12/anchors-design.md": "Zero command and expert comparisons",
   "round-12/coverage.md": "Can the network learn to fly and keep its other skills?",
   "round-12/coverage-transfer.md": "Does practice with coupled forces transfer?",
