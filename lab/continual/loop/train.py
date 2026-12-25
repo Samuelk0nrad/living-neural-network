@@ -1,6 +1,7 @@
 """Train the same recurrent weights through simulated experience. CUDA graphs are optional."""
 
 import argparse
+import gc
 import hashlib
 import json
 import math
@@ -255,6 +256,13 @@ def _summarize(stats, record_clipping, norm_limit):
         scale = (norm_limit / (batch_metrics[:, -1] + 1e-6)).clamp(max=1.0)
         metrics.extend(((scale < 1).float().mean().item(), scale.mean().item()))
     return batch_metrics, metrics, scale
+
+
+def release_graphs():
+    """Release captures retained through reference cycles before the next independent GPU fit."""
+    torch.cuda.synchronize()
+    gc.collect()
+    torch.cuda.empty_cache()
 
 
 def _rate(start, j, count):

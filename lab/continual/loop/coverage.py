@@ -232,7 +232,7 @@ def fit(case, i, *, resume):
             record_limits=i == 1240 and case in ("gpu_lag", "extended"),
         )
         if gpu:
-            torch.cuda.empty_cache()
+            train.release_graphs()
         last = work / f"step-{cfg.updates}.npz"
         model(case, i, file=last)
         development.copy_once(last, dest)

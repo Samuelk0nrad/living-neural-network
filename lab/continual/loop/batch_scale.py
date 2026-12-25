@@ -174,7 +174,7 @@ def fit(case, *, resume):
             record_limits=True,
             norm_limit=limit(case),
         )
-        torch.cuda.empty_cache()
+        train.release_graphs()
         last = work / f"step-{cfg.updates}.npz"
         model(case, file=last)
         development.copy_once(last, dest)

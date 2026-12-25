@@ -143,12 +143,10 @@ def fit(case, i, *, resume):
     if not resume and (work.exists() or dest.exists()):
         raise FileExistsError("Verify the existing lifetime run before resuming")
     if not dest.is_file():
-        import torch
-
         from . import train
 
         train.fit(cfg, work, report=REPORT, initial=initial(i), resume=resume, record_clipping=True, lifetime=spec)
-        torch.cuda.empty_cache()
+        train.release_graphs()
         last = work / f"step-{cfg.updates}.npz"
         model(case, i, file=last)
         development.copy_once(last, dest)

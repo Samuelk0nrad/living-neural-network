@@ -9,7 +9,7 @@ from dataclasses import replace
 
 import torch
 
-from . import independent, lifetime
+from . import independent, lifetime, train
 
 
 def _batches(members):
@@ -46,7 +46,7 @@ def main():
     torch.set_num_threads(1)
     for case in args.cases:
         independent.fit(case, args.fits, together, physical=False, resume=args.resume)
-        independent.release_graphs()
+        train.release_graphs()
 
 
 if __name__ == "__main__":

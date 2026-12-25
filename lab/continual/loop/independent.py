@@ -1,6 +1,5 @@
 """Fit distinct controllers side by side while preserving all per-fit training records."""
 
-import gc
 import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -146,7 +145,7 @@ def train_group(members, make_batch, *, stop, report, device="cuda", graph=True)
                 **member.options(),
             )
             if device == "cuda":
-                release_graphs()
+                train.release_graphs()
             if member.start(report, **opts) != done:
                 raise ValueError("Could not synchronize training progress")
     if done == stop:
@@ -184,13 +183,6 @@ def train_group(members, make_batch, *, stop, report, device="cuda", graph=True)
             )
 
 
-def release_graphs():
-    """The next fit can reuse memory held by a discarded capture or recovery pass."""
-    torch.cuda.synchronize()
-    gc.collect()
-    torch.cuda.empty_cache()
-
-
 def verify(case, fits, together, *, physical, existing=False):
     """Reproduce serial training, including every layout and one uneven interruption."""
     from tempfile import TemporaryDirectory
@@ -226,7 +218,7 @@ def verify(case, fits, together, *, physical, existing=False):
                     **member.options(),
                     record_clipping=True,
                 )
-                release_graphs()
+                train.release_graphs()
             expected.append(folder)
         if not existing:
             # Only the first member made it to the checkpoint. The other
@@ -242,7 +234,7 @@ def verify(case, fits, together, *, physical, existing=False):
                 **m.options(),
                 record_clipping=True,
             )
-            release_graphs()
+            train.release_graphs()
         together(members, report=report, stop=end)
         for member, ref in zip(members, expected, strict=True):
             for step in range(report, end + 1, report):

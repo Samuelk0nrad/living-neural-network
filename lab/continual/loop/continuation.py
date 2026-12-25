@@ -75,8 +75,6 @@ class Study:
         if not resume and (work.exists() or output.exists()):
             raise FileExistsError("Verify the existing online run before resuming")
         if not output.is_file():
-            import torch
-
             from . import train
 
             train.fit(
@@ -87,7 +85,7 @@ class Study:
                 resume=resume,
                 record_clipping=self.record_clipping,
             )
-            torch.cuda.empty_cache()
+            train.release_graphs()
             last = work / f"step-{cfg.updates}.npz"
             self.model(case, i, file=last)
             development.copy_once(last, output)

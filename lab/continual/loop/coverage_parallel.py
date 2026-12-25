@@ -4,7 +4,7 @@ import argparse
 
 import torch
 
-from . import coverage, independent
+from . import coverage, independent, train
 from .paired_batches import HALVES
 
 SUPPORTED = tuple(k for k in coverage.GPU if k not in HALVES)
@@ -49,7 +49,7 @@ def main():
             independent.verify(case, args.fits, together, physical=True, existing=args.existing)
         else:
             independent.fit(case, args.fits, together, physical=True, resume=args.resume)
-        independent.release_graphs()
+        train.release_graphs()
 
 
 if __name__ == "__main__":
