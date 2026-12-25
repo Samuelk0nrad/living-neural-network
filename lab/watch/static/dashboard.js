@@ -2892,6 +2892,8 @@ const loopNotes = {
   "round-12/frequency-transfer.md": "Do more frequent changes help in another simulator?",
   "round-12/stability-design.md": "Count failures separately from reward",
   "round-12/stability.md": "Which bodies lose control more often?",
+  "round-12/endurance-design.md": "How to test eight consecutive viewer rounds",
+  "round-12/endurance.md": "Do the saved controllers keep control for 160 seconds?",
   "round-12/warmup-design.md": "Train the motor output before changing the recurrent weights",
   "round-12/warm-measurements.md": "Check retention during and after warm-up",
   "round-12/warmup.md": "Does protecting the recurrent weights improve control?",
