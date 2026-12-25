@@ -2307,6 +2307,40 @@ test("Learning from falls separates numerical checks, trained comparisons, inter
   }
 });
 
+test("Practice order matches each comparison and applies both flight margins", () => {
+  const s = data.loop.batching;
+  const root = "#research?group=loop&topic=coverage&physical=order";
+  assert.equal(view(root), view(root + "&batchOutcome=constructor"));
+  for (const endpoint of ["old", "reversal"]) {
+    const page = view(root + "&batchOutcome=" + endpoint);
+    const rows = page.split("What did each schedule keep?")[0];
+    for (const k of Object.keys(s.changes)) {
+      const v = s.tests[k + "-" + endpoint];
+      const pair = k.split("-").map((m) => s.labels[m]).join(" − ");
+      const row = rows.split(pair)[1].split("</tr>")[0];
+      assert.ok(row.includes(num(v.adjusted, 5, false)));
+      assert.ok(row.includes(v.positive + " / 12"));
+      assert.ok(row.includes(v.joint ? "Gain within flight margin" : v.passed ? "Gain only" : "Inconclusive"));
+    }
+    for (const key of ["now", "late", "old", "reversal"])
+      assert.ok(page.includes(num(s.means.blended[key], 4)));
+    assert.match(page, /batching-design\.md/);
+  }
+  for (const endpoint of ["old", "rover", "reversal"]) {
+    const page = view(root + "&restartOutcome=" + endpoint);
+    const restart = page.split("Were the first weight updates too large?")[1].split("What did each schedule")[0];
+    for (const k of Object.keys(s.restart)) {
+      const row = restart.split(k.split("-").map((m) => s.labels[m]).join(" − "))[1].split("</tr>")[0];
+      const v = s.restart_tests[k + "-" + endpoint];
+      assert.ok(row.includes(num(v.adjusted, 5, false)));
+      assert.ok(row.includes(v.positive + " / 12"));
+    }
+    assert.ok(page.includes(num(s.means.split.rover, 4)));
+    assert.match(page, /Blended − Split/);
+    assert.match(restart, /restart-design\.md/);
+  }
+});
+
 test("Hidden bodies show all frozen entries while the four primary comparisons stay fixed", () => {
   const root = "#research?group=loop&topic=coverage&physical=sealed";
   const blind = data.loop.blind;

@@ -7,6 +7,7 @@ from . import (
     allocation,
     archive,
     assessment,
+    batching_results,
     between,
     blind_panel,
     blind_results,
@@ -144,6 +145,9 @@ def manifest():
     identities.update(coverage.validate(recovery=True))
     identities.update(coverage_eval.validate(plan=coverage_eval.RECOVERY))
     identities.update(flight.validate(plan=coverage_eval.RECOVERY))
+    identities.update(coverage.validate(batching=True))
+    identities.update(coverage_eval.validate(plan=coverage_eval.BATCHING))
+    identities.update(flight.validate(plan=coverage_eval.BATCHING))
     identities.update(blind_panel.validate())
     identities.update(followthrough.validate())
     identities.update(between.validate())
@@ -674,6 +678,22 @@ def dashboard(r, x, times, metadata):
         report["blind"] = r["blind"]
     if "physical_fixed" in r:
         report["physical_fixed"] = physical_files_chart(r["physical_fixed"])
+    if "batching" in r:
+        study = r["batching"]
+        report["batching"] = {
+            k: study[k]
+            for k in (
+                "labels",
+                "means",
+                "below",
+                "tests",
+                "changes",
+                "sensitivity",
+                "restart",
+                "restart_tests",
+                "restart_passed",
+            )
+        }
     if "recovery" in r:
         study = r["recovery"]
         report["recovery"] = {
@@ -860,6 +880,7 @@ def publish(*, check):
     r["practice_order"] = practice_order.summary()
     r["fall_audit"] = fall_audit.summary()
     r["recovery"] = recovery_results.summary()
+    r["batching"] = batching_results.summary()
     r["blind"] = blind_results.summary()
     r["followthrough"] = followthrough.summary()
     r["between"] = between.summary()
@@ -931,6 +952,7 @@ def publish(*, check):
         ("practice-order.md", practice_order.results(r["practice_order"])),
         ("fall-audit.md", fall_audit.results(r["fall_audit"])),
         ("recovery.md", recovery_results.results(r["recovery"])),
+        ("batching.md", batching_results.results(r["batching"])),
         ("blind.md", blind_results.results(r["blind"])),
         ("followthrough.md", tables.followthrough_results(r["followthrough"])),
         ("between.md", tables.between_results(r["between"])),

@@ -1,7 +1,9 @@
 """Equal-budget continuations with different training worlds and lengths of experience."""
 
 import argparse
+import math
 from dataclasses import asdict, replace
+from functools import lru_cache
 from itertools import product
 
 import numpy as np
@@ -17,6 +19,11 @@ LONG = ("extended", "preserve", "varied")
 REFINEMENT = ROOT.with_name("refinement")
 RECOVERY = ROOT.with_name("recovery")
 ATTACHED = {"attached": "lag", "attached_focus": "focus"}
+BATCHING = ROOT.with_name("batching")
+ORDERS = ("reversed", "alternating", "blended", "split")
+RESTARTS = ("ramped", "matched_sum")
+GROUPING = (*ORDERS, *RESTARTS)
+RAMP = 128
 BATCH = 80
 STEPS = 64
 UPDATES = 1024
@@ -26,11 +33,17 @@ PARENT = "long_changing"
 
 
 def path(case, i):
-    if case not in (*ALL, *FOLLOWUP, *ATTACHED) or i not in FITS:
+    if case not in (*ALL, *FOLLOWUP, *ATTACHED, *GROUPING) or i not in FITS:
         raise ValueError("Unknown coverage checkpoint")
     if case == "parent":
         return duration.path(PARENT, i)
-    root = RECOVERY if case in ATTACHED else REFINEMENT if case in FOLLOWUP else ROOT
+    root = ROOT
+    if case in ATTACHED:
+        root = RECOVERY
+    elif case in FOLLOWUP:
+        root = REFINEMENT
+    elif case in GROUPING:
+        root = BATCHING
     return root / "models" / f"{case}-{i}.npz"
 
 
@@ -42,6 +55,10 @@ def folder(case, i):
 
 
 def setting(case):
+    if case in RESTARTS:
+        return {"case": case, "windows": 4, "version": 5, "restart": RAMP}
+    if case in ORDERS:
+        return {"case": case, "windows": 4, "version": 4, "pairing": True}
     if case in ATTACHED:
         return {"case": case, "windows": 4, "version": 3, "attached": True}
     if case in FOLLOWUP:
@@ -49,6 +66,19 @@ def setting(case):
     if case not in TRAIN:
         raise ValueError("Unknown practice schedule")
     return {"case": case, "windows": 4, "version": 1}
+
+
+@lru_cache(maxsize=4)
+def restart_multipliers(case, updates):
+    """Scale each optimizer step while preserving the original cosine schedule."""
+    if case not in RESTARTS or updates < RAMP:
+        raise ValueError("Expected a complete learning rate ramp")
+    ramp = tuple(min(1.0, (j + 1) / RAMP) for j in range(updates))
+    if case == "ramped":
+        return ramp
+    weights = [0.55 + 0.45 * math.cos(math.pi * (j / updates)) for j in range(updates)]
+    ratio = math.fsum(r * w for r, w in zip(ramp, weights, strict=True)) / math.fsum(weights)
+    return (ratio,) * updates
 
 
 def schedule(case, i):
@@ -59,6 +89,8 @@ def schedule(case, i):
         return old
     if case in ATTACHED:
         return schedule(ATTACHED[case], i)
+    if case in GROUPING:
+        return schedule("lag", i)
     replay = old.layouts.split(",")
     layouts = []
     for j in (0, 4):
@@ -113,12 +145,14 @@ def snapshot(case, i, step, file):
     return net
 
 
-def validate(*, followup=False, recovery=False):
-    if followup and recovery:
+def validate(*, followup=False, recovery=False, batching=False):
+    if sum((followup, recovery, batching)) > 1:
         raise ValueError("Validate one physical practice panel at a time")
     cases, root = (FOLLOWUP, REFINEMENT) if followup else (TRAIN, ROOT)
     if recovery:
         cases, root = tuple(ATTACHED), RECOVERY
+    if batching:
+        cases, root = GROUPING, BATCHING
     inventory = {path(k, i) for i, k in product(FITS, cases)}
     if inventory != set((root / "models").rglob("*.npz")):
         raise ValueError("Unexpected coverage model inventory")
@@ -162,7 +196,7 @@ def fit(case, i, *, resume):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cases", nargs="+", choices=(*TRAIN, *FOLLOWUP, *ATTACHED), default=TRAIN)
+    parser.add_argument("--cases", nargs="+", choices=(*TRAIN, *FOLLOWUP, *ATTACHED, *GROUPING), default=TRAIN)
     parser.add_argument("--fits", nargs="+", type=int, choices=FITS, default=FITS)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()

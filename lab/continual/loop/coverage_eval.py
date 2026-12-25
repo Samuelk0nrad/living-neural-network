@@ -44,12 +44,15 @@ class _Plan:
             return coverage.REFINEMENT
         if self == RECOVERY:
             return coverage.RECOVERY
+        if self == BATCHING:
+            return coverage.BATCHING
         raise ValueError("Unregistered coverage panel")
 
 
 PLAN = _Plan()
 REFINEMENT = _Plan("refinement", 1400000, ("parent", "lag", "focus", *coverage.FOLLOWUP))
 RECOVERY = _Plan("recovery", 1430000, ("parent", "lag", "focus", *coverage.ATTACHED))
+BATCHING = _Plan("batching", 1440000, ("parent", "lag", *coverage.GROUPING))
 FITS = coverage.FITS
 CASES = PLAN.cases
 ANCHORS = {"zero": streaming.MAIN, "expert": anchors.EXPERTS}
@@ -184,9 +187,12 @@ def panel_options(parser):
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--refinement", action="store_true", help="Use the separately registered refinement panel")
     group.add_argument("--recovery", action="store_true", help="Compare the derivative of observations after a fall")
+    group.add_argument("--batching", action="store_true", help="Compare different groupings of the same examples")
 
 
 def selected_plan(args):
+    if args.batching:
+        return BATCHING
     return RECOVERY if args.recovery else REFINEMENT if args.refinement else PLAN
 
 

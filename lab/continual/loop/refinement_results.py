@@ -54,14 +54,14 @@ def paired(rows, goals, transfer):
     return scores, tests
 
 
-def protections(rows, zero):
+def protections(rows, zero, plan=trials.REFINEMENT):
     """Measure direct change from the starting weights separately from Rank's vetoes."""
     if len(OLD) != 10 or len(set(OLD)) != len(OLD):
         raise ValueError("Unexpected list of previous bodies")
     i = archive.BODIES.index(QUAD)
     references = {
         "parent": rows["parent"][:, i, ..., 0],
-        "zero": zero[:, trials.REFINEMENT.anchors["zero"].index(QUAD), ..., 0],
+        "zero": zero[:, plan.anchors["zero"].index(QUAD), ..., 0],
     }
     out = {}
     for k, v in rows.items():
@@ -95,6 +95,15 @@ def flight_table(airborne, plan):
     }
 
 
+def paired_visits(plan):
+    """Keep the original independent training block as the first axis for both measurements."""
+    native = [trials.read(i, plan=plan) for i in coverage.FITS]
+    return (
+        {k: np.stack([r[k] for r in native]) for k in trials.shapes(plan=plan)},
+        np.stack([flight.read(i, plan=plan)["values"] for i in coverage.FITS]),
+    )
+
+
 def summarize(data, airborne, transfer):
     plan = trials.REFINEMENT
     rows, signals, goals = original.matched_rows(data, plan)
@@ -125,10 +134,7 @@ def summarize(data, airborne, transfer):
 def summary(transfer=None):
     if transfer is None:
         transfer = coverage_transfer.summary(refinement=True)
-    plan = trials.REFINEMENT
-    native = [trials.read(i, plan=plan) for i in coverage.FITS]
-    flight_data = np.stack([flight.read(i, plan=plan)["values"] for i in coverage.FITS])
-    return summarize({k: np.stack([v[k] for v in native]) for k in trials.shapes(plan=plan)}, flight_data, transfer)
+    return summarize(*paired_visits(trials.REFINEMENT), transfer)
 
 
 def results(study):

@@ -299,6 +299,7 @@ export function loopPage(study, filters, picker, ui) {
     const options = { practice: "Flight practice" };
     if (study.refinement) options.skills = "Retaining skills";
     if (study.recovery) options.learning = "Learning from falls";
+    if (study.batching) options.order = "Practice order";
     if (study.physical_fixed) options.files = "Viewer files";
     if (study.blind) options.sealed = "Hidden bodies";
     const selected = valid(filters.physical, Object.keys(options), "practice");
@@ -306,7 +307,85 @@ export function loopPage(study, filters, picker, ui) {
       Object.keys(options).length < 2
         ? ""
         : '<div class="loop-topics">' + tabs("Physical experiments", "physical", options, selected) + "</div>";
-    return tools + { practice: initialPractice, skills: refinement, learning: flightLearning, files: physicalFiles, sealed: hiddenBodies }[selected]();
+    const render = { practice: initialPractice, skills: refinement, learning: flightLearning, order: practiceOrder, files: physicalFiles, sealed: hiddenBodies };
+    return tools + render[selected]();
+  }
+
+  function practiceOrder() {
+    const s = study.batching;
+    const labels = { old: "Ten previous bodies", reversal: "After goal reversal" };
+    const metric = valid(filters.batchOutcome, Object.keys(labels), "old");
+    const pairs = Object.keys(s.changes);
+    const title = (k) => k.split("-").map((id) => esc(s.labels[id])).join(" − ");
+    const choose = (v) => v.joint ? "Gain within flight margin" : v.passed ? "Gain only" : "Inconclusive";
+    const testRows = (pairs, tests, metric) => pairs.map((k) => {
+      const v = tests[k + "-" + metric];
+      return [title(k), delta(v.gain), band(v), v.positive + " / 12", num(v.adjusted, 5, false), choose(v)];
+    });
+    const columns = ["Comparison", "Reward change", "95% interval", "Runs up", "Adjusted p", "Result"];
+    const milestones = { ...labels, rover: "Rover" };
+    const check = valid(filters.restartOutcome, Object.keys(milestones), "rover");
+    return (
+      group(
+        "Which examples should share a training update?",
+        caption(
+          "The same starting worlds, external draws and number of updates produced different trajectories. Lag practised flight four times, then ordinary tasks four times. Reversed ended with flight. Alternating switched after each update. Blended used half of each group at every update.",
+        ) +
+          '<div class="toolbar research-tools loop-tools">' +
+          select("batchOutcome", "Earlier skill", labels, metric) +
+          "</div>" +
+          table(
+            columns,
+            testRows(pairs, s.tests, metric),
+            labels[metric] + " · paired results from twelve training runs",
+          ) +
+          footnote(
+            "The tests account for all four pairs on both outcomes. Meeting the flight margin rules out a drop of 0.05 in planar reward at each motor delay against the second file. Both files could still crash often.",
+          ) +
+          table(
+            ["Numerical control", "Earlier skill", "95% interval"],
+            Object.entries(s.sensitivity).map(([k, v]) => [title(k), delta(v[metric].gain), band(v[metric])]),
+            "Split follows Alternating with the two half-batch calculations used in Blended. These checks are descriptive.",
+          ),
+      ) +
+      group(
+        "Were the first weight updates too large?",
+        caption(
+          "Ramped takes 128 updates to reach Lag’s learning rate. Matched sum uses a lower rate throughout, with the same sum of rates as Ramped. All three keep the original order of practice.",
+        ) +
+          '<div class="toolbar research-tools loop-tools">' +
+          select("restartOutcome", "Restart comparison", milestones, check) +
+          "</div>" +
+          table(
+            columns,
+            testRows(Object.keys(s.restart), s.restart_tests, check),
+            milestones[check] + " · six tests across three outcomes and two references",
+          ) +
+          footnote(s.restart_passed[check].joint
+            ? "Both comparisons passed, including both flight margins."
+            : s.restart_passed[check].passed
+              ? "Both comparisons passed. At least one flight margin was missed."
+              : "Both comparisons must pass to attribute an improvement to timing beyond a smaller total rate.") +
+          '<div class="more-notes">' + note("restart-design", "How the rates were matched") + "</div>",
+      ) +
+      group(
+        "What did each schedule keep?",
+        table(
+          ["Controller", "Ten previous bodies", "Rover", "After reversal", "Planar 0 ms", "Planar 40 ms", "Skills at risk"],
+          ["parent", "lag", "reversed", "alternating", "blended", "split", "ramped", "matched_sum"].map((k) => [
+            esc(s.labels[k]),
+            ...["old", "rover", "reversal", "now", "late"].map((m) => num(s.means[k][m], 4)),
+            s.below[k] ? s.below[k].map((b) => esc(name(b))).join(", ") || "None" : "Reference",
+          ]),
+          "96 matched starts per delay on familiar bodies",
+        ) +
+          footnote(
+            "Skills at risk use the original Long Changing parent as the reference. The list includes each previous body where the paired interval allows a loss of 0.05 or more. The schedules share one network architecture.",
+          ) +
+          '<div class="more-notes">' + note("batching", "Comparisons and flight margins") +
+          note("batching-design", "What stayed fixed?") + note("practice-order", "Early changes") + "</div>",
+      )
+    );
   }
 
   function flightLearning() {
@@ -401,7 +480,14 @@ export function loopPage(study, filters, picker, ui) {
             [["Flight", rig.paired], ["Ordinary", ordinary.paired]].map(([label, v]) => [label, v.gained, v.reduced, v.erased]),
             "Short-term interference across 16 related branch points",
           ) +
-          footnote("The branches share weights and optimizer history. This small check cannot establish long-term forgetting.") +
+          footnote("The counts select branches that had improved, so ordinary fluctuations can look like forgetting. The largest initial drops appeared with an empty optimizer.") +
+          table(
+            ["First four updates", "Right after restart", "Later branch points", "Later spread"],
+            [["Flight", ordinary.rig_first], ["Ordinary", ordinary.ordinary_first]].map(([label, row]) => [
+              label, num(row.by_start[0], 5), num(row.later_mean, 5), num(row.later_sd, 5, false),
+            ]),
+            "Change in ordinary reward · later mean and standard deviation at updates 8, 16 and 24",
+          ) +
           '<div class="more-notes">' + note("practice-order", "Branch points and both orders") + "</div>",
       )
     );

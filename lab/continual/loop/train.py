@@ -210,6 +210,8 @@ def fit(
             raise ValueError("Lifetime practice needs a shared parent and ordinary online optimizer")
         source["lifetime"] = lifetime
     frozen_parent = None
+    rate_scale = None
+    window_settings = coverage
     if coverage is not None:
         if (
             source is None
@@ -228,6 +230,13 @@ def fit(
             raise ValueError("Coverage practice needs complete groups and a CPU online continuation")
         source["coverage"] = coverage
         source["threads"] = torch.get_num_threads()
+        if coverage.get("restart"):
+            from .coverage import restart_multipliers, setting
+
+            if coverage != setting(coverage["case"]):
+                raise ValueError("Unexpected learning rate ramp")
+            rate_scale = restart_multipliers(coverage["case"], recipe.updates)
+            window_settings = setting("lag")
         if coverage.get("preserve"):
             from .preserve import freeze
 
@@ -260,12 +269,23 @@ def fit(
             staged = Updates(net, recipe, lesson)
             optimizer = staged.optimizer
         batches = {}
+        paired = None
+        if coverage is not None and coverage.get("pairing"):
+            from .coverage import setting
+            from .paired_batches import PairedBatches
+
+            if coverage != setting(coverage["case"]):
+                raise ValueError("Unexpected paired batch configuration")
+            # One scheduler coordinates row halves and carried state across all layouts.
+            paired = PairedBatches(net, recipe, coverage["case"])
         for size in dict.fromkeys(sizes):
             batch_recipe = replace(recipe, sensors=size[0], motors=size[1], variety=size[2])
-            if coverage is not None:
+            if paired is not None:
+                batches[size] = paired
+            elif coverage is not None:
                 from .rigs import Windows
 
-                batches[size] = Windows(net, batch_recipe, coverage, parent=frozen_parent)
+                batches[size] = Windows(net, batch_recipe, window_settings, parent=frozen_parent)
             elif lifetime is None:
                 batches[size] = BatchStep(
                     net,
@@ -301,6 +321,8 @@ def fit(
             values = batch() if lifetime is None and coverage is None else batch(j)
             progress = j / count
             rate = recipe.lr * (0.55 + 0.45 * math.cos(math.pi * progress))
+            if rate_scale is not None:
+                rate *= rate_scale[j]
             if staged is None:
                 norm = torch.nn.utils.clip_grad_norm_(net.parameters(), 0.5)
                 optimizer.param_groups[0]["lr"] = rate

@@ -2,8 +2,6 @@
 
 from itertools import product
 
-import numpy as np
-
 from . import (
     archive,
     coverage,
@@ -12,7 +10,6 @@ from . import (
     refinement_results,
     statistics,
 )
-from . import coverage_eval as trials
 from .coverage_eval import RECOVERY as PLAN
 
 PAIRS = coverage.ATTACHED
@@ -49,11 +46,7 @@ def summarize(data, airborne):
 
 
 def summary():
-    native = [trials.read(i, plan=PLAN) for i in coverage.FITS]
-    return summarize(
-        {k: np.stack([r[k] for r in native]) for k in trials.shapes(plan=PLAN)},
-        np.stack([flight.read(i, plan=PLAN)["values"] for i in coverage.FITS]),
-    )
+    return summarize(*refinement_results.paired_visits(PLAN))
 
 
 def results(s):
