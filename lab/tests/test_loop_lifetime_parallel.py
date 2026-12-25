@@ -15,7 +15,7 @@ class Parallel(TestCase):
     def setUp(self):
         import torch
 
-        from lab.continual.loop import lifetime_parallel as parallel
+        from lab.continual.loop import independent as parallel
         from lab.continual.loop import train
 
         self.parallel = parallel

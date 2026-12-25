@@ -177,7 +177,12 @@ def trajectory(net, env, recipe, *, price=None, draws=None, entry=None, record=N
     if (entry is not None or record is not None) and recipe.clock != "online":
         raise ValueError("Only ordinary online training can continue across chunks")
     world, h, previous, u, last, r, dt = begin(net, env) if entry is None else entry
-    if groups != 1 and (groups < 1 or recipe.clock != "online" or len(r) != recipe.batch * groups or mimic is not None):
+    if groups != 1 and (
+        groups < 1
+        or recipe.clock != "online"
+        or len(r) != recipe.batch * groups
+        or (mimic is not None and len(getattr(mimic.parent, "members", ())) != groups)
+    ):
         raise ValueError("Independent fits require a full batch per ordinary online controller")
     history = h.detach() if recipe.clock in HISTORY else None
     if price is None:

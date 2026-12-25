@@ -14,7 +14,7 @@ from .cell import Loop
 class GroupLoop(Loop):
     """Run the same cell over consecutive batches, splitting only the three affine calls."""
 
-    def __init__(self, models):
+    def __init__(self, models, *, frozen=False):
         # Reuse the members' actual layers, parameters and gradient storage.
         # Constructing another Loop would also advance the random generator.
         nn.Module.__init__(self)
@@ -26,8 +26,12 @@ class GroupLoop(Loop):
             raise ValueError("All controllers need the same architecture")
         self.width, self.attention, self.change, self.time_feature = shapes.pop()
         params = [p for model in self.members for p in model.parameters()]
-        if len({(p.device, p.dtype) for p in params}) != 1 or not all(p.requires_grad for p in params):
-            raise ValueError("Expected trainable parameters with a common device and dtype")
+        if len({(p.device, p.dtype) for p in params}) != 1 or any(p.requires_grad == frozen for p in params):
+            raise ValueError("Expected the same training status, device and dtype")
+        if frozen:
+            if any(m.training for m in self.members) or any(p.grad is not None for p in params):
+                raise ValueError("Frozen groups require untouched references in evaluation mode")
+            self.eval()
         buffers = params + [p.grad for p in params if p.grad is not None]
         if len({p.untyped_storage().data_ptr() for p in buffers}) != len(buffers):
             raise ValueError("Each controller must own its parameters and gradients")

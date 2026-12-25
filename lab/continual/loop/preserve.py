@@ -6,6 +6,7 @@ from copy import deepcopy
 import torch
 
 from . import online
+from .learning import batch_mean
 from .practice import Practice
 
 
@@ -45,8 +46,10 @@ class Mimic:
         a, b = self.targets(packet, midpoint, use)
         self.errors.extend(((first - a).square(), (second - b).square()))
 
-    def penalty(self):
-        return torch.stack(self.errors).mean()
+    def penalty(self, *, groups=1):
+        # The time axis contains two errors per command interval. Every
+        # reference is paired only with the corresponding student's lives.
+        return batch_mean(torch.stack(self.errors), groups, 1)
 
 
 def live(net, parent, env, cfg, strength):

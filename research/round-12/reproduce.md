@@ -370,3 +370,14 @@ The same eight independent starts can be measured together for the historical gu
 ```sh
 "$py" -m lab.continual.loop.coverage_eval --fits 1240 --replay --jobs 1
 ```
+
+For the physical schedules that use complete batches, the [parallel command](../../lab/continual/loop/coverage_parallel.py) can replace the matching single-fit calls. For example, after training the first three Lag controls independently, compare the first saved checkpoints for two of them, test a deliberately interrupted Preserve run in temporary directories, and train the next three Lag controls.
+
+```sh
+"$gpu" -W error -m unittest lab.tests.test_loop_coverage_group lab.tests.test_loop_coverage_parallel
+"$gpu" -u -m "$r.coverage_parallel" --verify --existing --cases gpu_lag --fits 1240 1241
+"$gpu" -u -m "$r.coverage_parallel" --verify --cases preserve --fits 1240 1241
+"$gpu" -u -m "$r.coverage_parallel" --resume --cases gpu_lag --fits 1243 1244 1245
+```
+
+All controllers keep their original 80 lives per batch. Only independent full batches can be packed this way. Split and Blended still run individually through `coverage`. Within Preserve and Varied each controller sees only its own original reference. The reference stays frozen even after a restart. The two verification commands leave the study files unchanged.

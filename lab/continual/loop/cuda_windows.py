@@ -84,7 +84,7 @@ class _Slot:
             self.price.copy_(draw.price, non_blocking=True)
             self.draws.copy_(draw.draws, non_blocking=True)
 
-    def objective(self, net, parent, strength):
+    def objective(self, net, parent, strength, *, groups=1):
         keep = []
         mimic = Mimic(parent) if strength and not self.rig else None
         loss, stats, _, _ = online.trajectory(
@@ -96,9 +96,10 @@ class _Slot:
             entry=self.entry,
             record=keep.append if self.rig else None,
             mimic=mimic,
+            groups=groups,
         )
         if mimic is not None:
-            loss = loss + strength * mimic.penalty()
+            loss = loss + strength * mimic.penalty(groups=groups)
         if self.rig:
             _copy_state(self.exit, keep[0])
         return loss, stats
@@ -107,9 +108,9 @@ class _Slot:
 class _Update:
     """Capture one layout once. No temporary graph allocation survives backward."""
 
-    def __init__(self, parts, device):
+    def __init__(self, parts, device, *, stats_shape=(5,)):
         self.slots = tuple(_Slot(part, device) for part in parts)
-        self.stats = torch.empty(5, device=device, dtype=parts[0].price.dtype)
+        self.stats = torch.empty(stats_shape, device=device, dtype=parts[0].price.dtype)
         self.graph = None
 
     def backward(self, net, parent, strength):
@@ -217,6 +218,9 @@ class CudaWindows:
             self.pair = None
         return parts
 
+    def _program(self, parts):
+        return _Update(parts, self.device)
+
     def _execute(self, program):
         if not self.graph:
             program.backward(*self.args)
@@ -237,7 +241,7 @@ class CudaWindows:
         parts = self._parts(j)
         key = tuple((type(d.env), d.cfg, len(d.env.u)) for d in parts)
         if key not in self.programs:
-            self.programs[key] = _Update(parts, self.device)
+            self.programs[key] = self._program(parts)
         program = self.programs[key]
         for slot, draw in zip(program.slots, parts, strict=True):
             slot.load(self.net, draw, self.entries[draw.side])
