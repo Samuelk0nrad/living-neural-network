@@ -2914,6 +2914,8 @@ const loopNotes = {
   "round-12/fall-audit.md": "Tracing how an observed fall changes the next action",
   "round-12/recovery-design.md": "Test the learning signal after a fall",
   "round-12/recovery.md": "Does learning from a fall improve flight?",
+  "round-12/batching-design.md": "Mixing experience across and within updates",
+  "round-12/batching.md": "Which practice orders keep earlier skills?",
   "round-12/warmup-design.md": "Train the motor output before changing the recurrent weights",
   "round-12/warm-measurements.md": "Check retention during and after warm-up",
   "round-12/warmup.md": "Does protecting the recurrent weights improve control?",

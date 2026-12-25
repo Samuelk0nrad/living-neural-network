@@ -62,6 +62,8 @@ This is much slower than checking the saved evidence. The first command is a man
 "$py" -W error -m "$r.coverage_curves" --replay --jobs 4
 "$py" -W error -m "$r.coverage_eval" --recovery --replay --jobs 6
 "$py" -W error -m "$r.flight" --recovery --replay --jobs 4
+"$py" -W error -m "$r.coverage_eval" --batching --replay --jobs 6
+"$py" -W error -m "$r.flight" --batching --replay --jobs 4
 "$py" -W error -m "$r.blind_panel" --replay --jobs 6
 "$py" -W error -m "$r.flight" --replay --jobs 4
 "$py" -W error -m "$r.motor_noise" --replay --jobs 8
@@ -181,6 +183,8 @@ The [recovery comparison](recovery-design.md) uses the Lag and Focus data stream
 
 The same curve replay verifies the [six intermediate mixtures](development.md) of the parent with Focus or Lag. It reconstructs the arrays in single precision from the saved endpoints and checks each visit against the `interior` array in `coverage-curves/visits.npz`. No mixed model is eligible for the formal panels.
 
+The [batch order test](batching-design.md) reuses the Lag files, alongside three schedules that rearrange the same examples. These runs use four CPU threads. A resume starts at the boundary of a complete group of eight updates. Blended calculates each update from two sets of 40 rows, so training time can differ despite using the same sample and optimizer budgets.
+
 The [independent panel](blind-design.md) is bound to the exact weights, protocol, and held-out source code. Replaying a released panel requires no key. The command above verifies the commitment before running either body. The original blind procedure requires `blind_panel --freeze` before the evaluator receives the body source, followed by a public commit of the list and only then release of the source. Never replace that list for a new model. A subsequent run on the same bodies is an open evaluation.
 
 ```sh
@@ -203,6 +207,7 @@ The [independent panel](blind-design.md) is bound to the exact weights, protocol
 "$gpu" -u -m "$r.coverage" --resume
 "$gpu" -u -m "$r.coverage" --resume --cases twin swing gentle extended preserve varied
 "$gpu" -u -m "$r.coverage" --resume --cases attached attached_focus
+"$gpu" -u -m "$r.coverage" --resume --cases reversed alternating blended
 "$gpu" -u -m "$r.volatility" --train --resume
 "$gpu" -u -m "$r.teaching" --train --resume --jobs 3
 CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --train --resume --jobs 3
@@ -252,6 +257,8 @@ done
 "$gpu" -u -m "$r.fall_audit" --evaluate --resume --jobs 2
 "$py" -u -m "$r.coverage_eval" --recovery --evaluate --resume --jobs 6
 "$py" -u -m "$r.flight" --recovery --evaluate --resume --jobs 4
+"$py" -u -m "$r.coverage_eval" --batching --evaluate --resume --jobs 6
+"$py" -u -m "$r.flight" --batching --evaluate --resume --jobs 4
 for group in $series; do
   "$gpu" -u -m "$r.consequence" --series "$group" --evaluate --resume --jobs 6
 done

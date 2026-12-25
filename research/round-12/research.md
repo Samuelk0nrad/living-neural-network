@@ -254,3 +254,9 @@ Our first question is whether the next four ordinary updates remove what the pre
 ## Which part of the simulator can teach the network after a crash?
 
 [Suh, Simchowitz, Zhang and Tedrake](https://proceedings.mlr.press/v162/suh22b.html) analyzed bias and variance in gradients through simulators with discontinuities and stiffness. They also investigated combining sample-based and differentiable estimates. Here we can first restore a missing smooth path while holding every forward calculation fixed. The [recovery design](recovery-design.md) separates the observation of a fallen body from the discrete decision that a crash occurred. The numerical test asks whether the calculated derivative agrees with a tiny real change. The training comparison asks whether it improves a complete visit. A correct answer to one does not imply a correct answer to the other.
+
+## Combining examples within an optimizer step
+
+[Chaudhry and colleagues](https://arxiv.org/abs/1902.10486) found a strong supervised baseline by training on the latest examples together with randomly sampled old examples. [Rolnick and colleagues](https://arxiv.org/abs/1811.11682) studied replay with a mixture of past and current experience plus behavioral cloning in reinforcement learning. These comparisons motivate testing the timing of experience. They do not establish that our new mechanics interfere with earlier skills.
+
+Our [matched schedule test](batching-design.md) can draw fresh examples from both distributions. The same rig, events and ordinary layouts recur across schedules. Putting both kinds in an update changes the gradient seen by AdamW, the action distribution during training, and which partial histories the network encounters after an optimizer step. The alternating control keeps the spacing between continuing segments fixed. The experiment cannot identify a single optimizer mechanism from final scores.
