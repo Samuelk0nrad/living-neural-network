@@ -70,6 +70,14 @@ class Design(TestCase):
         scores[0, 0, 0, 1, p.RIG] = 0
         self.assertEqual(p.summary(scores)["rig"]["paired"], {"gained": 15, "reduced": 15, "erased": 0})
 
+    def test_separates_first_update_from_all_later_forks(self):
+        scores, _ = fixture()
+        scores[:, 0, 0, 1, ~p.RIG] -= 0.125
+        x = p.summary(scores)["ordinary"]["rig_first"]
+        self.assertAlmostEqual(x["by_start"][0], x["later_mean"] - 0.125)
+        self.assertAlmostEqual(x["later_sd"], 0.0)
+        self.assertAlmostEqual(x["mean"], x["later_mean"] - 0.125 / 4)
+
     def test_archive_rejects_mismatched_drivers_and_broken_branches(self):
         scores, states = fixture()
         data = {**p.metadata(), "scores": scores, "states": states}

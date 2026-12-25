@@ -331,7 +331,9 @@ The combined study suite passed 71 tests. Seven navigation and display checks pa
 
 One reviewer implemented a [branch test](practice-order.md). The reference trajectory matched the original training code on small independent draws. Each fork carries the weights, optimizer moments and schedule position. Both orders see the same training draws and share an evaluation panel outside those draws. All six tests passed with the training environment. The full four-parent archive then reproduced exactly.
 
-Of the nine branch points where four ordinary updates improved ordinary reward, six lost the entire gain after four flight updates. In the other direction, ordinary practice erased one of the seven observed flight gains. These are counts from four related forks per parent. The order effect on both rewards favored finishing with ordinary updates for three of the four parents. This makes short-term interference plausible. The small comparison cannot show that changing the order would prevent forgetting at the end of training.
+Of the nine branch points where four ordinary updates improved ordinary reward, six lost the entire gain after four flight updates. In the other direction, ordinary practice erased one of the seven observed flight gains. Selecting the branches because they had just improved makes these counts vulnerable to regression to the mean. Our first interpretation gave them too much weight.
+
+The independent collaborator suggested inspecting each optimizer position. We recomputed the changes from the original archive. Starting with flight, ordinary reward dropped .04530 at step zero. Starting with ordinary practice, it dropped .02578. The corresponding changes averaged +.00060 and +.00053 over the three later positions. Flight following ordinary updates still averaged −.00533 at those positions, with a descriptive standard deviation of .01191. These observations identify an unusually large change at the start. They do not establish which part of restarting training caused it.
 
 ## Can a fall teach the network anything?
 

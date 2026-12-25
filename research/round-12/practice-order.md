@@ -16,6 +16,20 @@ The first four rows measure change during the named group. The last compares bot
 | Rig after ordinary | 0.000428 | 2/4 | -0.007086 | 0/4 |
 | Final, rig first minus ordinary first | 0.010992 | 3/4 | 0.007152 | 3/4 |
 
+## How much happens at the optimizer restart?
+
+The first fork starts with empty AdamW moments. All three later forks inherit them. Each column below averages changes on ordinary worlds across the four parents. Later columns summarize all twelve observations from steps 8, 16 and 24. The standard deviation measures spread among related updates, not uncertainty in the mean.
+
+| Update or contrast | Step 0 | Step 8 | Step 16 | Step 24 | Later mean | Later SD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Rig first | -0.045299 | -0.004660 | 0.003181 | 0.003291 | 0.000604 | 0.009059 |
+| Ordinary first | -0.025780 | -0.000391 | -0.003800 | 0.005782 | 0.000530 | 0.012455 |
+| Ordinary after rig | 0.019995 | 0.004832 | -0.003555 | -0.001709 | -0.000144 | 0.009331 |
+| Rig after ordinary | -0.012346 | -0.005493 | 0.001388 | -0.011894 | -0.005333 | 0.011909 |
+| Final, rig first minus ordinary first | 0.012822 | 0.006056 | 0.002037 | 0.007695 | 0.005263 | 0.011085 |
+
+The split by position was suggested after inspecting the original results. Elapsed steps, starting weights and training worlds also differ across columns. A direct test must change how training restarts while leaving the examples in the same order.
+
 ## Did the same gains survive?
 
 For each family, look at the branch that practised it first. Count the times its own reward improved, then check those same gains after the other family. A loss back to the initial score or below counts as fully erased. These 16 branch points share four training histories.
@@ -24,6 +38,8 @@ For each family, look at the branch that practised it first. Count the times its
 | --- | ---: | ---: | ---: |
 | Rigs | 7 | 2 | 1 |
 | Ordinary | 9 | 6 | 6 |
+
+We selected the branches with gains after observing their scores. Small upward fluctuations can therefore look like forgetting when the next score returns to its usual level. The counts alone cannot distinguish interference from regression to the mean.
 
 ## Effect of order on each parent
 

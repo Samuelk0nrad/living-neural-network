@@ -101,9 +101,11 @@ and [two sealed tasks](round-12/blind-design.md). The tasks stay
 hidden until the trained weights and evaluation rules are frozen.
 The controller still uses one shared network. The simulator can
 change its forces, the duration of a life and which derivatives it
-passes back during training. In a [short order test](round-12/practice-order.md),
-six of nine early gains on ordinary worlds disappeared after four
-flight updates. The [impact study](round-12/recovery-design.md)
+passes back during training. An independent check of a [short order test](round-12/practice-order.md)
+found the largest drops when the optimizer first restarted. Counting
+only branches with earlier gains can exaggerate forgetting. We
+separated [order and batch composition](round-12/batching-design.md)
+from the size of the first updates. The [impact study](round-12/recovery-design.md)
 separates a numerical error in the training signal from any benefit
 in actual flight.
 

@@ -248,7 +248,14 @@ def summary(scores=None):
             "order": normal[..., 2] - reverse[..., 2],
         }
         result[name] = {
-            k: {"mean": float(x.mean()), "by_fit": x.mean(1).tolist(), "up": int((x.mean(1) > 0).sum())}
+            k: {
+                "mean": float(x.mean()),
+                "by_fit": x.mean(1).tolist(),
+                "up": int((x.mean(1) > 0).sum()),
+                "by_start": x.mean(0).tolist(),
+                "later_mean": float(x[:, 1:].mean()),
+                "later_sd": float(x[:, 1:].std(ddof=1)),
+            }
             for k, x in changes.items()
         }
         # A negative average second step could occur on different branch points
@@ -304,6 +311,31 @@ def results(study):
                     "Update or contrast|On rigs|Fits up|On ordinary worlds|Fits up",
                     [[label, *effect(rig[k]), *effect(ordinary[k])] for k, label in effects.items()],
                 ),
+                "## How much happens at the optimizer restart?",
+                (
+                    "The first fork starts with empty AdamW moments. All three later forks inherit them. "
+                    "Each column below averages changes on ordinary worlds across the four parents. "
+                    "Later columns summarize all twelve observations from steps 8, 16 and 24. "
+                    "The standard deviation measures spread among related updates, not uncertainty in the mean."
+                ),
+                table(
+                    "Update or contrast|Step 0|Step 8|Step 16|Step 24|Later mean|Later SD",
+                    [
+                        [
+                            label,
+                            *(
+                                number(x, 6)
+                                for x in (*ordinary[k]["by_start"], ordinary[k]["later_mean"], ordinary[k]["later_sd"])
+                            ),
+                        ]
+                        for k, label in effects.items()
+                    ],
+                ),
+                (
+                    "The split by position was suggested after inspecting the original results. "
+                    "Elapsed steps, starting weights and training worlds also differ across columns. "
+                    "A direct test must change how training restarts while leaving the examples in the same order."
+                ),
                 "## Did the same gains survive?",
                 (
                     "For each family, look at the branch that practised it first. Count the times its own reward "
@@ -316,6 +348,11 @@ def results(study):
                         [label, *(row["paired"][k] for k in ("gained", "reduced", "erased"))]
                         for label, row in (("Rigs", rig), ("Ordinary", ordinary))
                     ],
+                ),
+                (
+                    "We selected the branches with gains after observing their scores. Small upward fluctuations can "
+                    "therefore look like forgetting when the next score returns to its usual level. The counts alone "
+                    "cannot distinguish interference from regression to the mean."
                 ),
                 "## Effect of order on each parent",
                 table(
