@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from itertools import product
 
 import numpy as np
@@ -66,10 +67,20 @@ class Trace:
         self.rows.append(scores)
 
 
-def visit(job):
+def visit(job, *, packed=False):
     net, body, seeds, delay = job
+    tested = net
+    if packed:
+        from .. import motion_check
+        from .fast_projection import accelerate
+
+        probe = motion_check.body(body, int(seeds[0]))
+        tested = accelerate(net, layout=(len(probe.observation), probe.motors), strict=True)
+        if net.width == 256 and tested is net:
+            raise RuntimeError("The requested packed projection is unavailable for this lifetime visit")
     trace = Trace()
-    full, calls = streaming.rollout(net, body, seeds, delay, price=PRICE, length=LENGTH, trace=trace)
+    full, calls = streaming.rollout(tested, body, seeds, delay, price=PRICE, length=LENGTH, trace=trace)
+    # Always check the prefix on the original NumPy implementation.
     short, early = streaming.rollout(net, body, seeds, delay, price=PRICE, length=250)
     if trace.steps != LENGTH or len(trace.rows) != len(WINDOWS) or not np.isin(calls, (1, 2)).all():
         raise ValueError("Unexpected length or call count")
@@ -125,7 +136,7 @@ def read(case, i):
     return rows
 
 
-def collect(pool, cases, i, *, resume, replay):
+def collect(pool, cases, i, *, resume, replay, packed=False):
     tasks = {}
     for case in cases:
         net = study.model(case, i)
@@ -138,9 +149,9 @@ def collect(pool, cases, i, *, resume, replay):
         tasks[case] = (net, read(case, i) if replay else None)
     # Interleave arms with the most expensive body first to limit idle workers.
     order = sorted(archive.BODIES, key=lambda b: b != "quad")
+    run = partial(visit, packed=True) if packed else visit
     runs = {
-        (b, d, k): pool.submit(visit, (tasks[k][0], b, starts(i), d))
-        for b, d, k in product(order, archive.DELAYS, tasks)
+        (b, d, k): pool.submit(run, (tasks[k][0], b, starts(i), d)) for b, d, k in product(order, archive.DELAYS, tasks)
     }
     for case, (_, previous) in tasks.items():
         rows = [runs[b, d, case].result() for b, d in product(archive.BODIES, archive.DELAYS)]
@@ -383,6 +394,9 @@ def main():
     for name in ("evaluate", "replay"):
         mode.add_argument("--" + name, action="store_true")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument(
+        "--packed-projection", action="store_true", help="Opt into the locally checked wide CPU projection"
+    )
     parser.add_argument("--fits", nargs="+", type=int, choices=study.FITS, default=study.FITS)
     parser.add_argument("--cases", nargs="+", choices=study.ALL, default=study.ALL)
     parser.add_argument("--jobs", type=int, default=8)
@@ -391,7 +405,7 @@ def main():
         parser.error("Use positive jobs, distinct fits and cases, and --resume only with --evaluate")
     with ProcessPoolExecutor(args.jobs) as pool:
         for i in args.fits:
-            collect(pool, args.cases, i, resume=args.resume, replay=args.replay)
+            collect(pool, args.cases, i, resume=args.resume, replay=args.replay, packed=args.packed_projection)
 
 
 if __name__ == "__main__":

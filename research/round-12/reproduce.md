@@ -127,6 +127,24 @@ For the [numerical check on splitting batches](review.md), rerun the following c
 env OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 PYTHONPATH=. "$gpu" -W error -m "$r.batch_precision"
 ```
 
+## Optional CPU check for the longest visits
+
+The full lifetime replay above uses the original NumPy implementation. On the study machine a [separate evaluator](../../lab/continual/loop/fast_projection.py) can reuse equal parts of the wide network's sensor and motor sums within one life. It follows the accumulation order of the single-threaded OpenBLAS Haswell kernel on this installation. It has no role in training or the viewer. Other installations can use the original commands without a compiler.
+
+The following optional commands target the original Alder Lake instruction set with AVX2 and fused multiply-add. The compiler must keep the indicated addition order. Before applying the optimization, each worker checks every allowed active batch size on the **actual weights and layout** against NumPy. An incompatible processor, library, weight layout or different test result stops the requested wide comparison. Packets without the required repeated values use the original operation. Every accelerated visit still independently runs its 20-second check in ordinary NumPy.
+
+```sh
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+mkdir -p lab/.cache/r12
+cc -O3 -march=alderlake -mavx2 -mfma -fno-fast-math -ffp-contract=off -fPIC -shared \
+  lab/continual/loop/fast_projection.c -o lab/.cache/r12/checked-projection.so
+"$py" -W error -m "$r.fast_projection" --stress
+CHECK_PACKED_CPU=1 "$py" -W error -m unittest lab.tests.test_loop_fast_projection
+"$py" -W error -m "$r.lifetime_eval" --packed-projection --replay --fits 1240 --cases s64 s256 --jobs 2
+```
+
+The same flag is available for the long visit collector with `--evaluate`. Replay always starts a new simulation. It checks all seven time windows, every requested reading and the hash of the issued commands, rewards and call counts.
+
 ## Replay the external simulator
 
 Follow the [separate simulation environment instructions](external-design.md) before this optional step. The ordinary report and viewer do not import MuJoCo. All of these commands require the exact benchmark files. To collect new arrays, substitute `--evaluate --resume` for `--replay` after finishing the training commands below.
