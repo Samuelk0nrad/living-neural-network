@@ -324,6 +324,7 @@ export function loopPage(study, filters, picker, ui) {
       wide: "1,024 rows", high_rate: "1,024 · high rate", loose: "80 · loose bound",
       wide_loose: "1,024 · loose bound", scaled_clip: "1,024 · scaled clip",
       medium_clip: "320 · scaled clip", medium: "320 · lower rate", medium_scaled: "320 · scaled rate",
+      wide_gentle: "1,024 · lower rate",
       step_1024: "Step 1,024 of 16,384", step_2048: "Step 2,048 of 16,384",
       step_4096: "Step 4,096 of 16,384", step_8192: "Step 8,192 of 16,384", long_run: "16,384 updates",
     };

@@ -35,6 +35,7 @@ DESIGNS = {
     "medium_clip": (320, 1024, 0.0007, 4.0, 0.25),
     "medium": (320, 1024, 0.0004, 4.0, 0.5),
     "medium_scaled": (320, 1024, 0.0004 * math.sqrt(320 / 80), 4.0, 0.5),
+    "wide_gentle": (1024, 1024, 0.0004, 4.0, 0.5),
     "long_run": (80, 16384, 0.0004, 4.0, 0.5),
 }
 MILESTONES = {f"step_{n}": n for n in (1024, 2048, 4096, 8192)}
@@ -59,6 +60,7 @@ NAMES = {
     "medium_clip": "320 rows, scaled clip",
     "medium": "320 rows, lower rate",
     "medium_scaled": "320 rows, scaled rate",
+    "wide_gentle": "1,024 rows, lower rate",
     **{k: f"Step {n:,} of 16,384" for k, n in MILESTONES.items()},
     "long_run": "16,384 updates",
 }
@@ -470,6 +472,9 @@ def results(rows):
                             ("medium_scaled", "extended"),
                             ("equal_scaled", "equal_ticks"),
                             ("medium_scaled", "medium"),
+                            ("medium", "gentle"),
+                            ("wide_gentle", "gentle"),
+                            ("wide", "wide_gentle"),
                             ("wide", "gpu_lag"),
                             ("high_rate", "wide"),
                             ("scaled_clip", "wide"),

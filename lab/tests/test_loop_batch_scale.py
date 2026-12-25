@@ -40,6 +40,14 @@ class Counts(TestCase):
             self.assertNotEqual(scale.path(k), coverage.path("gpu_lag", 1240))
             self.assertNotEqual(scale.folder(k), coverage.folder("gpu_lag", 1240))
 
+    def test_equal_rate_changes_only_the_number_of_simultaneous_lives(self):
+        baseline = scale.schedule("gentle")
+        self.assertEqual((baseline.batch, baseline.updates, baseline.lr), (80, 1024, 0.0004))
+        for case, batch in (("medium", 320), ("wide_gentle", 1024)):
+            self.assertEqual(scale.schedule(case), replace(baseline, batch=batch))
+            self.assertEqual(scale.limit(case), scale.limit("gentle"))
+            self.assertEqual(scale.setting(case), scale.setting("gentle"))
+
     def test_layout_reports_and_clipping_checks(self):
         for k in scale.CASES[1:]:
             norm = np.linspace(0.01, 2, scale.schedule(k).updates, dtype=np.float32)

@@ -95,3 +95,9 @@ Compare the two 4,096-update files to see the effect of stretching the rate sche
 For the main budget comparison, use **completed schedules** at 1,024 (Gentle), 4,096 (Extended) and 16,384 updates. All three use a full cosine from .0004. The intermediate measurements describe the course of the last run. They never substitute for the endpoint. Before fitting the 16,384-step version we set a descriptive threshold of +.10 over Extended for a substantial further flight improvement. This is motivated by the collaborator's estimate of variation across 24 development starts. Smaller gains remain uncertain. A gain on flight alone does not establish a general improvement.
 
 For each start, average the two delay scores before taking the paired difference. Show its mean and the 2.5th and 97.5th percentiles over 20,000 resamples of the 24 start indices with replacement, using NumPy default_rng with seed 1281600. This interval measures variation across these familiar starts for two specific files. It cannot describe the variation across retraining.
+
+## Matching the lower learning rate across all three batch sizes
+
+Before the first additional batch-size run, we added a 1,024-row schedule at the same starting rate of 0.0004 as Gentle and the 320-row lower-rate schedule. All three have 1,024 updates, identical clipping and the same parent. The larger groups consume more simulated experience. Compare both against Gentle and compare 0.0007 against 0.0004 at 1,024 rows.
+
+The independent reviewer found that taking a step of 0.001 from the parent could reduce flight reward even when the gradient direction was informative. Those steps used the control objective without optimizer momentum. They motivate an equal-rate control but cannot predict the best training schedule. All higher-rate tests and the original evaluation rules remain in place.

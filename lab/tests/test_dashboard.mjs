@@ -2321,6 +2321,7 @@ test("Sample count ties visits, gradients, clipping and training hardware to the
   assert.match(initial, /All scores use 24 starts/);
   assert.match(initial, /equal ticks and scaled rate/);
   assert.match(initial, /320 · scaled rate/);
+  assert.match(initial, /1,024 · lower rate/);
   for (const row of Object.values(data.loop.batch_scale)) {
     for (const v of [...row.flight, row.other, row.hidden]) assert.ok(initial.includes(num(v, 4)));
     assert.ok(initial.includes(row.clear.join(" / ")));
