@@ -279,7 +279,7 @@ def results(data):
 
     parts = [
         "# Does older memory help the next twenty seconds?",
-        "[Intervention design](history-design.md) · [Uninterrupted visits](lifetime.md) · [Reproduction](reproduce.md)",
+        "[Intervention design](history-design.md) · [Uninterrupted visits](lifetime-design.md) · [Reproduction](reproduce.md)",
         "We take the same body at the same instant, preserve the pending command, feedback, previous packet and both random streams, then change the recurrent tensor once. Full keeps it. Recent rebuilds it with the last 2.56 seconds of actual inputs and commands. Empty clears it. We let all three act freely from there.",
         "The first Recent comparison reconstructs from birth. It must exactly reproduce Full. Older information can still enter through recent motor commands and observations. Within a model all three copies start together. The two widths can reach different physical states.",
         "Every age uses the same eight blocks. Intervals describe paired differences across those blocks. They are exploratory and do not provide independent confirmation. The outcome covers the next 20 seconds, excluding the earlier history. Crashes are new events in that period.",

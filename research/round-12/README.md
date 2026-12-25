@@ -51,6 +51,12 @@ In 3,840 [generated practice worlds](practice-length-design.md), the larger cont
 
 [Changing the reading schedule after 2.56 seconds](later-readings.md) took the wider model's late reward from 0.3849 to 0.3011 when every optional call was forced, and to 0.4027 when all were suppressed. A call changes what the network sees, what it remembers and when it can revise an action. This test measures their joint effect. Our follow-ups vary [training rate and delivery](refit-design.md), [duration and gradient credit](exposure-design.md) and [time in a continuous world](lifetime-design.md) without adding a controller component.
 
+### Is older memory part of the problem?
+
+We [copied the body and its pending commands](history.md) at four different ages. The only change at the fork was to the network's recurrent state. After 327.68 seconds the wider model averaged **0.1211** over the next 20 seconds. Rebuilding its memory from the most recent 2.56 seconds of actual inputs and actions raised this to **0.2135**, a gain of 0.0924 [0.0608, 0.1141] in seven of eight training runs. Clearing the state once gave 0.2192. The smaller model also benefited from rebuilding, by 0.0147.
+
+The sign depends on age and body. Clearing the wider model's state at 2.56 seconds hurt on both sets of bodies. At 20 seconds it helped by 0.0365 on the seven main bodies and hurt by 0.0707 on the other four. These exploratory results implicate accumulated neural state in some late failures. A scheduled reset could discard useful information. We kept the controller unchanged and [separated physical continuity from memory during training](continuity-design.md).
+
 ## Can training repair a failure without a new component?
 
 We gave [twelve new training runs](utility-design.md) the same physics, goal and online practice. From each parent we trained four continuations on matched experience. We changed how often the position that earns reward differs from the apparent goal and whether it can change mid-visit. The controller never receives a goal-change flag. [Watch the same network with current and stale feedback](http://127.0.0.1:8770/live.html?body=hidden-slide&model=r12-changing&reference=previous&seed=460000&stop=1).
