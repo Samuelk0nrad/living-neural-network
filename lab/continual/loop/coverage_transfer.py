@@ -13,34 +13,42 @@ ROOT = cohort.FOLDER / "coverage-transfer"
 SUITES = {"standard": (external, 1310000), "large": (unseen, 1320000)}
 CASES = ("idle", *coverage.ALL)
 PAIRS = tuple((k, ref) for k in coverage.ALL for ref in ("parent", "idle") if k != ref)
+REFINEMENT_ROOT = cohort.FOLDER / "refinement-transfer"
+REFINEMENT_STARTS = {"standard": 1410000, "large": 1420000}
+REFINEMENT_CASES = ("idle", "parent", "lag", "focus", *coverage.FOLLOWUP)
+REFINEMENT_PAIRS = tuple((k, ref) for k in REFINEMENT_CASES[1:] for ref in ("parent", "idle") if k != ref) + (
+    ("varied", "preserve"),
+)
 
 
-def starts(suite, i):
+def starts(suite, i, *, refinement=False):
     if suite not in SUITES or i not in coverage.FITS:
         raise ValueError("Unknown coverage transfer visit")
-    first = SUITES[suite][1] + cohort.LIVES * coverage.FITS.index(i)
+    base = REFINEMENT_STARTS[suite] if refinement else SUITES[suite][1]
+    first = base + cohort.LIVES * coverage.FITS.index(i)
     return tuple(range(first, first + cohort.LIVES))
 
 
-def path(suite, i):
+def path(suite, i, *, refinement=False):
     if suite not in SUITES or i not in coverage.FITS:
         raise ValueError("Unknown coverage transfer visit")
-    return ROOT / f"{suite}-{i}.npz"
+    return (REFINEMENT_ROOT if refinement else ROOT) / f"{suite}-{i}.npz"
 
 
-def identity(suite, i):
-    seeds = starts(suite, i)
+def identity(suite, i, *, refinement=False):
+    seeds = starts(suite, i, refinement=refinement)
+    cases = REFINEMENT_CASES if refinement else CASES
     if (
         coverage.FITS != cohort.FITS
-        or CASES[:2] != ("idle", "parent")
-        or len(set(CASES)) != len(CASES)
-        or set(coverage.ALL).intersection(("rank", "rank40", "random"))
+        or cases[:2] != ("idle", "parent")
+        or len(set(cases)) != len(cases)
+        or set(cases).intersection(("rank", "rank40", "random"))
     ):
         raise ValueError("Unexpected coverage controllers or training blocks")
     # Idle has no checkpoint. Bind it to the implementation of external.drive
     # that sends zero on every actuator, including the first delayed command.
-    sources = [external.__file__, *(coverage.path(k, i) for k in coverage.ALL)]
-    return paired_transfer.metadata(suite, i, CASES, sources, seeds, SUITES[suite][0].TASKS)
+    sources = [external.__file__, *(coverage.path(k, i) for k in cases[1:])]
+    return paired_transfer.metadata(suite, i, cases, sources, seeds, SUITES[suite][0].TASKS)
 
 
 def _zero(values):
@@ -59,11 +67,11 @@ def _read(target, meta):
     return data
 
 
-def read(suite, i):
-    return _read(path(suite, i), identity(suite, i))
+def read(suite, i, *, refinement=False):
+    return _read(path(suite, i, refinement=refinement), identity(suite, i, refinement=refinement))
 
 
-@lru_cache(maxsize=len(CASES))
+@lru_cache(maxsize=max(len(CASES), len(REFINEMENT_CASES)))
 def _network(case, i, digest):
     if case == "idle":
         if digest != archive.digest(external.__file__):
@@ -81,8 +89,8 @@ def _visit(args):
     return tuple(zip(*(external.episode(task, s, delay, case, net) for s in seeds), strict=True))
 
 
-def measure(pool, suite, i, *, resume, replay):
-    target, meta = path(suite, i), identity(suite, i)
+def measure(pool, suite, i, *, resume, replay, refinement=False):
+    target, meta = path(suite, i, refinement=refinement), identity(suite, i, refinement=refinement)
     if replay and resume:
         raise ValueError("Replay must recompute every visit")
     if target.exists() and not replay:
@@ -103,25 +111,27 @@ def measure(pool, suite, i, *, resume, replay):
         return
     paired_transfer.measure(pool, pending, meta, _visit, resume=False, replay=False)
     try:
-        _read(pending, identity(suite, i))
+        _read(pending, identity(suite, i, refinement=refinement))
         pending.replace(target)
     finally:
         pending.unlink(missing_ok=True)
 
 
-def validate():
-    files = {path(s, i) for s, i in product(SUITES, coverage.FITS)}
-    if files != set(ROOT.rglob("*.npz")):
+def validate(*, refinement=False):
+    root = REFINEMENT_ROOT if refinement else ROOT
+    files = {path(s, i, refinement=refinement) for s, i in product(SUITES, coverage.FITS)}
+    if files != set(root.rglob("*.npz")):
         raise ValueError("Unexpected coverage transfer inventory")
     for s, i in product(SUITES, coverage.FITS):
-        read(s, i)
+        read(s, i, refinement=refinement)
     return {str(p.relative_to(cohort.FOLDER)): archive.digest(p) for p in sorted(files)}
 
 
-def summarize(suite, values):
+def summarize(suite, values, *, refinement=False):
+    cases, pairs = (REFINEMENT_CASES, REFINEMENT_PAIRS) if refinement else (CASES, PAIRS)
     benchmark = SUITES[suite][0]
     tasks, domains = benchmark.TASKS, tuple(benchmark.DOMAINS)
-    shape = (len(coverage.FITS), len(CASES), len(tasks), len(archive.DELAYS), cohort.LIVES, len(external.COLUMNS))
+    shape = (len(coverage.FITS), len(cases), len(tasks), len(archive.DELAYS), cohort.LIVES, len(external.COLUMNS))
     if values.shape != shape or values.dtype != np.float64 or not np.isfinite(values).all():
         raise ValueError("Expected complete finite coverage transfer visits")
     _zero(values[:, 0])
@@ -130,7 +140,7 @@ def summarize(suite, values):
     task = scores.mean(axis=(3, 4))
     domain = np.stack([task[:, :, [d == name for d, _ in tasks]].mean(axis=2) for name in domains], axis=2)
     records = {}
-    for j, k in enumerate(CASES):
+    for j, k in enumerate(cases):
         blocks = task[:, j].mean(axis=1)
         by_domain = domain[:, j].mean(axis=1)
         records[k] = {
@@ -143,6 +153,15 @@ def summarize(suite, values):
             "margins": scores[:, j].mean(axis=(0, 1, 3)).tolist(),
             "effort": float(values[:, j, ..., 2].mean()),
         }
+        if refinement:
+            # Keep delay and task views paired within each independent fit.
+            by_delay = scores[:, j].mean(axis=-1)
+            records[k].update(
+                task_delay_blocks=by_delay.tolist(),
+                task_margins=by_delay.mean(axis=0).tolist(),
+                task_blocks=task[:, j].tolist(),
+                delay_blocks=by_delay.mean(axis=1).tolist(),
+            )
 
     def contrast(k, ref, field):
         effect = statistics.effect(records[k][field], records[ref][field])
@@ -151,23 +170,31 @@ def summarize(suite, values):
 
     tests = {
         f"{k}-{ref}": {"tasks": contrast(k, ref, "blocks"), "domains": contrast(k, ref, "domain_blocks")}
-        for k, ref in PAIRS
+        for k, ref in pairs
     }
     return {"tasks": tasks, "domains": domains, "records": records, "comparisons": tests}
 
 
-def summary():
-    return {s: summarize(s, np.stack([read(s, i)["values"] for i in coverage.FITS])) for s in SUITES}
+def summary(*, refinement=False):
+    return {
+        s: summarize(
+            s, np.stack([read(s, i, refinement=refinement)["values"] for i in coverage.FITS]), refinement=refinement
+        )
+        for s in SUITES
+    }
 
 
-def results(study):
+def results(study, *, refinement=False):
     from .tables import estimate, label, number, table
 
     n = len(coverage.FITS)
+    cases, pairs = (REFINEMENT_CASES, REFINEMENT_PAIRS) if refinement else (CASES, PAIRS)
 
     def name(k):
         if k == "idle":
             return "Zero commands"
+        if refinement and k == "parent":
+            return "Long Changing"
         return getattr(coverage, "LABELS", {}).get(k, k.replace("_", " ").capitalize())
 
     def row(k, r):
@@ -181,8 +208,12 @@ def results(study):
         return row
 
     parts = [
-        "# Does broader practice transfer to another simulator?",
-        "[Protocol](coverage-design.md) · [Overview](README.md)",
+        "# Does practicing different mechanisms improve transfer?"
+        if refinement
+        else "# Does broader practice transfer to another simulator?",
+        "[Protocol](refinement-design.md) · [Overview](README.md)"
+        if refinement
+        else "[Protocol](coverage-design.md) · [Overview](README.md)",
         (
             f"Each frozen controller faced {n * cohort.LIVES} starts per task at each motor delay. Each eight-second "
             "visit used the same initial conditions and anonymous wiring across methods and delays. Zero commands "
@@ -195,41 +226,62 @@ def results(study):
             "blocks 20,000 times. Wins count blocks with a strictly higher score. All comparisons are descriptive."
         ),
     ]
+    if refinement:
+        parts.append(
+            "The registered transfer test compares Varied with Preserve on the mean of the fourteen original "
+            "tasks. The [refinement study](refinement.md) evaluates that comparison together with the other "
+            "seven planned tests. The larger bodies provide a separate exploratory check."
+        )
     for suite, title in (("standard", "Fourteen original tasks"), ("large", "Six tasks with larger bodies")):
         rows, tests = study[suite]["records"], study[suite]["comparisons"]
         benchmark = SUITES[suite][0]
         if (
-            set(rows) != set(CASES)
-            or set(tests) != {f"{k}-{ref}" for k, ref in PAIRS}
+            set(rows) != set(cases)
+            or set(tests) != {f"{k}-{ref}" for k, ref in pairs}
             or tuple(map(tuple, study[suite]["tasks"])) != benchmark.TASKS
             or tuple(study[suite]["domains"]) != tuple(benchmark.DOMAINS)
         ):
             raise ValueError("Unexpected controllers, comparisons or tasks in coverage transfer report")
-        columns = "|".join(name(k) for k in CASES)
+        columns = "|".join(name(k) for k in cases)
         parts.extend(
             [
                 "## " + title,
                 table(
                     "Controller|Equal tasks|Equal domains|0 ms|40 ms|Motor power",
-                    (row(k, rows[k]) for k in CASES),
+                    (row(k, rows[k]) for k in cases),
                 ),
                 table(
                     "Difference|Equal tasks [95% interval]|Wins|Equal domains [95% interval]|Wins",
-                    (contrast(k, ref, tests) for k, ref in PAIRS),
+                    (contrast(k, ref, tests) for k, ref in pairs),
                 ),
                 table(
                     "Domain|" + columns,
-                    ((label(d), *(number(rows[k]["domains"][d], 6) for k in CASES)) for d in benchmark.DOMAINS),
+                    ((label(d), *(number(rows[k]["domains"][d], 6) for k in cases)) for d in benchmark.DOMAINS),
                 ),
                 table(
                     "Task|" + columns,
                     (
-                        (label(d) + " · " + label(t), *(number(rows[k]["tasks"][j], 6) for k in CASES))
+                        (label(d) + " · " + label(t), *(number(rows[k]["tasks"][j], 6) for k in cases))
                         for j, (d, t) in enumerate(benchmark.TASKS)
                     ),
                 ),
             ]
         )
+        if refinement:
+            parts.append(
+                table(
+                    "Task|Delay|" + columns,
+                    (
+                        (
+                            label(d) + " · " + label(t),
+                            f"{delay} ms",
+                            *(number(rows[k]["task_margins"][j][a], 6) for k in cases),
+                        )
+                        for j, (d, t) in enumerate(benchmark.TASKS)
+                        for a, delay in enumerate(archive.DELAYS)
+                    ),
+                )
+            )
     return "\n\n".join(parts) + "\n"
 
 
@@ -239,15 +291,17 @@ def main(argv=None):
     for flag in ("evaluate", "replay"):
         mode.add_argument("--" + flag, action="store_true")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--refinement", action="store_true")
     parser.add_argument("--fits", nargs="+", type=int, choices=coverage.FITS, default=coverage.FITS)
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args(argv)
     if args.jobs < 1 or len(args.fits) != len(set(args.fits)) or (args.replay and args.resume):
         parser.error("Use positive jobs, distinct fits and --resume only with --evaluate")
     unseen.environment()
+    options = {"refinement": True} if args.refinement else {}
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
         for i, suite in product(args.fits, SUITES):
-            measure(pool, suite, i, resume=args.resume, replay=args.replay)
+            measure(pool, suite, i, resume=args.resume, replay=args.replay, **options)
 
 
 if __name__ == "__main__":

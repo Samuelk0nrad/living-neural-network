@@ -3,6 +3,7 @@
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 from copy import copy, deepcopy
+from functools import partial
 from itertools import product
 
 import numpy as np
@@ -14,18 +15,31 @@ from .rhythm import Rhythm
 
 BODY = "raw_drone"
 FITS = coverage.FITS
-CASES = (*coverage.ALL, "zero", "expert", "hover")
+PLAN = coverage_eval.PLAN
+REFINEMENT = coverage_eval.REFINEMENT
 WINDOWS = (20, 60)
 FIELDS = ("reward", "events", "seconds", "risk_ticks", "survived_ticks", "distance_sum")
 TICKS = (1000, 3000)
-SHAPE = (len(CASES), len(archive.DELAYS), cohort.LIVES, len(WINDOWS), len(FIELDS))
-EVENT_SHAPE = (*SHAPE[:3], TICKS[-1])
 
 
-def path(i):
+def cases(plan=PLAN):
+    return (*plan.learned, "zero", "expert", "hover")
+
+
+def shapes(plan=PLAN):
+    trials = (len(cases(plan)), len(archive.DELAYS), cohort.LIVES)
+    return {"values": (*trials, len(WINDOWS), len(FIELDS)), "events": (*trials, TICKS[-1])}
+
+
+CASES = cases()
+SHAPE = shapes()["values"]
+EVENT_SHAPE = shapes()["events"]
+
+
+def path(i, plan=PLAN):
     if i not in FITS:
         raise ValueError("Unregistered flight fit")
-    return coverage.ROOT / "flight" / f"{i}.npz"
+    return plan.root / "flight" / f"{i}.npz"
 
 
 def same_sign(seed):
@@ -40,13 +54,13 @@ def same_sign(seed):
     return bool(physical[0] == physical[1])
 
 
-def metadata(i):
-    starts = coverage_eval.starts(i)
+def metadata(i, plan=PLAN):
+    starts = coverage_eval.starts(i, plan)
     return {
         "seed": i,
         "starts": starts,
         "body": BODY,
-        "cases": CASES,
+        "cases": cases(plan),
         "delays": archive.DELAYS,
         "windows": WINDOWS,
         "fields": FIELDS,
@@ -54,8 +68,8 @@ def metadata(i):
         "tick_ms": 20,
         "command_ms": 40,
         "recovery_ticks": DOWN_TICKS,
-        "sources": tuple(archive.digest(coverage.path(k, i)) for k in coverage.ALL),
-        "native": archive.digest(coverage_eval.path(i)),
+        "sources": tuple(archive.digest(coverage.path(k, i)) for k in plan.learned),
+        "native": archive.digest(coverage_eval.path(i, plan)),
     }
 
 
@@ -113,11 +127,11 @@ class _Flight:
         return self.crashes, DT * min(self.first, self.ticks), self.risk, self.risk - self.crashes, self.distance
 
 
-def measure(case, net, seeds, delay):
+def measure(case, net, seeds, delay, plan=PLAN):
     """One uninterrupted visit per start. Only real packets and rewards enter Rhythm."""
     if (
-        case not in CASES
-        or (case in coverage.ALL) != (net is not None)
+        case not in cases(plan)
+        or (case in plan.learned) != (net is not None)
         or isinstance(delay, bool)
         or not isinstance(delay, (int, np.integer))
         or delay not in archive.DELAYS
@@ -167,10 +181,10 @@ def measure(case, net, seeds, delay):
     return results, np.stack([v.events for v in flights])
 
 
-def _job(job):
+def _job(job, *, plan=PLAN):
     case, i, delay = job
-    net = coverage.model(case, i) if case in coverage.ALL else None
-    return measure(case, net, coverage_eval.starts(i), delay)
+    net = coverage.model(case, i) if case in plan.learned else None
+    return measure(case, net, coverage_eval.starts(i, plan), delay, plan)
 
 
 def _check_ticks(values, events):
@@ -205,11 +219,11 @@ def _check_ticks(values, events):
         raise ValueError("Impossible flight reward or distance")
 
 
-def _check_native(values, native):
-    for k in (*coverage.ALL, "zero", "expert"):
-        observed = values[CASES.index(k), :, :, 0]
-        if k in coverage.ALL:
-            row = native["values"][coverage_eval.CASES.index(k), archive.BODIES.index(BODY)]
+def _check_native(values, native, plan=PLAN):
+    for k in (*plan.learned, "zero", "expert"):
+        observed = values[cases(plan).index(k), :, :, 0]
+        if k in plan.learned:
+            row = native["values"][plan.cases.index(k), archive.BODIES.index(BODY)]
             expected = row[..., [0, 3]]
         else:
             row = native[k][coverage_eval.ANCHORS[k].index(BODY)]
@@ -221,52 +235,54 @@ def _check_native(values, native):
             raise ValueError(f"Different 20 s flight from the native panel for {k}")
 
 
-def check(i, data):
-    meta = metadata(i)
+def check(i, data, plan=PLAN):
+    meta = metadata(i, plan)
     if set(data) != meta.keys() | {"values", "events"} or any(
         np.asarray(data[k]).dtype != np.asarray(v).dtype or not np.array_equal(data[k], v) for k, v in meta.items()
     ):
         raise ValueError("Different flight sources, starts, axes or cable signs")
     values, events = data["values"], data["events"]
+    dims = shapes(plan)
     if (
-        values.shape != SHAPE
+        values.shape != dims["values"]
         or values.dtype != np.float64
         or not np.isfinite(values).all()
-        or events.shape != EVENT_SHAPE
+        or events.shape != dims["events"]
         or events.dtype != np.bool_
     ):
         raise ValueError("Incomplete or nonfinite flights")
     _check_ticks(values, events)
     for a in (values, events):
-        zero = a[CASES.index("zero")]
+        zero = a[cases(plan).index("zero")]
         if not np.array_equal(zero[0], zero[1]):
             raise ValueError("Delaying zero commands changed the flight")
-    _check_native(values, coverage_eval.read(i))
+    _check_native(values, coverage_eval.read(i, plan), plan)
 
 
-def read(i):
-    with np.load(path(i), allow_pickle=False) as raw:
+def read(i, plan=PLAN):
+    with np.load(path(i, plan), allow_pickle=False) as raw:
         data = dict(raw)
-    check(i, data)
+    check(i, data, plan)
     return data
 
 
-def collect(pool, i, *, resume, replay):
-    dest = path(i)
+def collect(pool, i, *, resume, replay, plan=PLAN):
+    dest = path(i, plan)
     if replay and resume:
         raise ValueError("Replay must recompute every flight")
     if dest.exists() and not replay:
         if not resume:
             raise FileExistsError(dest)
-        read(i)
+        read(i, plan)
         return
-    original = read(i) if replay else None
-    data = metadata(i)
-    jobs = product(CASES, [i], archive.DELAYS)
-    rows, events = zip(*pool.map(_job, jobs), strict=True)
-    data["values"] = np.stack(rows).reshape(SHAPE)
-    data["events"] = np.stack(events).reshape(EVENT_SHAPE)
-    check(i, data)
+    original = read(i, plan) if replay else None
+    data = metadata(i, plan)
+    dims = shapes(plan)
+    jobs = product(cases(plan), [i], archive.DELAYS)
+    rows, events = zip(*pool.map(partial(_job, plan=plan), jobs), strict=True)
+    data["values"] = np.stack(rows).reshape(dims["values"])
+    data["events"] = np.stack(events).reshape(dims["events"])
+    check(i, data, plan)
     if replay:
         for key in ("values", "events"):
             np.testing.assert_array_equal(original[key], data[key], err_msg="Different flight replay for " + key)
@@ -275,14 +291,14 @@ def collect(pool, i, *, resume, replay):
     print("Replayed" if replay else "Measured", "flight", i, flush=True)
 
 
-def validate():
-    files = {path(i) for i in FITS}
-    if files != set((coverage.ROOT / "flight").rglob("*.npz")):
+def validate(plan=PLAN):
+    files = {path(i, plan) for i in FITS}
+    if files != set((plan.root / "flight").rglob("*.npz")):
         raise ValueError("Incomplete flight inventory")
     for i in FITS:
-        for case in coverage.ALL:
+        for case in plan.learned:
             coverage.model(case, i)
-        read(i)
+        read(i, plan)
     return {str(p.relative_to(cohort.FOLDER)): archive.digest(p) for p in sorted(files)}
 
 
@@ -292,14 +308,16 @@ def main():
     for key in ("evaluate", "replay"):
         mode.add_argument("--" + key, action="store_true")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--refinement", action="store_true", help="Use the separately registered refinement panel")
     parser.add_argument("--fits", nargs="+", type=int, choices=FITS, default=FITS)
     parser.add_argument("--jobs", type=int, default=6)
     args = parser.parse_args()
     if args.jobs < 1 or len(args.fits) != len(set(args.fits)) or (args.replay and args.resume):
         parser.error("Use positive jobs, distinct fits and --resume only with --evaluate")
+    plan = REFINEMENT if args.refinement else PLAN
     with ProcessPoolExecutor(args.jobs) as pool:
         for i in args.fits:
-            collect(pool, i, resume=args.resume, replay=args.replay)
+            collect(pool, i, resume=args.resume, replay=args.replay, plan=plan)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,8 @@ from . import (
     archive,
     assessment,
     between,
+    blind_panel,
+    blind_results,
     breadth,
     cadence,
     capacity,
@@ -53,6 +55,7 @@ from . import (
     pretraining,
     private_timing,
     purposes,
+    refinement_results,
     refit,
     request_value,
     response_learning,
@@ -126,6 +129,11 @@ def manifest():
     identities.update(coverage_eval.validate())
     identities.update(coverage_transfer.validate())
     identities.update(flight.validate())
+    identities.update(coverage.validate(followup=True))
+    identities.update(coverage_eval.validate(plan=coverage_eval.REFINEMENT))
+    identities.update(coverage_transfer.validate(refinement=True))
+    identities.update(flight.validate(plan=coverage_eval.REFINEMENT))
+    identities.update(blind_panel.validate())
     identities.update(followthrough.validate())
     identities.update(between.validate())
     identities.update(external.validate())
@@ -620,6 +628,19 @@ def dashboard(r, x, times, metadata):
         }
     if "flight" in r:
         report["flight"] = {k: r["flight"][k] for k in ("rows", "test", "retained", "bodies", "sensitivity")}
+    if "refinement" in r:
+        study = r["refinement"]
+        report["refinement"] = {
+            **{k: study[k] for k in ("labels", "tests", "panels", "means", "flight")},
+            "guards": {k: v["decision"] for k, v in study["guards"].items()},
+            "retained": {k: v["retained"] for k, v in study["protections"].items()},
+            "external": {
+                suite: {k: row["mean"] for k, row in panel["records"].items()}
+                for suite, panel in r["refinement_transfer"].items()
+            },
+        }
+    if "blind" in r:
+        report["blind"] = r["blind"]
     if "installed" in r:
         current = r["installed"]
         report["installed"] = {
@@ -788,6 +809,9 @@ def publish(*, check):
     r["coverage"] = coverage_results.summary()
     r["coverage_transfer"] = coverage_transfer.summary()
     r["flight"] = flight_results.summary(r["coverage"])
+    r["refinement_transfer"] = coverage_transfer.summary(refinement=True)
+    r["refinement"] = refinement_results.summary(r["refinement_transfer"])
+    r["blind"] = blind_results.summary()
     r["followthrough"] = followthrough.summary()
     r["between"] = between.summary()
     r["spare"] = opportunity.summary()
@@ -851,6 +875,9 @@ def publish(*, check):
         ("coverage.md", coverage_results.results(r["coverage"])),
         ("coverage-transfer.md", coverage_transfer.results(r["coverage_transfer"])),
         ("flight.md", flight_results.results(r["flight"])),
+        ("refinement.md", refinement_results.results(r["refinement"])),
+        ("refinement-transfer.md", coverage_transfer.results(r["refinement_transfer"], refinement=True)),
+        ("blind.md", blind_results.results(r["blind"])),
         ("followthrough.md", tables.followthrough_results(r["followthrough"])),
         ("between.md", tables.between_results(r["between"])),
         ("spare.md", tables.spare_results(r["spare"])),

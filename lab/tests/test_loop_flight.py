@@ -122,7 +122,8 @@ class FlightTest(unittest.TestCase):
         class Local:
             map = staticmethod(map)
 
-        def fake_visit(job):
+        def fake_visit(job, *, plan=f.PLAN):
+            self.assertEqual(plan, f.PLAN)
             case, _, delay = job
             rows = np.zeros(f.SHAPE[2:])
             rows[..., 0] = (f.CASES.index(case) + (0 if case == "zero" else delay)) / 100
