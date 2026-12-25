@@ -1,10 +1,37 @@
 # Living Neural Network
 
 Can one neural network learn how different bodies move, then make good
-decisions with wiring it has never seen? The [live comparison](research/round-6/README.md)
-tests the same 4,058 weights on eleven simulated bodies. The model
-gets anonymous readings, motor commands and reward. It learns from
-generated physics and uses recent outcomes to adapt during a trial.
+decisions with wiring it has never seen? The network gets anonymous
+readings, motor commands and reward. It learns from generated physics
+and uses recent outcomes to adapt during a trial.
+
+**[Round 12](research/round-12/README.md) puts one recurrent network in control.**
+The same weights read the sensors, maintain memory, predict consequences
+and send continuous motor commands. A new measurement can change the
+command while the body is still moving. With physics pretraining and live
+practice the full-rate model beat Rank in all twelve paired training runs.
+It lost all twelve when a hidden goal reversed. In a separate study the
+same architecture practiced with changing hidden goals, then beat Rank
+after reversal in twelve of twelve runs. Frequent changes reduced ordinary
+steering and transfer to a second simulator. Fit 460 remains the installed
+default.
+
+[Watch the physics-first controller](http://127.0.0.1:8770/live.html?body=cartpole&model=r12-joint&reference=r10-rank&seed=420000&stop=1)
+· [Watch a hidden goal change](http://127.0.0.1:8770/live.html?body=hidden-slide&model=r12-changing&reference=previous&seed=460000&stop=1)
+· [All live comparisons](research/round-12/live.md)
+· [See the architecture](research/round-12/architecture.md)
+· [Review the research](research/round-12/research.md)
+
+**[Round 11](research/round-11/README.md) asks whether the model can generate its own commands.**
+All three methods offered better options on identical states. Over
+20 seconds of driving, both learned generators lost to the Rank sampler
+in all twelve training blocks. Refinement came close, with more crashes
+and falls. Fit 460 stays the live default.
+
+[Explore the results](http://127.0.0.1:8770/dashboard.html#research?group=proposals)
+· [Watch the delayed arm](http://127.0.0.1:8770/live.html?body=arm&model=r11-refine-slope&reference=r10-rank&seed=210000&delay=40&stop=1)
+· [Try eight Live 3D comparisons](research/round-11/live.md)
+· [Reproduce the evidence](research/round-11/reproduce.md)
 
 **[Round 10](research/round-10/README.md) asks when to trust recent feedback.**
 One shared ranker learned how strongly to correct the score of each

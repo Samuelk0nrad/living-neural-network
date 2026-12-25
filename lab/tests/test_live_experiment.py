@@ -7,6 +7,8 @@ import unittest
 import numpy as np
 
 from lab.continual.lifetime import STEPS
+from lab.continual.loop import live_files as loop_files
+from lab.continual.proposals import live_files as proposal_files
 from lab.continual.results import FOLDER, STATIC, read
 from lab.continual.trust import live_files as trust_files
 from lab.transfer import TICKS
@@ -14,7 +16,9 @@ from lab.watch.experiment import (
     ADAPTATION,
     ATTENTION,
     DECISIONS,
+    LOOP,
     MODELS,
+    PROPOSALS,
     TRANSFER,
     TRUST,
     Experiment,
@@ -305,13 +309,17 @@ class LiveExperimentTests(unittest.TestCase):
         json.dumps(routes, allow_nan=False)
         self.assertEqual(set(MODELS), set(routes["models"]))
         self.assertEqual(
-            # The repeat predictor is shared by Rank and Noisy without a separate demo.
-            {m.path for m in MODELS.values()} | {TRUST / cfg["base_file"] for cfg in trust_files.SPECS.values()},
+            # A common predictor and ranker can be shared by multiple live experiments.
+            {m.path for m in MODELS.values()}
+            | {TRUST / cfg["base_file"] for cfg in trust_files.SPECS.values()}
+            | {PROPOSALS / cfg[field] for cfg in proposal_files.SPECS.values() for field in ("base_file", "rank_file")},
             {p for folder in (FOLDER, TRANSFER) for p in folder.glob("*.npz")}
             | set(ATTENTION.rglob("*.npz"))
             | set(DECISIONS.rglob("*.npz"))
             | set(ADAPTATION.rglob("*.npz"))
-            | set((TRUST / "live").glob("*.npz")),
+            | set((TRUST / "live").glob("*.npz"))
+            | {LOOP / cfg["file"] for cfg in loop_files.SPECS.values()}
+            | set((PROPOSALS / "live").glob("*.npz")),
         )
         for key in MODELS:
             if key == "gpu" or MODELS[key].research_id is not None:

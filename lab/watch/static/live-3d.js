@@ -4,6 +4,7 @@ import {
   clamp,
   craneDescription,
   craneFrame,
+  hiddenDescription,
   physical,
   position,
   tankBase,
@@ -21,6 +22,7 @@ const vector = (...v) => new T.Vector3(...v);
 const presets = {
   arm: { radius: 1.04, focus: [0, 0, 0.12], direction: [1.36, -2.14, 2.4], step: 0.2, marker: 0.078 },
   tracker: { radius: 1.66, focus: [0, 0, 0], direction: [0.7, -2.1, 2.9], step: 0.25, marker: 0.13 },
+  hidden: { radius: 2, focus: [0, 0, 0.07], direction: [0, -1.7, 3.8], step: 0.25, marker: 0.13 },
   rover: { radius: 1.45, focus: [0, 0, 0.1], direction: [1.4, -2.5, 2.1], step: 0.25, marker: 0.13 },
   cartpole: { radius: 2.28, focus: [0, 0, 0.57], direction: [0.3, -4.2, 1.3], step: 0.25, marker: 0.07 },
   raw_drone: { radius: 2.55, focus: [0, 0, 1.42], direction: [0.28, -3.3, 1.06], step: 0.5, marker: 0.14 },
@@ -92,7 +94,7 @@ function board(root, kind, cfg) {
     ctx.setLineDash([0.012, 0.03]);
     ring(r * 0.5);
     ctx.setLineDash([]);
-  } else if (kind === "tracker" || kind === "quad") {
+  } else if (kind === "tracker" || kind === "quad" || kind === "hidden") {
     const bound = kind === "quad" ? 5 : 1.5;
     ctx.strokeStyle = "#9fdfdf93";
     ctx.lineWidth = 2 / unit;
@@ -399,9 +401,13 @@ export class Stage {
     release(this.world);
     if (this.describe) this.canvas.removeAttribute("aria-description");
     this.kind = physical(initial.name);
-    this.describe = { tray: trayDescription, crane: craneDescription, tanks: tankDescription, wheel: wheelDescription }[
-      this.kind
-    ];
+    this.describe = {
+      tray: trayDescription,
+      crane: craneDescription,
+      tanks: tankDescription,
+      wheel: wheelDescription,
+      hidden: hiddenDescription,
+    }[this.kind];
     // Keep the graduations at exactly the same scale on both vessels.
     const { aspect } = this.camera;
     if (this.kind === "tanks" && !this.camera.isOrthographicCamera) {
@@ -585,10 +591,12 @@ export class Stage {
     // load in Auto mode would make stationary hardware appear to move.
     const tray = this.kind === "tray";
     const swing = this.kind === "crane" || this.kind === "wheel";
-    const center = tray || swing ? vector(...this.cfg.focus) : box.getCenter(vector());
+    // Keep the frame still when the invisible reward target jumps.
+    const hidden = this.kind === "hidden";
+    const center = tray || swing || hidden ? vector(...this.cfg.focus) : box.getCenter(vector());
     const height = box.getSize(vector()).length();
     const scale = this.kind === "arm" ? 0.56 : this.kind === "rover" ? 0.41 : 0.51;
-    const extent = tray ? radius * 0.9 : Math.max(radius * scale, height * 0.55 + radius * 0.16);
+    const extent = hidden ? radius : tray ? radius * 0.9 : Math.max(radius * scale, height * 0.55 + radius * 0.16);
     const range = swing ? swingRange(this.cfg, this.camera.aspect) : (extent * 3.48) / Math.min(1, this.camera.aspect);
     // The rover can travel beyond the starting grid during an open-ended run.
     this.controls.maxDistance = Math.max(radius * 7, range * 1.25);

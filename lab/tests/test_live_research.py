@@ -13,6 +13,8 @@ from lab.continual.adaptation import live_files as adaptation_files
 from lab.continual.attention import live_files, trust
 from lab.continual.context import ContextAgent
 from lab.continual.decisions import live_files as decision_files
+from lab.continual.loop import live_files as loop_files
+from lab.continual.proposals import live_files as proposal_files
 from lab.continual.timing_check import Delay
 from lab.continual.trust import live_files as trust_files
 from lab.watch.experiment import ATTENTION, MODELS, Experiment, menu
@@ -45,9 +47,22 @@ class ResearchViewerTests(unittest.TestCase):
         self.assertEqual(routes["defaultModel"], "candidate")
         self.assertEqual(models["gpu"]["frozen"], ["adaptive", "candidate"])
         start = list(models).index("gpu") + 1
-        studies = [*trust_files.SPECS, *adaptation_files.SPECS, *live_files.SPECS, *decision_files.SPECS]
+        studies = [
+            *loop_files.SPECS,
+            *proposal_files.SPECS,
+            *trust_files.SPECS,
+            *adaptation_files.SPECS,
+            *live_files.SPECS,
+            *decision_files.SPECS,
+        ]
         self.assertEqual(list(models)[start : start + len(studies)], studies)
-        other_studies = trust_files.SPECS.keys() | adaptation_files.SPECS.keys() | decision_files.SPECS.keys()
+        other_studies = (
+            loop_files.SPECS.keys()
+            | proposal_files.SPECS.keys()
+            | trust_files.SPECS.keys()
+            | adaptation_files.SPECS.keys()
+            | decision_files.SPECS.keys()
+        )
         self.assertEqual(set(live_files.SPECS), set(PAIRS))
         self.assertEqual(len({models[key]["group"] for key in PAIRS}), 4)
         previous = {"adaptive", "candidate", "selected"}

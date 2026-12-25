@@ -89,7 +89,7 @@ async function viewer(t, reverseAt = 101) {
   const html = readFileSync(new URL("../watch/static/live.html", import.meta.url), "utf8");
   const ui = Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [id, new Element()]));
   ui.speed.value = "1";
-  ui.example.options = [...html.matchAll(/<option value="(timing\w*|latency|gpu|r(?:[789]|10)-[\w-]+)"/g)].map(
+  ui.example.options = [...html.matchAll(/<option value="(timing\w*|latency|gpu|r(?:[789]|10|11)-[\w-]+)"/g)].map(
     ([, value]) => ({
       value,
     }),
@@ -285,11 +285,11 @@ test("quick trials restart the pair and clear delay when disabled or leaving Tim
   const ui = await viewer(t);
   ui.begin();
   assert.deepEqual(
-    ui.example.options.map((o) => o.value).filter((value) => !/^r(?:[789]|10)-/.test(value)),
+    ui.example.options.map((o) => o.value).filter((value) => !/^r(?:[789]|10|11)-/.test(value)),
     ["gpu", "latency", "timing", "timingDelay"],
   );
   assert.equal(ui.example.options.find((item) => item.value === "gpu").disabled, true);
-  assert.ok(ui.example.options.filter((item) => /^r(?:[789]|10)-/.test(item.value)).every((item) => item.disabled));
+  assert.ok(ui.example.options.filter((item) => /^r(?:[789]|10|11)-/.test(item.value)).every((item) => item.disabled));
   ui.example.value = "timing";
   ui.example.onchange();
   assert.deepEqual(ui.begin(), {
@@ -573,6 +573,14 @@ test("Large 341 has a fixed-weight research trial and links only to matched comp
 
 test("Research presets use real demo requests, paired research notes, and frozen controls", async (t) => {
   const cases = [
+    ["r11-direct-select", "r10-rank", "rover", "live.md"],
+    ["r11-refine-slope", "r10-rank", "arm", "live.md"],
+    ["r11-hybrid-utility", "r10-rank", "quad", "live.md"],
+    ["r11-solo", "r10-rank", "tracker", "live.md"],
+    ["r11-hold-direct-select", "r11-direct-select", "polar", "live.md"],
+    ["r11-hold-hybrid-utility", "r11-hybrid-utility", "polar", "live.md"],
+    ["r11-release-direct-select", "r11-direct-select", "polar", "live.md"],
+    ["r11-release-hybrid-utility", "r11-hybrid-utility", "polar", "live.md"],
     ["r10-original", "r10-prior", "arm", "live.md"],
     ["r10-prior", "r10-original", "tanks", "live.md"],
     ["r10-switch-value", "r10-original", "rover", "live.md"],
@@ -609,7 +617,7 @@ test("Research presets use real demo requests, paired research notes, and frozen
   ];
   const ids = [...new Set([...cases.flatMap(([k, r]) => [k, r]), "candidate", "gpu"])];
   for (const id of ids) {
-    const research = /^r(?:[789]|10)-/.test(id);
+    const research = /^r(?:[789]|10|11)-/.test(id);
     const [, preferred, , report] = cases.find(([key]) => key === id) ?? [id, "adaptive", "", "scale.md"];
     menu.models[id] = {
       ...menu.models.variable,
@@ -633,7 +641,7 @@ test("Research presets use real demo requests, paired research notes, and frozen
   });
   const ui = await viewer(t);
   ui.begin();
-  const options = ui.example.options.filter((o) => /^r(?:[789]|10)-/.test(o.value));
+  const options = ui.example.options.filter((o) => /^r(?:[789]|10|11)-/.test(o.value));
   assert.deepEqual(
     options.map((o) => o.value),
     cases.map(([id]) => id),
@@ -648,19 +656,23 @@ test("Research presets use real demo requests, paired research notes, and frozen
       model,
       reference,
       body,
-      seed: model.startsWith("r10-")
-        ? ["r10-rank", "r10-noisy"].includes(model)
-          ? 180000
-          : 170000
-        : model.startsWith("r9-980-")
-          ? 156000
-          : model.startsWith("r9-960-")
-            ? 152000
-            : model.startsWith("r9-")
-              ? 140000
-              : report === "stages.md"
-                ? 110000
-                : 44004,
+      seed: /^r11-(hold|release)-/.test(model)
+        ? 230000
+        : model.startsWith("r11-")
+          ? 210000
+          : model.startsWith("r10-")
+            ? ["r10-rank", "r10-noisy"].includes(model)
+              ? 180000
+              : 170000
+            : model.startsWith("r9-980-")
+              ? 156000
+              : model.startsWith("r9-960-")
+                ? 152000
+                : model.startsWith("r9-")
+                  ? 140000
+                  : report === "stages.md"
+                    ? 110000
+                    : 44004,
       method: "frozen",
       ...([
         "r7-wide",
@@ -671,6 +683,12 @@ test("Research presets use real demo requests, paired research notes, and frozen
         "r8-original",
         "r9-ridge-window",
         "r9-matched-cross",
+        "r11-refine-slope",
+        "r11-solo",
+        "r11-hold-direct-select",
+        "r11-hold-hybrid-utility",
+        "r11-release-direct-select",
+        "r11-release-hybrid-utility",
         "r10-sequence-value",
         "r10-relative-direction",
         "r10-switch-win",
@@ -762,4 +780,32 @@ test("the inspector distinguishes centered ranks, two-step means and legacy sums
   assert.equal(saved.frames[0].model.scoreKind, "rank");
   assert.equal(saved.frames[0].model.rankAdjustment, 0.02);
   assert.equal(saved.frames[1].model.correctionFraction, 0.625);
+});
+
+test("the viewer identifies zero, probe and learned commands while scrubbing generated menus", async (t) => {
+  const ui = await viewer(t);
+  ui.begin({ steps: 2 });
+  ui.animate(0);
+  for (const [i, source] of ["Hybrid", "Direct"].entries()) {
+    const next = frame(i + 1, 4, 19);
+    Object.assign(next.model, { scoreKind: "rank", chosen: 10, proposalSource: source, retained: i ? 1 : 9 });
+    ui.receive(next);
+    ui.animate((i + 1) * 80);
+  }
+  for (const [i, source] of ["Hybrid", "Direct"].entries()) {
+    ui.cursor.value = String(i + 1);
+    ui.cursor.oninput();
+    assert.match(ui.selection.textContent, new RegExp("Choice 11 of 19 · " + source));
+    assert.match(ui.plans.children[0].title, /Zero/);
+    assert.match(ui.plans.children[1].title, i ? /Direct/ : /Probe/);
+    assert.match(ui.plans.children[9].title, new RegExp(source));
+    assert.match(ui.planNote.textContent, i ? /remaining 18 bars/ : /remaining 10 bars/);
+    ui.audit.onclick();
+    ui.receive({ type: "inspection", number: i + 1, proposals: Array(19).fill([0]), outcomes: Array(19).fill([0, 0]) });
+    assert.equal(ui.auditRows.children[10].children[0].textContent, "11 · " + source + " · chosen");
+  }
+  ui.save.onclick();
+  const saved = JSON.parse(await ui.download.text());
+  assert.equal(saved.frames[0].model.proposalSource, "Hybrid");
+  assert.equal(saved.frames[1].model.retained, 1);
 });

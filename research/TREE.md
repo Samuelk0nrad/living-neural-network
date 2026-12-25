@@ -7,6 +7,109 @@ What is not written here is forgotten.
 The project lead (the AI that runs the builds) keeps this file up to date: whenever a
 branch is started, parked, measured or closed, and whenever new ideas arrive.
 
+**Research principle · 22 December 2026**
+
+Aim for one learned recurrent system. No programmed reflexes, behavioral
+strategies, decision procedures for choosing movements or predefined reasoning
+modes. Give the network experience, memory, sensory input, motor outputs and a
+finite compute budget. Let it learn how to use them. When progress stalls, first
+test what keeps the existing network from learning. State the biases of the
+interface and the limits of the evidence. See [Round 12](round-12/protocol.md).
+
+**22–25 December 2026 · [Round 12](round-12/README.md) · one continuous controller**
+
+We combined steering, prediction, short-term adaptation and resource requests
+in [one recurrent cell](round-12/architecture.md). A training copy can see
+alternative outcomes. A controller receives only its own stream of observations
+and rewards. The three starting proposals and the reasons for pursuing them are
+in the [protocol](round-12/protocol.md). The [development log](round-12/development.md)
+records unsuccessful variants alongside the promising ones.
+
+On the seven main bodies, [physics followed by goal and live practice](round-12/online-design.md)
+earned mean reward +0.2570, compared with +0.0395 for Rank. It won
+every training block and lost every block after a hidden goal reversal.
+We changed what the model experiences while learning. In a fresh set of
+twelve runs, training on frequent changes earned +0.5900 after reversal
+against +0.4892 for Rank. Occasional changes preserved more ordinary
+steering performance. Both variants lost ground to visible-goal training
+in a [second simulator](round-12/external-design.md). The
+[live comparison](http://127.0.0.1:8770/live.html?body=hidden-slide&model=r12-changing&reference=previous&seed=460000&stop=1)
+repeats a goal reversal with truthful or stale feedback.
+
+The [independent review](round-12/review.md) caught a restriction in how the
+forecast handled simultaneous proposals. A linear average after a single
+private update cannot tell when one motor changes another motor's effect.
+The [two-call test](round-12/coupling-design.md) lets the same weights exchange
+that information before answering. Separate [scaling](round-12/capacity-design.md)
+and [goal](round-12/utility-design.md) experiments change what the network
+learns and the experience it gets. No trial changes the live default.
+
+The [first independent action comparison](round-12/consequence-design.md)
+found that stronger supervision improved the ordering of action pairs in
+all twelve runs. Steering did not reliably improve. We followed one choice
+for up to 1.28 seconds in [generated worlds](round-12/time-credit.md) and
+on [project bodies](round-12/lasting.md). Even the true best action for the
+next 160 milliseconds often missed a better long-term choice.
+
+The [private timing test](round-12/private-timing.md) charges for updating
+memory between measurements. Learned requests beat always using one or two
+extra calls. On four additional bodies the same weights did better with no
+extra calls in all twelve runs. The [measured response](round-12/depth-return-design.md)
+experiment trains from the effect of granting or denying those calls.
+
+The [longer-trained Mixed file](round-12/duration-fixed.md) improved steering
+but failed the goal reversal check. We tested the same starting weights with
+more frequent goal changes. [Long Changing](round-12/frequency-fixed.md)
+passed both live comparisons on fresh starts. The [warm-up](round-12/warmup-design.md)
+study tests a different question. Can delaying updates to the recurrent
+weights help the motor output use what physics training taught?
+
+Four times as much experience improved the original width on all eight
+paired sets of project bodies. [The larger controller](round-12/scaling.md)
+predicted movement better after pretraining but struggled to steer.
+Letting it [ask for readings](round-12/cadence.md) narrowed the gap.
+In [the same generated worlds](round-12/practice-length-design.md)
+it won all eight paired runs over the first 2.56 seconds, then lost
+seven of eight runs over the last ten seconds of a 20-second visit.
+[Forcing every later reading](round-12/later-readings.md) hurt it in all
+eight runs. We varied the [final training settings](round-12/refit-design.md)
+and extended [training visits](round-12/exposure-design.md) from 2.56 to 10.24 seconds
+with equal simulated steps and a separate control for how far gradients
+can travel back through the controller and the body. The next
+[lifetime test](round-12/lifetime-design.md) holds bodies and events fixed
+while varying how long the model lives with its own mistakes.
+
+**22 December 2026 · [Round 11](round-11/README.md) · generating motor commands**
+
+We kept the predictor and Rank weights fixed. Adding 108 directions
+improved the best measured option on two thirds of the main states.
+Rank captured [9.1% of the gain](round-11/headroom.md) on average.
+
+- [Direct](round-11/direct.md) and [Hybrid](round-11/hybrid.md)
+  improved the best available return on [the same decisions](round-11/decisions.md)
+  but reduced the selected return. Both lost to Rank in all twelve
+  [autonomous driving](round-11/driving.md) blocks. Optimizer steps
+  helped [Direct](round-11/direct-scale.md) in development. More unique
+  examples helped [Hybrid](round-11/hybrid-scale.md).
+- [Numerical refinement](round-11/refine.md) gained 0.00026 over Rank,
+  won six of twelve blocks and increased ordinary failures on all
+  three counted bodies. It helped most with [only eleven forecasts](round-11/budgets.md).
+  Two prediction passes have a [measurable cost](round-11/timing.md).
+- A perfect blend of the two supplied forecasts still left
+  [51.1% of the reward gap](round-11/selection.md) to the best option.
+  A more flexible scorer failed to improve autonomous driving reliably.
+  Learning from [480 ms of coasting after a command](round-11/horizon.md)
+  improved Hybrid in all twelve blocks and Direct in eleven over their
+  short targets. Both still trailed Rank on average.
+  The [cable](round-11/cable.md) and [slider](round-11/axes.md) experiments
+  separate additional motor wires from additional mechanical dimensions.
+
+**Decision.** Keep Fit 460 as the default. Keep Rank as a research comparison.
+The next open question is how to teach the shared model to anticipate
+later corrections when judging a first command.
+
+[Reproduce Round 11](round-11/reproduce.md) · [Watch the saved models](round-11/live.md) · [Audit](round-11/audit.md)
+
 **22 December 2026 · [Round 10](round-10/README.md) · learning when to use feedback**
 
 The [feedback review](external/when-to-trust-feedback.md) found that
@@ -48,13 +151,10 @@ remains the live default. Test the next data recipe against both normal
 control and recovery, including combinations of bodies and feedback
 conditions absent from training.
 
-**Open question for future work.** The current external sampler offers
-only 19 or 21 commands per decision. Good ranking cannot recover an
-action that was never proposed. Could one model generate continuous
-motor commands for unfamiliar bodies with different numbers of motors?
-One possible comparison would refine learned proposals using predicted
-consequences and compare with the current sampler at equal compute.
-This idea remains untested. No proposal method has been selected.
+**Follow-up.** The external sampler offers only 19 or 21 commands per
+decision. [Round 11](round-11/README.md) tested whether one shared
+model can generate better continuous commands for unfamiliar bodies
+with different numbers of motors.
 
 [Reproduce Round 10](round-10/reproduce.md) · [Watch the saved models](round-10/live.md) · [Compare with Fit 460](round-10/installed.md)
 

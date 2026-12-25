@@ -3,6 +3,7 @@
 import {
   craneDescription,
   craneFrame,
+  hiddenDescription,
   physical,
   position,
   tankBase,
@@ -378,7 +379,7 @@ export class FlatView {
   }
 
   setup(info) {
-    if (["tray", "crane", "tanks", "wheel"].includes(this.kind)) this.canvas.removeAttribute("aria-description");
+    if (["tray", "crane", "tanks", "wheel", "hidden"].includes(this.kind)) this.canvas.removeAttribute("aria-description");
     this.scene = info.scene;
     this.kind = physical(info.name);
     this.vertical = ["cartpole", "raw_drone", "crane", "wheel"].includes(this.kind);
@@ -432,7 +433,7 @@ export class FlatView {
       ? 2 * this.frame.halfWidth
       : kind === "tray"
         ? 2.6 * this.scene.edge
-        : { arm: 2.5, polar: 2.5, tracker: 3.75, cartpole: 5.8, raw_drone: 5.1, quad: 11.2, rover: 3.1 }[kind];
+        : { arm: 2.5, polar: 2.5, tracker: 3.75, hidden: 4, cartpole: 5.8, raw_drone: 5.1, quad: 11.2, rover: 3.1 }[kind];
     const radius = kind === "rover" ? Math.max(span, ...this.last.map((p) => 2.3 * Math.hypot(...p.pos) + 0.4)) : span;
     const scale = this.frame
       ? Math.min(w / radius, Math.max(1, h - 94) / (2 * this.frame.halfHeight))
@@ -491,6 +492,12 @@ export class FlatView {
       c.setAttribute("aria-description", craneDescription(this.last[0], this.ghost && this.last[1]));
       return crane(ctx, this, xy, unit, dot, segment);
     }
+    if (kind === "hidden") {
+      c.setAttribute("aria-description", hiddenDescription(this.last[0], this.ghost && this.last[1]));
+      ctx.strokeStyle = "#9fdfdf93";
+      ctx.lineWidth = 2 * unit;
+      ctx.strokeRect(-1.5, -1.5, 3, 3);
+    }
     if (kind === "quad") obstacles(ctx, this.scene);
     for (const i of [1, 0]) {
       if (i && !this.ghost) continue;
@@ -500,7 +507,15 @@ export class FlatView {
         white = i ? "#b7bce8" : "#e4f6fb";
       ctx.globalAlpha = i ? 0.48 : 1;
       if (this.trail) segment(this.history[i].map(xy), ink, 1.5 * unit);
-      if (kind === "arm") {
+      if (kind === "hidden") {
+        const nodes = [at, ...p.passive];
+        for (const [a, b] of this.scene.springs) segment([nodes[a], nodes[b]], white, 0.022);
+        for (const node of p.passive) {
+          dot(node, 0.145, white);
+          dot(node, 0.118, "#516474");
+        }
+        dot(at, 0.14, white);
+      } else if (kind === "arm") {
         segment([[0, 0], p.elbow, p.hand], white, 0.1);
         for (const pt of [[0, 0], p.elbow, p.hand]) {
           dot(pt, 0.075, "#182c35");

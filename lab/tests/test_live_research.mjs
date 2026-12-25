@@ -2,9 +2,20 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { modelGroups, researchDemo, researchTrials, specification } from "../watch/static/live-core.js";
+import { directReadout, modelGroups, researchDemo, researchTrials, specification } from "../watch/static/live-core.js";
 
 const groups = {
+  "Round 12 · One recurrent network": ["r12-joint", "r12-budget", "r12-value", "r12-private", "r12-skip", "r12-practiced", "r12-stream", "r12-full", "r12-single", "r12-physics", "r12-base"],
+  "Round 12 · Goal training": ["r12-parent", "r12-visible", "r12-fixed", "r12-changing", "r12-mixed"],
+  "Round 12 · Longer training": ["r12-long", "r12-long-mixed", "r12-long-changing"],
+  "Round 12 · Development pilots": ["r12-measured", "r12-prefix", "r12-ongoing", "r12-no-extra"],
+  "Round 11 · Action generation": ["r11-direct-select", "r11-refine-slope", "r11-hybrid-utility", "r11-solo"],
+  "Round 11 · Longer training targets": [
+    "r11-hold-direct-select",
+    "r11-hold-hybrid-utility",
+    "r11-release-direct-select",
+    "r11-release-hybrid-utility",
+  ],
   "Round 10 · Experimental controls": ["r10-original", "r10-prior"],
   "Round 10 · Experimental models": ["r10-switch-value", "r10-sequence-value", "r10-relative-regret"],
   "Round 10 · Experimental follow-ups": ["r10-sequence-margin", "r10-relative-direction", "r10-switch-win"],
@@ -128,7 +139,7 @@ test("the two widest quadcopter controllers distinguish elapsed time from simula
 });
 
 test("every research preset is selectable and matches its live guide", () => {
-  const guide = [7, 8, 9, 10]
+  const guide = [7, 8, 9, 10, 11, 12]
     .map((round) => readFileSync(new URL(`../../research/round-${round}/live.md`, import.meta.url), "utf8"))
     .join("\n");
   const links = new Map(
@@ -141,6 +152,13 @@ test("every research preset is selectable and matches its live guide", () => {
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r8-")).length, 9);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r9-")).length, 7);
   assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r10-")).length, 10);
+  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r11-")).length, 8);
+  assert.equal(Object.keys(researchTrials).filter((key) => key.startsWith("r12-")).length, 23);
+  assert.equal(researchDemo(menu, trial({ model: "r12-stream", reference: "r10-rank" })).href, "dashboard.html#notes?file=round-12/live.md");
+  assert.equal(
+    researchDemo(menu, trial({ model: "r11-solo", reference: "r10-rank" })).href,
+    "dashboard.html#notes?file=round-11/live.md",
+  );
   for (const [model, reference] of [
     ["r10-relative-regret", "r10-original"],
     ["r10-noisy", "r10-rank"],
@@ -164,4 +182,30 @@ test("every research preset is selectable and matches its live guide", () => {
     assert.equal(params.get("stop"), "1");
     assert.deepEqual(specification(menu, params), { model, seed: 44004, ...options, method: "frozen" });
   }
+});
+
+test("direct readouts distinguish single, held and updated outputs and disclose the prediction target", () => {
+  const single = directReadout({action:[0.5,-0.6],calls:1});
+  assert.match(single.commands,/Sent \+0.50 \/ −0.60/);
+  assert.doesNotMatch(single.summary,/chance/);
+  const step={firstAction:[0.25],action:[0.5],calls:2,requestChance:0.33,winChance:0.51};
+  const update=directReadout(step);
+  assert.match(update.summary,/33%.*51%.*random.*40 ms/);
+  assert.match(update.commands,/First \+0.25 · Then \+0.50/);
+  assert.match(directReadout({...step,fullRate:true}).summary,/Every update is granted/);
+  assert.match(directReadout({...step,calls:1}).selection,/Held/);
+  const paths = { ...step, calls: 5, maxDepth: 2, continuous: true,
+    pathBefore: [2,0,1], pathAfter:[1,0,0], pathPredictions:[0.02,-0.5,0.5] };
+  const projected = directReadout(paths);
+  assert.match(projected.selection, /Updated at 40 ms · 4 projections/);
+  assert.deepEqual(projected.paths, [
+    ["1","+0.020","2","1"], ["2","−0.500","0","0"], ["3","+0.500","1","0"],
+  ]);
+  assert.doesNotMatch(projected.summary, /requesting/);
+  assert.equal(directReadout({ ...paths, continuous: false }).paths[0][3], "—");
+  const memory=directReadout({...step,calls:5,privateLimit:2,privateCalls:[2,1]})
+  assert.match(memory.selection,/2 then 1/)
+  assert.match(memory.summary,/no new readings/)
+  assert.doesNotMatch(memory.summary,/chance|predict|undefined|NaN/)
+  assert.match(directReadout({...step,privateLimit:0,privateCalls:[0,0]}).summary,/disabled/)
 });

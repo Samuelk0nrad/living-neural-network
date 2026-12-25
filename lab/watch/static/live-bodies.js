@@ -221,6 +221,31 @@ function tracker(root, m) {
   return (p) => root.position.set(...p.puck, 0);
 }
 
+function hiddenGoal(root, m, scene) {
+  const drive = tracker(group(root), m);
+  const passive = scene.passive.map(() => {
+    const node = group(root);
+    cylinder(node, m.steel, 0.145, 0.09, 0, 0, 0.055);
+    hoop(node, m.white, 0.11, 0.006, 0, 0, 0.103);
+    return node;
+  });
+  const links = scene.springs.map(() => cylinder(root, m.white, 0.012, 1));
+  const up = v(0, 0, 1);
+  return (pose) => {
+    drive(pose);
+    passive.forEach((node, i) => node.position.set(...pose.passive[i], 0));
+    const points = [pose.puck, ...pose.passive];
+    links.forEach((rod, i) => {
+      const [a, b] = scene.springs[i];
+      const start = v(...points[a], 0.06);
+      const axis = v(...points[b], 0.06).sub(start);
+      rod.position.copy(start).addScaledVector(axis, 0.5);
+      rod.scale.z = axis.length();
+      rod.quaternion.setFromUnitVectors(up, axis.normalize());
+    });
+  };
+}
+
 // Keep the sphere, goal and trail in the local frame of their own tray.
 export function orientTray(object, p) {
   const [pitch, roll] = p.angles;
@@ -581,6 +606,7 @@ export function buildBody(parent, name, scene, ghost = false) {
   if (kind === "polar") return polar(root, m, scene.reach, ghost);
   if (kind === "rover") return rover(root, m, ghost, scene.track);
   if (kind === "tracker") return tracker(root, m);
+  if (kind === "hidden") return hiddenGoal(root, m, scene);
   if (kind === "tray") return tray(root, m, ghost, scene);
   if (kind === "crane") return crane(root, m, ghost, scene);
   if (kind === "wheel") return reactionWheel(root, m, ghost, scene);

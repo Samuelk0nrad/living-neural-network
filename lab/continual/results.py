@@ -440,6 +440,8 @@ def aggregate():
         "decision": read("decision"),
         "planning_decision": decision_example.current(),
         "research": research(),
+        "loop": json.loads((FOLDER.with_name("round-12") / "data/dashboard.json").read_text()),
+        "proposals": json.loads((FOLDER.with_name("round-11") / "data/dashboard.json").read_text()),
         "trust": json.loads((FOLDER.with_name("round-10") / "data/dashboard.json").read_text()),
         "centered_decision": read("centered-decision"),
         "wire_decision": read("wire-decision"),

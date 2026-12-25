@@ -20,6 +20,7 @@ import { mountRover, roverPlot, roverState } from "./study-rover.js";
 import { illustration } from "./study-figure.js";
 import { markdown } from "./markdown.js";
 import { researchTrials } from "./live-core.js";
+import { loopPage, moveLoopMarker, moveWire, wirePage } from "./study-loop.js";
 
 let snapshot = null;
 const repository = "https://github.com/Samuelk0nrad/living-neural-network";
@@ -498,9 +499,13 @@ function overviewSet(data, filter) {
 }
 function overview(data, filter) {
   const panel = overviewSet(data, filter);
-  const spotlight = data.trust
-    ? `<a class="trust-link" href="#research?group=trust"><span>Round 10</span>When should feedback change a decision? ${icon("arrow")}</a>`
-    : "";
+  const spotlight = data.loop?.post
+    ? `<a class="trust-link" href="#research?group=loop"><span>Round 12</span>Can one network learn to act and predict? ${icon("arrow")}</a>`
+    : data.proposals
+    ? `<a class="trust-link" href="#research?group=proposals"><span>Round 11</span>Can the model invent better motor commands? ${icon("arrow")}</a>`
+    : data.trust
+      ? `<a class="trust-link" href="#research?group=trust"><span>Round 10</span>When should feedback change a decision? ${icon("arrow")}</a>`
+      : "";
   if (Object.hasOwn(experiments, panel)) return transferView(data[panel], filter, panel, spotlight);
   const names = panel === "lab" ? labBodies : generated;
   const body = valid(filter.body, names, names[0]);
@@ -712,7 +717,7 @@ function roverPage(replay, f, controls) {
     </article>`;
 }
 
-const examples = {
+const earlierExamples = {
   planning: "Two steps",
   phases: "Training phases",
   alternatives: "21 alternatives",
@@ -722,8 +727,14 @@ const examples = {
   life: "One lifetime",
   rover: "Rover replay",
 };
-function modelExample(filter) {
-  return valid(filter.memory, Object.keys(examples), "planning");
+function modelExamples(data) {
+  return data.loop?.decision ? { loop: "One network", ...earlierExamples } : earlierExamples;
+}
+function modelExample(filter, data) {
+  const ranked = Number(filter.rank);
+  const olderLink = Number.isInteger(ranked) && ranked >= 0 && ranked < data.planning_decision?.forecasts.length;
+  const defaultMode = data.loop?.decision && !olderLink ? "loop" : "planning";
+  return valid(filter.memory, Object.keys(modelExamples(data)), defaultMode);
 }
 const momentName = (body) =>
   ({ arm: "Reaching arm", tanks: "Connected tanks", tracker: "Tracker", rover: "Rover" })[body];
@@ -850,7 +861,15 @@ function alternativePage(d, f, controls) {
 }
 
 function modelPage(data, f) {
-  const mode = modelExample(f);
+  const mode = modelExample(f, data);
+  const examples = modelExamples(data);
+  if (mode === "loop") {
+    const toolbar = `<div class="toolbar wire-modes">${tabs("Model example", "memory", examples, mode)}</div>`;
+    return wirePage(data.loop.decision, f, toolbar, {
+      count, figureHead, footnote, link, liveLink, num, section, select, table, valid,
+      comparisons: data.loop.post && data.loop.utility ? "research?group=loop&topic=goals" : "notes?file=round-12/results.md",
+    });
+  }
   if (mode === "phases") {
     const pool = f.pool === "new" ? "new" : "same";
     const timing = f.timing === "late" ? "late" : "now";
@@ -1697,6 +1716,8 @@ const freshStudy = (title, study, text, reference = "control") => ({
 });
 
 const researchViews = {
+  loop: { title: "Round 12 · One recurrent network", round: 12 },
+  proposals: { title: "Round 11 · Generating motor commands", round: 11 },
   trust: { title: "Round 10 · When to trust feedback", round: 10 },
   adaptationConfirm: {
     title: "Round 9 · Learning from recent rewards",
@@ -1982,6 +2003,8 @@ function researchDemo(group, first, ref, delay, rows) {
 function researchGroups(data) {
   const keys = Object.keys(data.research.groups);
   if (data.trust) keys.unshift("trust");
+  if (data.proposals) keys.unshift("proposals");
+  if (data.loop?.post) keys.unshift("loop");
   return keys;
 }
 
@@ -1990,7 +2013,7 @@ function studyGroup(data, group) {
   return valid(
     group,
     keys,
-    ["trust", "adaptationConfirm", "menuConfirm", "files"].find((k) => keys.includes(k)),
+    ["loop", "proposals", "trust", "adaptationConfirm", "menuConfirm", "files"].find((k) => keys.includes(k)),
   );
 }
 
@@ -2445,6 +2468,203 @@ function trustPage(data, f, picker) {
     </aside>`;
 }
 
+function proposalIntervals(study, first) {
+  const options = study.primary.includes(first) ? study.primary : [...study.primary, first];
+  const extent = Math.max(
+    ...options.flatMap((id) => {
+      const { gain, low, high } = study.methods[id].main;
+      return [Math.abs(gain), Math.abs(low), Math.abs(high)];
+    }),
+    0.0001,
+  );
+  const x = (n) => 50 + (46 * n) / extent;
+  const lines = options
+    .map((key) => {
+      const {
+        label,
+        main: { low, high, gain },
+      } = study.methods[key];
+      return `<a class="proposal-interval" href="#research?group=proposals&amp;first=${esc(key)}" ${key === first ? 'aria-current="true"' : ""}>
+      <strong>${esc(label)}</strong>
+      <span class="proposal-axis" aria-hidden="true">
+        <i style="left:${x(low)}%;width:${x(high) - x(low)}%"></i>
+        <b style="left:${x(gain)}%"></b>
+      </span>
+      <span class="number">${num(gain, 5)}<small>${num(low, 5)} to ${num(high, 5)}</small></span>
+    </a>`;
+    })
+    .join("");
+  return `<div class="proposal-intervals" role="group" aria-label="Change in 20-second reward from Rank with paired 95% intervals">${lines}</div>`;
+}
+
+function proposalMeasures(study, row) {
+  const rank = study.methods.baseline;
+  function line(label, a, b, digits = 5, lower = false) {
+    const value = a - b;
+    const good = lower ? -value : value;
+    const mood = Number(Math.abs(value).toFixed(digits)) === 0 ? "" : good > 0 ? "up" : "down";
+    const format = (v) => (digits ? num(v, digits, false) : count(v));
+    return `<tr><th scope="row">${label}</th><td>${format(a)}</td><td>${format(b)}</td><td class="${mood}">${num(value, digits)}</td></tr>`;
+  }
+  const group = (title, hint) =>
+    `<tr class="trust-group"><th scope="rowgroup" colspan="4">${title} <span>${hint}</span></th></tr>`;
+  return `<table class="trust-measures" aria-label="Selected method and Rank on the same starts">
+    <thead><tr><th scope="col">Measure</th><th scope="col">${esc(row.label)}</th><th scope="col">Rank</th><th scope="col">Change</th></tr></thead>
+    <tbody>
+      ${group("Same starting state", "Reward over 160 ms")}
+      ${line("Best available", row.best, rank.best, 6)}
+      ${line("Actually picked", row.picked, rank.picked, 6)}
+      ${group("Each model steers", "Reward over 20 seconds unless stated")}
+      ${line("Both main delays", row.score, rank.score)}
+      ${line("Ordinary motors", row.measurements.main, rank.measurements.main)}
+      ${line("40 ms delay", row.measurements.delayed, rank.measurements.delayed)}
+      ${line("60 ms delay", row.measurements.long, rank.measurements.long)}
+      ${line("Hidden delay · final 10 s", row.measurements.change, rank.measurements.change)}
+      ${line("Four transfer bodies", row.measurements.transfer_both, rank.measurements.transfer_both)}
+      ${line("Cable · 64 commands", row.cable, rank.cable)}
+      ${group("Crashes and falls", "Ordinary motors · lower is better")}
+      ${line("Drone", row.failures.raw_drone, rank.failures.raw_drone, 0, true)}
+      ${line("Cart and pole", row.failures.cartpole, rank.failures.cartpole, 0, true)}
+      ${line("Quadcopter", row.failures.quad, rank.failures.quad, 0, true)}
+    </tbody>
+  </table>`;
+}
+
+function proposalFollowups(study, key) {
+  const rank = study.methods.baseline;
+  const method = study.methods[key];
+  if (!method.primary) return "";
+  const budgets = [
+    study.budgets["eleven-baseline"],
+    study.budgets["eleven-" + key],
+    ...[rank, method].map((row) => ({
+      label: row.label + " · 20",
+      score: { mean: row.score },
+      cpu: row.timing.p50,
+    })),
+    study.budgets.wide40,
+    study.budgets.wide128,
+  ];
+  const versions = ["baseline", key, "rescore-" + key, "hold-" + key, "release-" + key]
+    .map((name) => study.followup[name])
+    .filter(Boolean);
+  const examples = ["hold", "release"]
+    .map((kind) => {
+      const model = "r11-" + kind + "-" + key;
+      const plan = researchTrials[model];
+      return plan ? liveLink({ model, ...plan, stop: 1 }, "Watch " + kind + " vs original") : "";
+    })
+    .join("");
+  const release = study.followup["release-" + key];
+  const comparison = release
+    ? `Release beat the original ${esc(method.label)} in ${release.matched.positive} of ${study.fits} blocks. It beat Rank in ${release.score.positive}.`
+    : "The residual scorer can move beyond both original forecasts. Here it also changes the initial probe scores.";
+  return `<div class="feature trust-results">
+    <article class="panel">
+      <h2>Does a larger search pay off?</h2>
+      <p class="dek">Each row uses the same starts. The number beside the method is the average count of forecasts per decision.</p>
+      <table class="trust-measures" aria-label="Reward and controller time by forecast count">
+        <thead><tr><th scope="col">Method</th><th scope="col">Reward</th><th scope="col">vs Rank 20</th><th scope="col">CPU ms</th></tr></thead>
+        <tbody>${budgets.map((r) => `<tr><th scope="row">${esc(r.label)}</th><td>${num(r.score.mean, 5, false)}</td><td>${num(r.score.mean - rank.score, 5)}</td><td>${num(r.cpu, 2, false)}</td></tr>`).join("")}</tbody>
+      </table>
+      ${footnote("Median controller time on one CPU thread. Refinement and Hybrid make two passes. The four transfer bodies are reported separately.")}
+      <div class="more-notes">${link("notes?file=round-11/budgets.md", "See body results and crashes")}</div>
+    </article>
+    <article class="panel">
+      <h2>What happened on new starts?</h2>
+      <p class="dek">The same networks drove from 96 new starting conditions. Residual changes the scoring rule.${versions.length > 3 ? " Hold and Release train the generator on outcomes after 640 ms." : ""}</p>
+      <table class="trust-measures" aria-label="Reward on new starts relative to Rank">
+        <thead><tr><th scope="col">Method</th><th scope="col">Reward</th><th scope="col">vs Rank</th><th scope="col">Wins</th></tr></thead>
+        <tbody>${versions.map((r, i) => `<tr><th scope="row">${esc(r.label)}</th><td>${num(r.score.mean, 5, false)}</td><td>${i ? num(r.score.gain, 5) : "—"}</td><td>${i ? r.score.positive + "/" + study.fits : "—"}</td></tr>`).join("")}</tbody>
+      </table>
+      <p>${comparison}</p>
+      ${footnote("Wins count training blocks with a higher mean than Rank on these same new starts. Each model scored 20 options per decision on average.")}
+      <div class="more-notes">${examples}${link("notes?file=round-11/horizon.md", "See changes in motor use")}</div>
+    </article>
+  </div>`;
+}
+
+function proposalsPage(data, f, picker) {
+  const study = data.proposals;
+  const names = Object.fromEntries(
+    entries(study.methods)
+      .filter(([k]) => k !== "baseline")
+      .map(([k, v]) => [k, v.label]),
+  );
+  const first = valid(f.first, Object.keys(names), "refine-slope");
+  const row = study.methods[first],
+    rank = study.methods.baseline;
+  const model = "r11-" + first;
+  const trial = researchTrials[model];
+  const live = row.live && trial ? liveLink({ model, ...trial, stop: 1 }, "Watch " + row.label + " vs Rank") : "";
+  const matched = study.budgets["eleven-" + first];
+  const statsByBody = entries(study.bodies).map(([k, title]) => ({
+    title,
+    value: row.body[k],
+    text: num(row.body[k], 4),
+  }));
+  const links = [
+    ["README", "All findings"],
+    ["driving", "Driving results"],
+    ["selection", "Ranking limits"],
+    ["budgets", "Planning cost"],
+    ["horizon", "Longer training targets"],
+    ["axes", "Independent axes"],
+    ["live", "Live 3D guide"],
+  ];
+  const checks = !row.primary
+    ? "This is a diagnostic control."
+    : row.eligible
+      ? "Passed the comparison with Rank."
+      : "Did not pass the driving criteria.";
+  const short =
+    row.best > rank.best && row.picked < rank.picked
+      ? "The menu contained better commands, but Rank chose worse ones on average."
+      : "Compare the best command in each menu with the command the model actually picked.";
+  return `${section("Can the model invent better motor commands?", "Three methods propose new actions. The same learned ranker chooses which one to send to the motors.")}
+    <div class="toolbar research-tools trust-tools">${picker}${select("first", "Method", names, first)}</div>
+    <div class="feature trust-results">
+      <article class="panel">
+        ${figureHead("Did the new actions improve control?", openData("Save this test"))}
+        <p class="dek"><strong>None of the three methods passed.</strong> Refinement was closest to Rank. The two trained generators scored lower across all ${study.fits} fits.</p>
+        ${proposalIntervals(study, first)}
+        ${footnote("Each dot shows the average reward change over 20 seconds. The line shows the paired 95% interval. Right of center is better than Rank. Select a row to inspect it.")}
+      </article>
+      <aside class="panel trust-outcome">
+        <h2>${esc(row.label)} vs Rank</h2>
+        <p>${esc(row.about)}</p>
+        <p><strong>${row.main.positive} of ${study.fits} fits improved.</strong> ${checks}</p>
+        <p>${num(100 * row.saturated, 1, false)}% of the extra motor coordinates were near full strength. Rank’s usual draws reached that level ${num(100 * rank.saturated, 1, false)}% of the time.</p>
+        ${live ? `<div class="more-notes">${live}</div>` : ""}
+        ${footnote("Fit 460 remains the live default. Rank is the baseline for this experiment.")}
+      </aside>
+    </div>
+    <div class="feature trust-results">
+      <article class="panel">
+        ${figureHead("Offering a command vs choosing it")}
+        <p class="dek">${short}</p>
+        ${proposalMeasures(study, row)}
+        ${footnote(`The first two rows cover ${count(study.decisions)} decisions on seven bodies. Each method then drove on ${study.starts} starts per body and timing. A body can restart more than once in a visit.`)}
+      </article>
+      <aside class="panel trust-outcome">
+        <h2>Where did it help?</h2>
+        <p>Change from Rank at 0 and 40 ms, with both delays weighted equally. The last four bodies test transfer.</p>
+        ${bars(statsByBody, { label: "Change in driving reward by body" })}
+        <h3>How fast did it decide?</h3>
+        <p>The controller’s 99th percentile was ${num(row.timing.p99, 2, false)} ms on one CPU thread after the training jobs finished. ${row.timing.misses} of ${count(row.timing.n)} decisions exceeded 80 ms. Under load, ${row.busy.misses} exceeded it.</p>
+        ${matched ? `<p>With 11 options per decision, ${esc(row.label)} scored ${num(matched.matched.gain, 5)} relative to Rank with the same budget.</p>` : ""}
+        <div class="more-notes">${link("notes?file=round-11/timing.md", "See timing details")}</div>
+      </aside>
+    </div>
+    ${proposalFollowups(study, first)}
+    <aside class="explain"><h2>What limits the model’s choices?</h2>
+      <p>On a separate set of decisions we offered Rank 108 extra commands. It captured ${num((100 * study.headroom.gained[2]) / study.headroom.options[2], 1, false)}% of the improvement available. The next tests changed the scoring rule and trained the generators on longer consequences.</p>
+      <div class="more-notes">${links
+        .filter(([k]) => study.notes.includes("round-11/" + k + ".md"))
+        .map(([k, title]) => link("notes?file=round-11/" + k + ".md", title))
+        .join("")}</div></aside>`;
+}
+
 function researchPage(data, f) {
   const { groups, bodies: labels } = data.research;
   const group = studyGroup(data, f.group);
@@ -2454,6 +2674,10 @@ function researchPage(data, f) {
     Object.fromEntries(researchGroups(data).map((k) => [k, researchViews[k].title])),
     group,
   );
+  if (group === "loop") return loopPage(data.loop, f, picker, {
+    bars,bodies,count,delta,esc,figureHead,footnote,link,liveLink,num,openData,researchTrials,section,select,stats,table,tabs,valid
+  });
+  if (group === "proposals") return proposalsPage(data, f, picker);
   if (group === "trust") return trustPage(data, f, picker);
   const { rows, starts, candidate, reference, eligible } = groups[group];
   const view = { first: candidate ?? Object.keys(rows)[0], reference, ...researchViews[group] },
@@ -2593,6 +2817,161 @@ function researchPage(data, f) {
 }
 
 const notePath = (file) => (file.includes("/") ? file : "round-5/" + file);
+const loopNotes = {
+  "round-12/README.md": "Round 12 · One recurrent network",
+  "round-12/live.md": "Watch one network act in the simulator",
+  "round-12/architecture.md": "How the shared network works",
+  "round-12/results.md": "Every independent training run",
+  "round-12/installed.md": "Scores for the exact files in the viewer",
+  "round-12/installed-design.md": "Testing the saved controllers on new starts",
+  "round-12/external.md": "Transfer to fourteen MuJoCo tasks",
+  "round-12/external-design.md": "Testing another simulator with no retraining",
+  "round-12/crossed-design.md": "Give every model the same 48 new starts",
+  "round-12/response-design.md": "Change the reward message and preserve the score",
+  "round-12/feedback-design.md": "Learning from different kinds of feedback",
+  "round-12/feedback.md": "Does varied feedback help transfer?",
+  "round-12/unseen-design.md": "A test on larger unfamiliar bodies",
+  "round-12/unseen.md": "Transfer to six tasks with more sensors and motors",
+  "round-12/equal-design.md": "Match training updates after live practice",
+  "round-12/diagnostics.md": "Self-estimation, memory and elapsed time",
+  "round-12/development.md": "What we tried and why",
+  "round-12/measurements.md": "Pilot results and training schedules",
+  "round-12/motor-noise-design.md": "How often should a motor get a new random input?",
+  "round-12/motor-noise.md": "Separating motor identity from continuous noise",
+  "round-12/numerics-design.md": "Trace the first difference between identical motors",
+  "round-12/numerics.md": "How arithmetic changes the path of a drone",
+  "round-12/prediction-design.md": "How to test private predictions",
+  "round-12/private-design.md": "Can another pass help with no new evidence?",
+  "round-12/preference-design.md": "When preferences change without a cue",
+  "round-12/utility-design.md": "Test changing goals on twelve new networks",
+  "round-12/volatility-design.md": "Teach different patterns of change",
+  "round-12/volatility.md": "How quickly does the model forget a goal?",
+  "round-12/purposes.md": "Same physics, five purposes",
+  "round-12/purposes-design.md": "Change only what behavior receives reward",
+  "round-12/effect-design.md": "Estimate what an action changes after motor delay",
+  "round-12/interference.md": "Do forecasting and control pull the weights in different directions?",
+  "round-12/actor.md": "Do predicted and real outcomes teach the same movement?",
+  "round-12/actor-design.md": "Compare two ways to update one motor command",
+  "round-12/time-credit.md": "Short and long rewards in generated practice",
+  "round-12/temporal.md": "Learning how far to predict",
+  "round-12/temporal-design.md": "Let later steering choose a prediction horizon",
+  "round-12/time-credit-design.md": "How long to follow a practice command",
+  "round-12/lasting.md": "Can the best quick move hurt later?",
+  "round-12/lasting-design.md": "Observe the same action for another second",
+  "round-12/teaching.md": "How later steering changes prediction practice",
+  "round-12/teaching-design.md": "Learn the emphasis of three prediction objectives",
+  "round-12/direction-design.md": "Would a small change in motor force help?",
+  "round-12/slope-design.md": "Using a prediction to teach the same controller",
+  "round-12/capacity-design.md": "More experience, more weights or continued forecast practice?",
+  "round-12/cadence-design.md": "Testing the larger model with its learned timing",
+  "round-12/cadence.md": "Choosing when to take a second reading",
+  "round-12/refit-design.md": "Change the learning rate and delivery of readings",
+  "round-12/refit.md": "Can different training settings help the wider controller?",
+  "round-12/practice-length-design.md": "Continuing the original training worlds",
+  "round-12/practice-length.md": "How does performance change during a life?",
+  "round-12/later-readings.md": "Would more observations help later in life?",
+  "round-12/exposure-design.md": "How to vary training duration and credit separately",
+  "round-12/exposure.md": "Long visits and learning across time",
+  "round-12/lifetime-design.md": "How to vary lifetime while matching experience",
+  "round-12/lifetime.md": "From 2.56 seconds of practice to 11 minutes of control",
+  "round-12/history-design.md": "How to isolate the effect of older memory",
+  "round-12/history.md": "What happens when older memory is removed?",
+  "round-12/continuity-design.md": "Separate physical practice from recurrent memory",
+  "round-12/continuity.md": "Which kinds of continuity help?",
+  "round-12/duration-design.md": "Combine longer training with changing goals",
+  "round-12/duration.md": "What longer training does for adaptation",
+  "round-12/duration-fixed-design.md": "Test the longer-trained files on 96 new starts",
+  "round-12/duration-fixed.md": "Long Mixed in the live comparison",
+  "round-12/duration-transfer-design.md": "Test longer practice on two sets of unfamiliar tasks",
+  "round-12/duration-transfer.md": "Does longer practice help in another simulator?",
+  "round-12/frequency-design.md": "Increase the share of hidden goal changes",
+  "round-12/frequency.md": "How the frequency of changes affects control",
+  "round-12/frequency-fixed-design.md": "Test the Long Changing file on 96 new starts",
+  "round-12/frequency-fixed.md": "Long Changing in the live comparison",
+  "round-12/frequency-transfer-design.md": "Test more frequent changes on unfamiliar tasks",
+  "round-12/frequency-transfer.md": "Do more frequent changes help in another simulator?",
+  "round-12/stability-design.md": "Count failures separately from reward",
+  "round-12/stability.md": "Which bodies lose control more often?",
+  "round-12/warmup-design.md": "Train the motor output before changing the recurrent weights",
+  "round-12/warm-measurements.md": "Check retention during and after warm-up",
+  "round-12/warmup.md": "Does protecting the recurrent weights improve control?",
+  "round-12/warm-transfer-design.md": "Test motor warm-up on unfamiliar tasks",
+  "round-12/warm-transfer.md": "Transfer after motor warm-up",
+  "round-12/scaling.md": "Scaling results over eight training runs",
+  "round-12/decisions.md": "Do better estimates lead to better actions?",
+  "round-12/coupling-design.md": "When one motor changes what another should do",
+  "round-12/interaction-design.md": "Measuring interactions in the simulator",
+  "round-12/interactions.md": "Learning how motors work together",
+  "round-12/credit-design.md": "Let prediction errors reach earlier memories",
+  "round-12/credit.md": "How earlier memory writes affect action choice",
+  "round-12/order-design.md": "Teach the model to rank actions",
+  "round-12/order.md": "What better action rankings change",
+  "round-12/wiring-design.md": "Flip the motors and match the observation history",
+  "round-12/wiring.md": "What the network remembers about its motors",
+  "round-12/correction-design.md": "Learn from alternatives close to the chosen command",
+  "round-12/corrections.md": "Do motor corrections improve control?",
+  "round-12/selection.md": "Choosing the training recipes for independent testing",
+  "round-12/consequence-design.md": "Compare action effects, joint learning and scale",
+  "round-12/consequences.md": "Do action predictions help across training runs?",
+  "round-12/assessment.md": "Does the controller recognize its own errors?",
+  "round-12/assessment-design.md": "Check confidence on the question each network learned",
+  "round-12/shortlist.md": "What happens to the best two actions?",
+  "round-12/shortlist-design.md": "Separate mistakes in the shortlist and final choice",
+  "round-12/breadth-design.md": "How to test every subset of possible commands",
+  "round-12/breadth.md": "Does considering more alternatives pay?",
+  "round-12/followthrough-design.md": "Give the same weights more time and test recovery",
+  "round-12/followthrough.md": "Extra processing, new information and recovery",
+  "round-12/allocation-design.md": "Measuring the value of another reading",
+  "round-12/request-design.md": "Intervene on one request at a time",
+  "round-12/between-design.md": "Change memory between measurements",
+  "round-12/between.md": "What an extra update does before the next reading",
+  "round-12/spare-design.md": "Learn how much spare time to use",
+  "round-12/spare.md": "Where the network spends its time",
+  "round-12/spare-exchange-design.md": "Match spending per visit and at each moment",
+  "round-12/spare-exchange.md": "What happens when the same calls are reassigned?",
+  "round-12/private-timing-design.md": "Test private memory updates across twelve new runs",
+  "round-12/private-timing.md": "When extra memory updates help",
+  "round-12/silent-value.md": "What one extra memory update is worth",
+  "round-12/silent-value-design.md": "Change the number of updates at one instant",
+  "round-12/depth-audit.md": "Did training value a memory update correctly?",
+  "round-12/depth-audit-design.md": "Compare a gradient with the actual consequences",
+  "round-12/depth-return.md": "Does learning from measured outcomes help?",
+  "round-12/depth-return-design.md": "Use the cost and benefit of a memory update",
+  "round-12/reproduce.md": "Reproduce Round 12",
+  "round-12/research.md": "What other labs found about recurrence and planning",
+  "round-12/protocol.md": "Three proposals for shared computation",
+  "round-12/confirmation.md": "Comparing direct control with Rank",
+  "round-12/pretraining-design.md": "Measuring the effect of physics pretraining",
+  "round-12/online-design.md": "Combining both training stages",
+  "round-12/review.md": "Independent review and corrections",
+};
+const proposalNotes = {
+  "round-11/README.md": "Round 11 · Can the model invent better motor commands?",
+  "round-11/driving.md": "How the proposals performed over 20 seconds",
+  "round-11/decisions.md": "Better actions and worse choices",
+  "round-11/live.md": "Watch the eight new live comparisons",
+  "round-11/headroom.md": "How much does the sampler leave out?",
+  "round-11/research.md": "What researchers learned about proposing actions",
+  "round-11/direct.md": "Generate actions from recent history",
+  "round-11/direct-scale.md": "Scale direct generation",
+  "round-11/refine.md": "Refine commands using predictions",
+  "round-11/hybrid.md": "Learn a search update from nine probes",
+  "round-11/hybrid-scale.md": "Scale the hybrid generator",
+  "round-11/cable.md": "Feedback and motor count on a cable",
+  "round-11/axes.md": "Independent axes and recovery after reversal",
+  "round-11/selection.md": "Which commands can the ranker choose?",
+  "round-11/budgets.md": "Try fewer or more commands",
+  "round-11/timing.md": "Timing on one CPU thread",
+  "round-11/horizon.md": "What if training looks further ahead?",
+  "round-11/audit.md": "Round 11 data and verification",
+  "round-11/protocol.md": "Design of the main driving study",
+  "round-11/nominations.md": "Which proposals entered the main test?",
+  "round-11/cable-plan.md": "Design of the cable experiment",
+  "round-11/selection-plan.md": "Design of the ranking follow-up",
+  "round-11/budget-plan.md": "Design of the planning cost tests",
+  "round-11/horizon-plan.md": "Design of the longer training targets",
+  "round-11/reproduce.md": "Reproduce Round 11",
+};
 const trustNotes = {
   "round-10/README.md": "Round 10 · When should feedback change a decision?",
   "round-10/decisions.md": "Reward missed on identical commands",
@@ -2625,6 +3004,8 @@ const trustNotes = {
   "round-10/reproduce.md": "Reproduce Round 10",
 };
 export const notes = {
+  ...loopNotes,
+  ...proposalNotes,
   ...trustNotes,
   "round-9/README.md": "Round 9 · Where reward learning helped and failed",
   "round-9/decisions.md": "Reward missed on the same commands",
@@ -2870,11 +3251,33 @@ export const notes = {
   "meta.md": "Learning speed during a life",
 };
 export function availableNotes(data) {
-  const available = new Set(data.trust?.notes);
-  return Object.fromEntries(entries(notes).filter(([file]) => !Object.hasOwn(trustNotes, file) || available.has(file)));
+  const available = new Set([...(data.loop?.notes ?? []), ...(data.proposals?.notes ?? []), ...(data.trust?.notes ?? [])]);
+  return Object.fromEntries(
+    entries(notes).filter(
+      ([file]) => !(Object.hasOwn(loopNotes, file) || Object.hasOwn(trustNotes, file) || Object.hasOwn(proposalNotes, file)) || available.has(file),
+    ),
+  );
 }
 
 function designFor(file) {
+  if (Object.hasOwn(loopNotes, file)) {
+    const key = file.slice("round-12/".length, -3);
+    const other = { scaling:"capacity", interactions:"interaction", consequences:"consequence", corrections:"correction", decisions:"effect" };
+    const paired = "round-12/" + (other[key] ?? key) + "-design.md";
+    return Object.hasOwn(loopNotes, paired) ? paired : "round-12/protocol.md";
+  }
+  if (Object.hasOwn(proposalNotes, file)) {
+    for (const [prefix, design] of [
+      ["cable", "cable"],
+      ["selection", "selection"],
+      ["budget", "budget"],
+      ["timing", "budget"],
+      ["horizon", "horizon"],
+    ]) {
+      if (file.startsWith("round-11/" + prefix)) return "round-11/" + design + "-plan.md";
+    }
+    return "round-11/protocol.md";
+  }
   if (Object.hasOwn(trustNotes, file)) {
     if (file.includes("stress")) return "round-10/stress-design.md";
     if (file.includes("replication")) return "round-10/replication-plan.md";
@@ -2957,14 +3360,17 @@ export function render(data, hash) {
   const files = page === "notes" ? Object.keys(availableNotes(data)) : [];
   const note = valid(filters.file, files, files[0]);
   const round = page === "research" ? researchViews[studyGroup(data, filters.group)].round : null;
+  const model = page === "model" && modelExample(filters, data);
+  const loop = model === "loop" || round === 12 || (page === "notes" && Object.hasOwn(loopNotes, note));
+  const proposals = round === 11 || (page === "notes" && Object.hasOwn(proposalNotes, note));
   const trust = round === 10 || (page === "notes" && Object.hasOwn(trustNotes, note));
   const rewards =
-    (page === "model" && modelExample(filters) === "alternatives" && rewardExample(data.research, filters)) ||
+    (model === "alternatives" && rewardExample(data.research, filters)) ||
     round === 9 ||
     (page === "notes" && note.startsWith("round-9/"));
   const decisions =
     round === 8 ||
-    (page === "model" && ["phases", "alternatives"].includes(modelExample(filters))) ||
+    ["phases", "alternatives"].includes(model) ||
     (page === "notes" && note.startsWith("round-8/"));
   const research =
     page === "research" ||
@@ -2972,9 +3378,9 @@ export function render(data, hash) {
     (page === "notes" && note.startsWith("round-7/"));
   const latest =
     (page === "overview" && Object.hasOwn(experiments, overviewSet(data, filters))) ||
-    (page === "model" && modelExample(filters) === "planning") ||
+    model === "planning" ||
     (page === "notes" && note.startsWith("round-6/"));
-  return `<div class="eyebrow"><span>Round ${trust ? 10 : rewards ? 9 : decisions ? 8 : research ? 7 : latest ? 6 : 5}</span><span class="slash">/</span><span>${pages[page]}</span><span class="scope">${scope}</span></div>${renderers[page](data, filters)}`;
+  return `<div class="eyebrow"><span>Round ${loop ? 12 : proposals ? 11 : trust ? 10 : rewards ? 9 : decisions ? 8 : research ? 7 : latest ? 6 : 5}</span><span class="slash">/</span><span>${pages[page]}</span><span class="scope">${scope}</span></div>${renderers[page](data, filters)}`;
 }
 
 export function noteHref(href, file = "README.md") {
@@ -3074,10 +3480,13 @@ export function downloadData(data, hash) {
   const { page, filters: f } = parseRoute(hash);
   if (page === "research") {
     const group = studyGroup(data, f.group);
+    if (group === "loop") return data.loop;
+    if (group === "proposals") return data.proposals;
     return group === "trust" ? data.trust : { bodies: data.research.bodies, ...data.research.groups[group] };
   }
   if (page === "experiments") return Object.hasOwn(data.studies, f.study) ? data.studies[f.study] : data.studies;
-  if (page === "model" && modelExample(f) === "planning") return data.planning_decision;
+  if (page === "model" && modelExample(f, data) === "loop") return data.loop.decision;
+  if (page === "model" && modelExample(f, data) === "planning") return data.planning_decision;
   if (page === "model" && f.memory === "phases")
     return downloadData(data, "#research?group=" + (f.pool === "new" ? "reuseConfirm" : "stagesConfirm"));
   if (page === "model" && f.memory === "alternatives") return rewardExample(data.research, f) || data.research.example;
@@ -3162,6 +3571,8 @@ function start(data) {
     )
       params.set("set", overviewSet(data, filters));
     if (key === "memory") {
+      params.delete("packet");
+      params.delete("motor");
       params.delete("rank");
       params.delete("state");
       params.delete("visit");
@@ -3183,7 +3594,8 @@ function start(data) {
     if (key === "group") {
       params.delete("first");
       params.delete("ref");
-      if (value === "trust") params.delete("timing");
+      params.delete("topic");
+      if (["trust","proposals","loop"].includes(value)) params.delete("timing");
     }
     if (key === "swap") {
       params.set("first", value);
@@ -3256,10 +3668,24 @@ function start(data) {
       menu.focus();
     }
   });
+  function inspectPacket(control) {
+    const packet = moveWire(data.loop.decision, control, { num, table, footnote });
+    const params = new URLSearchParams(parseRoute(location.hash).filters);
+    params.set("packet", String(packet));
+    try {
+      window.history.replaceState(null, "", "#model?" + params);
+    } catch {
+      // Some local file viewers prevent replacing the address of an offline page.
+    }
+  }
   content.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
-    if (button.dataset.jump) {
+    if (button.dataset.wire) {
+      const control = document.getElementById("wire-clock");
+      control.value = button.dataset.wire;
+      inspectPacket(control);
+    } else if (button.dataset.jump) {
       const { current, index } = timelineVisit(data.timeline, parseRoute(location.hash).filters);
       change("step", String(1 + jumpToEvent(current, index, button.dataset.jump)), button);
     } else if (button.dataset.choice) change(button.dataset.choice, button.dataset.value, button);
@@ -3270,6 +3696,8 @@ function start(data) {
     } else if (button.id === "retry") draw();
   });
   content.addEventListener("input", (e) => {
+    if (e.target.id === "wire-clock") return inspectPacket(e.target);
+    if (e.target.id === "loop-clock") return moveLoopMarker(e.target);
     if (e.target.id !== "step") return;
     const { current, n } = timelineVisit(data.timeline, parseRoute(location.hash).filters);
     const i = Number(e.target.value) - 1;

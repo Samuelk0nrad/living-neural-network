@@ -22,6 +22,55 @@
               <option value="gpu">Large 341 vs Adaptive 341 · rover</option>
               <option value="adaptive">Adaptive 341 vs fit 460 · rover</option>
             </optgroup>
+            <optgroup label="Round 12 · One recurrent network">
+              <option value="r12-joint">Physics + live practice vs Rank · cart and pole</option>
+              <option value="r12-budget">Learned timing vs every reading · delayed telescoping arm</option>
+              <option value="r12-value">Value of a reading vs learned timing · delayed arm</option>
+              <option value="r12-private">Extra memory updates vs none · cart and pole</option>
+              <option value="r12-skip">No extra updates vs learned requests · delayed arm</option>
+              <option value="r12-practiced">Direct vs physics with live practice · rover</option>
+              <option value="r12-stream">Stream vs Rank · delayed rover</option>
+              <option value="r12-full">Full rate vs Stream · cart and pole</option>
+              <option value="r12-single">Single pass vs Rank · telescoping arm</option>
+              <option value="r12-physics">Physics first vs Direct training · tracker</option>
+              <option value="r12-base">Direct training vs Single pass · arm</option>
+            </optgroup>
+            <optgroup label="Round 12 · Hidden goal changes at 10 s">
+              <option value="hiddenGoal">Changing vs visible goals · slider</option>
+              <option value="oldFeedback">Fresh vs old feedback · same weights</option>
+              <option value="longFeedback">Longer + 20% changes · fresh vs old feedback</option>
+              <option value="frequentFeedback">60% vs 20% changes · both pucks collide</option>
+            </optgroup>
+            <optgroup label="Round 12 · Goal training on ordinary bodies">
+              <option value="r12-parent">Before goal variation vs Rank · telescoping arm</option>
+              <option value="r12-visible">Visible goals vs before · delayed tracker</option>
+              <option value="r12-fixed">Hidden vs visible goals · rover</option>
+              <option value="r12-changing">Changing vs visible goals · cart and pole</option>
+              <option value="r12-mixed">Occasional vs frequent changes · delayed arm</option>
+            </optgroup>
+            <optgroup label="Round 12 · Longer training">
+              <option value="r12-long">Four times the practice · cart and pole</option>
+              <option value="r12-long-mixed">After goal practice · delayed arm</option>
+              <option value="r12-long-changing">60% vs 20% changes · rover</option>
+            </optgroup>
+            <optgroup label="Round 12 · Development pilots">
+              <option value="r12-measured">Practice when to update · telescoping arm</option>
+              <option value="r12-prefix">Project after the first command · delayed rover</option>
+              <option value="r12-ongoing">Projections on vs off · cart and pole</option>
+              <option value="r12-no-extra">Projections off vs on · delayed arm</option>
+            </optgroup>
+            <optgroup label="Round 11 · Action generation">
+              <option value="r11-direct-select">Direct vs Rank · rover</option>
+              <option value="r11-refine-slope">Refinement vs Rank · delayed arm</option>
+              <option value="r11-hybrid-utility">Hybrid vs Rank · quadcopter</option>
+              <option value="r11-solo">Direct alone vs Rank · delayed tracker</option>
+            </optgroup>
+            <optgroup label="Round 11 · Longer training targets">
+              <option value="r11-hold-direct-select">Direct · hold vs original · delayed telescoping arm</option>
+              <option value="r11-hold-hybrid-utility">Hybrid · hold vs original · delayed telescoping arm</option>
+              <option value="r11-release-direct-select">Direct · release vs original · delayed telescoping arm</option>
+              <option value="r11-release-hybrid-utility">Hybrid · release vs original · delayed telescoping arm</option>
+            </optgroup>
             <optgroup label="Round 10 · Experimental controls">
               <option value="r10-original">Original vs prior · reaching arm</option>
               <option value="r10-prior">Prior vs original · connected tanks</option>
@@ -320,10 +369,11 @@
                 <dd id="prediction">—</dd>
               </div>
               <div>
-                <dt>Actual reward</dt>
+                <dt id="actualLabel">Actual reward</dt>
                 <dd id="reward">—</dd>
               </div>
             </dl>
+            <p id="firstOutcome" hidden></p>
             <button type="button" id="audit" disabled>
               <i data-icon="chart"></i><span id="auditLabel">Check other commands</span>
             </button>
@@ -361,7 +411,7 @@
       </section>
       <div class="summary">
         <span id="task"></span><span id="setupInfo"></span>
-        <label><input id="pauseEnd" type="checkbox" /> Pause at round end</label>
+        <label id="pauseOption"><input id="pauseEnd" type="checkbox" /> Pause at round end</label>
       </div>
       <p id="trialStudy" hidden><span id="trialFinding"></span> <a id="trialLink">See the full study ↗</a></p>
       <section class="inspect" aria-label="Trial details">
@@ -391,6 +441,13 @@
             </div>
             <p id="planNote"></p>
             <div id="plans" aria-label="Total predicted reward for each proposed command"></div>
+            <table id="projectionTable" hidden>
+              <caption>Predicted reward and extra updates in each 40 ms window</caption>
+              <thead>
+                <tr><th>Path</th><th>Forecast</th><th>0–40 ms</th><th>40–80 ms</th></tr>
+              </thead>
+              <tbody id="projectionRows"></tbody>
+            </table>
             <p id="rewardMix" hidden></p>
             <p id="memoryNote"></p>
           </section>

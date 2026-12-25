@@ -2330,3 +2330,354 @@ button.choice-row[aria-pressed="true"] {
     font-size: 0.78rem;
   }
 }
+
+.proposal-intervals {
+  margin-block: 20px;
+}
+.proposal-interval {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(64px, 1.6fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  color: var(--ink);
+  text-decoration: none;
+  padding: 10px 12px;
+  border-block-end: 1px solid var(--rule);
+}
+.proposal-interval strong {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.proposal-interval:hover,
+.proposal-interval[aria-current] {
+  background: var(--green-soft);
+  border-radius: 8px;
+}
+.proposal-interval .number {
+  text-align: right;
+  font: 600 0.94rem var(--mono);
+  white-space: normal;
+}
+.proposal-interval small {
+  display: block;
+  color: var(--muted);
+  font: 0.74rem/1.5 var(--font);
+}
+.proposal-axis {
+  position: relative;
+  display: block;
+  height: 36px;
+  background: linear-gradient(
+    to right,
+    transparent calc(50% - 0.5px),
+    var(--muted) calc(50% - 0.5px),
+    var(--muted) calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+}
+.proposal-axis::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px solid var(--line);
+}
+.proposal-axis i,
+.proposal-axis b {
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  background: var(--green);
+  transform: translateY(-50%);
+  border-radius: 4px;
+}
+.proposal-axis b {
+  width: 12px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+}
+@media (max-width: 720px) {
+  .proposal-interval {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    gap: 2px 6px;
+  }
+  .proposal-axis {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    height: 24px;
+  }
+}
+
+.loop-tools {
+  justify-content: start;
+}
+.loop-tools .button {
+  margin-left: auto;
+}
+.loop-topics,
+.loop-feature,
+.loop-panel {
+  margin-bottom: 20px;
+}
+.loop-panel h2,
+.loop-feature :is(h2,h3) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.loop-feature .bar-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.loop-feature h3 {
+  margin-top: 20px;
+}
+.loop-topics .segments {
+  width: fit-content;
+}
+.loop-topics button {
+  flex: auto;
+}
+.loop-guide {
+  padding: 8px 0 20px;
+  justify-content: start;
+}
+@media (max-width: 640px) {
+  .loop-tools > label,
+  .loop-tools select {
+    min-width: 0;
+    max-width: 100%;
+    flex: auto;
+  }
+  .loop-tools .button {
+    margin-left: 0;
+  }
+}
+
+.loop-trace {
+  padding: 16px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.loop-readings,
+.loop-axis {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+}
+.loop-readings {
+  padding-bottom: 12px;
+}
+.loop-readings b,
+.loop-readings strong {
+  color: var(--ink);
+  font: 600 13px/1.5 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.loop-readings span::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 18px;
+  margin-right: 5px;
+  border-top: 3px solid var(--green);
+}
+.loop-readings span:last-child::before {
+  border-top: 2px dashed var(--amber);
+}
+.loop-plot,
+.loop-axis {
+  margin-left: 26px;
+  position: relative;
+}
+.loop-plot {
+  border-block: 1px solid var(--line);
+}
+.loop-plot svg {
+  display: block;
+  width: 100%;
+  height: clamp(148px, 20vw, 212px);
+}
+.loop-life .loop-plot,
+.loop-life .loop-axis {
+  margin-left: 52px;
+}
+.loop-life .loop-scale {
+  font: 12px/1.3 var(--mono);
+}
+.loop-search .loop-readings span:nth-of-type(2)::before {
+  border-top: 2px dotted var(--ink);
+}
+.loop-search .loop-plot,
+.loop-search .loop-axis {
+  margin-left: 5.3rem;
+  margin-right: 0.4rem;
+}
+.loop-search .loop-axis {
+  flex-wrap: nowrap;
+  gap: 0;
+  font-variant-numeric: tabular-nums;
+}
+.loop-search .loop-scale {
+  font: 12px/1.3 var(--mono);
+}
+.loop-panel details summary {
+  cursor: pointer;
+  color: var(--green);
+  font-size: 0.9rem;
+}
+.loop-scale,
+.loop-marker {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+}
+.loop-scale {
+  right: calc(100% + 6px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: end;
+}
+.loop-marker {
+  width: 1px;
+  background: var(--ink);
+}
+.loop-axis {
+  padding-top: 6px;
+  justify-content: space-between;
+  font-size: 12px;
+  gap: 2px;
+}
+#loop-clock,
+#wire-clock {
+  margin: 0 0 0 18px;
+  width: calc(100% - 10px);
+  min-width: 0;
+  height: 36px;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+.wire-modes .segments,
+.wire-tools {
+  flex-wrap: wrap;
+}
+.wire-modes .segments button {
+  flex: auto;
+}
+.wire-view .loop-plot svg {
+  height: 142px;
+}
+.wire-view .wire-tools {
+  margin: 4px 0 16px;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.wire-tools .picker {
+  margin-left: auto;
+}
+.wire-why {
+  margin-bottom: 16px;
+  max-width: 70ch;
+}
+.wire-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+.wire-side {
+  min-width: 0;
+  padding: clamp(12px, 2vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.wire-side h3 {
+  color: var(--green);
+  margin-bottom: 10px;
+}
+.wire-side:last-child h3 {
+  color: var(--amber);
+}
+.wire-side dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  gap: 8px;
+  font-size: 13px;
+}
+.wire-side dt {
+  color: var(--muted);
+}
+.wire-side dd {
+  flex: 1 1 50%;
+  min-width: 0;
+  text-align: right;
+  font: 500 13px/1.6 var(--mono);
+}
+.wire-meter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.wire-meter div {
+  flex: 1;
+  max-width: 220px;
+  height: 8px;
+  position: relative;
+  background: var(--rule);
+  border-radius: 2px;
+}
+.wire-meter b {
+  font-weight: 500;
+  min-width: 6ch;
+}
+.wire-meter i {
+  position: absolute;
+  height: 100%;
+  background: var(--green);
+}
+.wire-meter.prior i {
+  background: var(--amber);
+}
+.wire-meter div::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  height: 14px;
+  width: 1px;
+  background: var(--muted);
+}
+.wire-explain {
+  margin-top: 24px;
+}
+.wire-explain h3 {
+  margin-bottom: 6px;
+}
+.wire-formula {
+  font: 500 14px/1.6 var(--mono);
+  background: var(--green-soft);
+  padding: 12px;
+  margin: 12px 0;
+  color: var(--green);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .wire-tools .picker {
+    margin-left: 0;
+  }
+  .wire-view .wire-tools > * {
+    flex: 1 1 125px;
+    justify-content: center;
+    text-align: center;
+  }
+  .wire-view .panel-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

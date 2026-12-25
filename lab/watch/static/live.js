@@ -5,7 +5,10 @@ import {
   clock,
   modelGroups,
   researchDemo,
+  directReadout,
   researchTrials,
+  bodyOptions,
+  referenceOptions,
   specification,
   setMotorDelay,
   physical,
@@ -51,6 +54,7 @@ const tasks = {
   polar: "Move the sliding tip along the rotating boom to the target.",
   arm: "Reach the orange target with the tip of the arm.",
   tracker: "Keep the puck on the moving target.",
+  hidden: "The orange goal moves after 10 s. Only the reward reveals the change.",
   rover: "Drive the axle midpoint to the target.",
   cartpole: "Keep the pole upright and the cart near the center.",
   raw_drone: "Stay airborne and reach the target using two raw rotors.",
@@ -101,6 +105,10 @@ const experiments = {
   ...Object.fromEntries(
     Object.entries(researchTrials).map(([model, trial]) => [model, { model, seed: 44004, stop: 1, ...trial }]),
   ),
+  hiddenGoal: { body: "hidden-slide", model: "r12-changing", reference: "r12-visible", seed: 460000, stop: 1 },
+  oldFeedback: { body: "hidden-slide", model: "r12-changing", reference: "previous", seed: 460000, stop: 1 },
+  frequentFeedback: { body: "hidden-contact", model: "r12-long-changing", reference: "r12-long-mixed", seed: 1120005, stop: 1 },
+  longFeedback: { body: "hidden-slide", model: "r12-long-mixed", reference: "previous", seed: 1090000, stop: 1 },
   wheel: { body: "wheel", model: "effect", reference: "original480", seed: 60000, stop: 1 },
   gpu: { body: "rover", model: "gpu", reference: "adaptive", seed: 95000, stop: 1 },
   adaptive: { body: "rover", model: "adaptive", reference: "candidate", seed: 66000, stop: 1 },
@@ -156,6 +164,8 @@ function replaceUrl() {
 }
 const modeText = () => (config.method === "slow" ? "Updating weights" : "Fixed weights");
 const comparisonName = () => menu.controls[config.reference] || menu.models[config.reference].label;
+const hiddenGoal = () => physical(config.body) === "hidden";
+const timedChange = () => config.onset || config.body === "tanks" || hiddenGoal();
 
 function studyFor(id, model) {
   if (id === "gpu" || config.reference === "gpu")
@@ -289,9 +299,9 @@ function studyLink(study) {
 
 function delayOptions() {
   const model = menu.models[config.model];
-  el("delayOption").hidden = !model.timing || Boolean(model.latency);
+  el("delayOption").hidden = hiddenGoal() || !model.timing || Boolean(model.latency);
   el("delay").checked = !model.latency && config.delay === 40;
-  el("latencyOption").hidden = !model.latency;
+  el("latencyOption").hidden = hiddenGoal() || !model.latency;
   el("motorDelay").value = config.onset ? "change" : String(config.delay ?? 0);
 }
 
@@ -301,7 +311,7 @@ function showStudy() {
   el("trialStudy").hidden = !demo && !study;
   if (demo || study) {
     show("trialFinding", demo?.text ?? findings[study]);
-    show("trialLink", demo ? "Open training study ↗" : "See the full study ↗");
+    show("trialLink", hiddenGoal() ? "Compare all runs ↗" : demo ? "Open training study ↗" : "See the full study ↗");
     el("trialLink").href = demo?.href ?? studyLink(study);
   }
 }
@@ -310,8 +320,9 @@ function fillOptions() {
   const m = menu.models[config.model];
   const research = m.research || menu.models[config.reference]?.research;
   choices("model", Object.keys(menu.models), config.model);
-  choices("body", m.bodies, config.body);
-  choices("reference", m[config.method], config.reference, m.research ? m.frozen[0] : undefined);
+  choices("body", bodyOptions(m), config.body);
+  const refs = referenceOptions(m, config.body, config.method);
+  choices("reference", refs, config.reference, m.research ? refs[0] : undefined);
   el("seed").value = config.seed;
   el("learn").checked = config.method === "slow";
   el("learn").disabled = Boolean(research) || !m.slow?.length;
@@ -330,6 +341,7 @@ function fillOptions() {
   showStudy();
   el("example").disabled = false;
   el("example").value = "";
+  el("pauseOption").hidden = hiddenGoal();
   el("pauseEnd").checked = savedParams.get("stop") === "1";
   for (const opt of el("example").options) {
     const trial = experiments[opt.value];
@@ -337,8 +349,8 @@ function fillOptions() {
       const model = menu.models[trial.model];
       opt.disabled =
         !model ||
-        !model[trial.method || "frozen"].includes(trial.reference || "neutral") ||
-        !model.bodies.includes(trial.body);
+        !bodyOptions(model).includes(trial.body) ||
+        !referenceOptions(model, trial.body, trial.method || "frozen").includes(trial.reference || "neutral");
     }
   }
   replaceUrl();
@@ -355,7 +367,7 @@ function buttonState() {
   el("scrub").hidden = !ready || playing || !frames.length;
   el("cursor").disabled = !!run?.waiting;
   el("latest").disabled = !reviewing;
-  el("audit").disabled = !ready || !frames.some((f) => !f.model.explore) || (!playing && !!run?.waiting);
+  el("audit").disabled = !ready || !frames.some((f) => f.model.chosen != null) || (!playing && !!run?.waiting);
   show("auditLabel", playing ? "Pause & check other commands" : "Check other commands");
   if (reviewing) {
     el("step").disabled = !ready;
@@ -461,8 +473,8 @@ function prepareChart() {
   // is first known at the right edge, as is the corresponding ghost reward.
   const x = (i) => 23 + ((w - 29) * i) / menu.steps;
   const y = (v) => 9 + ((h - 36) * (1 - v)) / 2;
-  // Both the tank target swap and the optional delay begin once in the first round.
-  if ((config.onset || config.body === "tanks") && !frames[0]?.visit) {
+  // Target and delay changes occur only once in the first round.
+  if (timedChange() && !frames[0]?.visit) {
     const change = x(((config.onset ?? 10) * 1000) / decisionMs());
     ctx.save();
     ctx.fillStyle = "#d3923314";
@@ -534,7 +546,14 @@ function instruments(info) {
   );
   show("sensorsLabel", info.sensors + " inputs");
   const offset = config.model === "switch";
-  el("forecast").hidden = offset;
+  const model = menu.models[config.model];
+  const direct = model.kind === "loop";
+  el("forecast").hidden = offset || (direct && !model.online);
+  el("audit").hidden = direct;
+  el("firstOutcome").hidden = true;
+  show("actualLabel", hiddenGoal() ? "Feedback at 40 ms" : model.online ? "Actual · 40 ms" : "Actual reward");
+  show("choicesLabel", direct ? "Motor output" : "Action selection");
+  el("plans").setAttribute("aria-label", direct ? "Motor commands in time order" : "Total predicted reward for each proposed command");
   el("rewardMix").hidden = true;
   show(
     "wiresNote",
@@ -552,6 +571,11 @@ function instruments(info) {
         ? menu.models[config.model].description || menu.models[config.model].info
         : "Only the model’s memory changes. Its pretrained weights stay fixed.",
   );
+}
+
+function proposalLabel(model, index) {
+  if (!model.proposalSource) return "";
+  return " · " + (index === 0 ? "Zero" : index < model.retained ? "Probe" : model.proposalSource);
 }
 
 function updateDetails(f) {
@@ -586,6 +610,24 @@ function updateDetails(f) {
     }
   }
   const chart = el("plans");
+  el("projectionTable").hidden = !m.pathBefore;
+  if (m.direct) {
+    const output = directReadout(m);
+    show("selection", output.selection);
+    show("planNote", output.summary);
+    show("plans", output.commands);
+    if (output.paths) {
+      const body = el("projectionRows");
+      for (const [i, values] of output.paths.entries()) {
+        const row = body.rows[i] || body.insertRow();
+        for (const [j, value] of values.entries()) {
+          const cell = row.cells[j] || row.insertCell();
+          cell.textContent = value;
+        }
+      }
+    }
+    return;
+  }
   if (m.explore || !m.scores) {
     show("selection", m.explore ? "Exploring" : "Goal supplied");
     show(
@@ -597,7 +639,7 @@ function updateDetails(f) {
     show("plans", m.explore ? "No candidate comparison on this step." : m.count + " candidate commands");
     return;
   }
-  show("selection", `Choice ${m.chosen + 1} of ${m.count}`);
+  show("selection", `Choice ${m.chosen + 1} of ${m.count}${proposalLabel(m, m.chosen)}`);
   const ranks = m.adjusted || m.scores;
   const unit = m.adjusted
     ? "adjusted rank score"
@@ -616,6 +658,12 @@ function updateDetails(f) {
   } else if (m.scoreKind === "mean") {
     note = `Each bar shows the mean predicted reward over two commands (${2 * decisionMs()} ms). The model chose the highest mean.`;
   }
+  if (m.proposalSource) {
+    const kept = m.retained === 1 ? "zero" : "zero and eight probe commands";
+    note =
+      `The first ${m.retained === 1 ? "bar shows" : "nine bars show"} ${kept}. ${m.proposalSource} proposals fill the remaining ${m.count - m.retained} bars. ` +
+      note;
+  }
   show("planNote", note);
   if (chart.children.length !== m.count) {
     chart.replaceChildren(
@@ -631,7 +679,7 @@ function updateDetails(f) {
   ranks.forEach((v, i) => {
     const node = chart.children[i];
     node.className = i === m.chosen ? "selected" : "";
-    node.title = `Command ${i + 1} · ${signed(v, 5)} ${unit}`;
+    node.title = `Command ${i + 1}${proposalLabel(m, i)} · ${signed(v, 5)} ${unit}`;
     node.firstChild.style.height = `${hi === lo ? 100 : (100 * (v - lo)) / (hi - lo)}%`;
   });
 }
@@ -641,7 +689,9 @@ function updateHistory() {
   show("historyTitle", tour ? "Circuit visits" : "Completed rounds");
   show(
     "historyNote",
-    tour
+    hiddenGoal()
+      ? "The experiment ends after 20 seconds. Run again to start fresh with the same wiring and target."
+      : tour
       ? "Each visit lasts 20 seconds. The learner continues across bodies. When it returns to a body, the simulation picks up where it left off."
       : "The same simulation and memory continue across 20-second rounds. The table keeps the most recent 30. Changing the setup starts a fresh run.",
   );
@@ -666,7 +716,11 @@ function pose(primary, control, tick) {
   elapsedTicks = tick;
   stage.setPose(primary, control);
   show("elapsed", clock((tick * menu.tickMs) / 1000));
-  if (config.delay) {
+  if (hiddenGoal()) {
+    const pending = tick * menu.tickMs <= 10000;
+    el("delayBadge").dataset.state = pending ? "pending" : "active";
+    show("delayBadge", pending ? "Goal moves at 10 s" : "Goal moved · reward only");
+  } else if (config.delay) {
     // Tick 500 is the last ordinary measurement. Scrubbing uses this same
     // clock, rather than the time of the latest packet received.
     const pending = config.onset && tick * menu.tickMs <= config.onset * 1000;
@@ -684,7 +738,7 @@ function pose(primary, control, tick) {
     show("reached", primary.reached + " vs " + control.reached);
     mapView();
   }
-  show("distance", balance ? status.toFixed(1) + "°" : status.toFixed(3) + " m");
+  show("distance", balance ? status.toFixed(1) + "°" : status.toFixed(3) + (hiddenGoal() ? "" : " m"));
   el("fallen").hidden = !primary.down;
 }
 
@@ -713,7 +767,7 @@ function result(f, fromHistory = false) {
   show("round", label + (f.altered ? " · modified" : ""));
   show("modelMean", signed(a.mean, 3));
   show("controlMean", signed(b.mean, 3));
-  if (config.onset || scene.name === "tanks") {
+  if (timedChange()) {
     const end = ((f.visit + 1) * menu.steps * decisionMs()) / 1000;
     show("lateHeading", `Mean reward · ${end - 10}–${end} s`);
     show("modelLate", signed(a.late, 3));
@@ -724,10 +778,12 @@ function result(f, fromHistory = false) {
   show("compared", "Mean reward difference");
   show("progress", f.step + " / " + menu.steps);
   show("crashes", `${a.crashes} vs ${b.crashes}`);
-  show("reward", signed(a.reward, 3));
-  show("predictionLabel", a.scoreKind === "rank" ? "Base forecast" : "Predicted reward");
-  show("prediction", signed(a.prediction, 3));
-  show("decisionMode", a.explore ? "Exploring" : a.count + " proposals");
+  show("reward", signed(a.firstReward ?? a.reward, 3));
+  el("firstOutcome").hidden = !a.firstAction;
+  if (a.firstAction) show("firstOutcome", "Full 80 ms reward " + signed(a.reward, 3) + " · " + directReadout(a).selection);
+  show("predictionLabel", a.privateCalls ? "Private updates" : a.firstAction ? "Predicted · 40 ms" : a.scoreKind === "rank" ? "Base forecast" : "Predicted reward");
+  show("prediction", a.privateCalls ? a.privateCalls.join(" + ") : signed(a.prediction, 3));
+  show("decisionMode", a.privateCalls ? a.calls + " calls" : a.direct ? (a.pathBefore ? a.calls + " rounds" : a.calls === 2 ? "Two updates" : "One update") : a.explore ? "Exploring" : a.count + " proposals");
   el("reversal").hidden = !f.reversed;
   a.action.forEach((value, i) => {
     const motor = el("motors").children[i],
@@ -766,15 +822,24 @@ function timingLabels() {
       neutral: "The comparison sends zero on every wire. This can still produce thrust or motion.",
       random: "The comparison sends random commands without planning.",
       frozen: "The comparison starts from the same checkpoint and never updates its weights. Its memory still changes.",
+      previous: "The ghost runs the same weights and receives feedback for the old goal. Both scores use the actual goal.",
     }[config.reference] ||
     (reference?.research
       ? `${comparisonName()} · ${reference.parameters.toLocaleString("en-US")} fixed weights. ${reference.description || reference.info}`
       : `${comparisonName()} starts with the same body and wiring. Both runs use the same weight update setting.`);
-  const alignment =
-    ms === other
+  const alignment = hiddenGoal()
+    ? "Every 20 ms tick counts toward the score. Each controller receives only its command’s final reward." +
+      (config.reference === "r10-rank"
+        ? " Rank acts every 80 ms. The recurrent network acts every 40 ms."
+        : " Both act every 40 ms.")
+    : model.online || reference?.online
+    ? "Both scores cover 80 ms. The streaming controller can update its motors halfway through."
+    : ms === other
       ? `Both runs choose a command every ${ms} ms.`
       : `The comparison chooses every ${other} ms. Both rewards cover the same ${ms} ms interval, which can include parts of two comparison commands.`;
-  const planning = model.immediate
+  const planning = model.kind === "loop"
+    ? model.info
+    : model.immediate
     ? `The model plans all ${menu.steps} commands.`
     : `Each round has ${menu.steps} decisions. The run starts with eight random moves and about 15% exploration after that.`;
   const delay = config.onset
@@ -783,13 +848,16 @@ function timingLabels() {
       ? ` Both bodies receive commands ${config.delay} ms after the controllers send them.`
       : "";
   const tour = menu.tours[config.body];
-  const next = tour
+  const next = hiddenGoal()
+    ? "The hidden target changes once at 10 s. This experiment ends at 20 s."
+    : tour
     ? `The circuit stops after ${tour.length} visits.`
     : "The next round continues with the same body and memory.";
   show("comparisonInfo", `${comparison} ${alignment}${delay}`);
   show(
     "protocol",
-    `Seed ${config.seed} · ${menu.ticks} ticks of ${menu.tickMs} ms per command · ${1000 / ms} decisions per second. ${planning} ${next}`,
+    model.kind === "loop" ? `Seed ${config.seed} · ${menu.steps} intervals of ${ms} ms per round. ${planning} ${next}` :
+      `Seed ${config.seed} · ${menu.ticks} ticks of ${menu.tickMs} ms per command · ${1000 / ms} decisions per second. ${planning} ${next}`,
   );
   show("guideCadence", `One step advances the model by ${ms} ms.`);
   const choices = model.timing ? model.description || model.info || planning : planning;
@@ -808,8 +876,8 @@ function beginScene(info) {
   const model = menu.models[config.model];
   setMotorDelay(config, model, info.delay, info.onset);
   delayOptions();
-  el("delayBadge").hidden = !config.delay;
-  el("lateScores").hidden = !config.onset && info.name !== "tanks";
+  el("delayBadge").hidden = !config.delay && !hiddenGoal();
+  el("lateScores").hidden = !timedChange();
   show("lateHeading", "Mean reward · 10–20 s");
   show("modelLate", "—");
   show("controlLate", "—");
@@ -828,7 +896,7 @@ function beginScene(info) {
   show("task", tasks[kind]);
   show(
     "setupInfo",
-    `${info.parameters.toLocaleString("en-US")} weights · ${modeText()} · ${info.sensors} sensors · ${info.motors} motor${info.motors === 1 ? "" : "s"} · ${decisionMs()} ms per command`,
+    `${info.parameters.toLocaleString("en-US")} weights · ${modeText()} · ${info.sensors} sensors · ${info.motors} motor${info.motors === 1 ? "" : "s"} · ${decisionMs()} ms per ${menu.models[config.model].online ? "interval" : "command"}`,
   );
   show(
     "weights",
@@ -838,7 +906,15 @@ function beginScene(info) {
     "taskInfo",
     tasks[kind] +
       " " +
-      (kind === "quad"
+      (kind === "hidden"
+        ? "Five shuffled sensor wires and the last reward reach the network. The marker is for the viewer only. " +
+          ({
+            "hidden-slide": "The puck slides under forces from three motors.",
+            "hidden-contact": "A second puck can knock the driven puck away.",
+            "hidden-lattice": "The connecting lines show springs between moving masses.",
+            "hidden-rotors": "The puck’s two coordinates represent coupled angles.",
+          })[info.name]
+        : kind === "quad"
         ? "The quad flies in a three-dimensional room. When the targets differ, the ghost’s target is violet."
         : kind === "wheel"
           ? "The pivot is passive. Spinning the wheel one way pushes the arm the other way. The simulation continues if the arm falls."
@@ -861,7 +937,7 @@ function beginScene(info) {
           ? "Combined level error"
           : "Distance to target",
   );
-  show("targetKey", ["cartpole", "wheel"].includes(kind) ? "Upright" : "Target");
+  show("targetKey", hiddenGoal() ? "Hidden goal" : ["cartpole", "wheel"].includes(kind) ? "Upright" : "Target");
   show("crashLabel", kind === "cartpole" ? "Falls · model vs comparison" : "Crashes · model vs comparison");
   el("arrivals").hidden = kind !== "quad";
   el("resets").hidden = !["raw_drone", "cartpole", "quad"].includes(kind);
@@ -904,6 +980,7 @@ function begin(ws, info) {
     show(id, "—");
   show("predictionLabel", "Predicted reward");
   show("plans", "Waiting for the first command.");
+  el("projectionTable").hidden = true;
   show("planNote", "");
   show("decisionMode", "Waiting");
   show("progress", "0 / " + menu.steps);
@@ -1097,7 +1174,7 @@ for (const button of document.querySelectorAll("[data-panel]"))
   };
 el("save").onclick = () => {
   if (!frames.length) return;
-  const comparison = config.reference === "frozen" ? config.model : config.reference;
+  const comparison = ["frozen", "previous"].includes(config.reference) ? config.model : config.reference;
   const data = {
     config,
     modelLabel: menu.models[config.model].label,
@@ -1237,7 +1314,7 @@ function showAudit(data) {
       row.classList.toggle("best", winners[i] && !winners.every(Boolean));
       const prediction = f.model.scores ? signed(f.model.scores[i] / divisor, 4) : "—";
       const text = [
-        String(i + 1) + (i === chosen ? " · chosen" : ""),
+        String(i + 1) + proposalLabel(f.model, i) + (i === chosen ? " · chosen" : ""),
         proposals[i].map((v) => signed(v, 2)).join(" / "),
         prediction,
         ...outcomes[i].map((v) => signed(v, 4)),

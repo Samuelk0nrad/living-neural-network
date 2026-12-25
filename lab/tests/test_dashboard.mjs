@@ -197,6 +197,8 @@ test("the notebook lists every document and resolves real study links", () => {
     );
   }
   if (data.trust) files.push(...round10Notes());
+  if (data.proposals) files.push(...round11Notes());
+  if (data.loop) files.push(...round12Notes());
   assert.deepEqual(files.sort(), Object.keys(availableNotes(data)).sort());
   for (const file of files) {
     const html = view(`#notes?file=${file}`);
@@ -463,10 +465,61 @@ test("live launches carry the selected body, checkpoint and full comparison sett
   );
 });
 
+test("the model page opens the shared network and preserves earlier decision links", async () => {
+  const { moveWire } = await import("../watch/static/study-loop.js");
+  const { table } = await import("../watch/static/study-ui.js");
+  const trace = data.loop.decision;
+  assert.equal(view("#model"), view("#model?memory=loop"));
+  assert.equal(downloadData(data, "#model"), trace);
+  assert.equal(view("#model?packet=-1&motor=__proto__"), view("#model"));
+  assert.equal(view("#model?packet=500"), view("#model"));
+  assert.equal(view("#model?rank=3"), view("#model?memory=planning&rank=3"));
+  const old = { ...data, loop: undefined };
+  assert.equal(render(old, "#model"), render(old, "#model?memory=planning"));
+  assert.equal(downloadData(old, "#model"), data.planning_decision);
+  assert.equal(trace.split, 250);
+  assert.equal(trace.current.x.length, 500);
+  assert.deepEqual(trace.current.u.slice(0, 251), trace.old.u.slice(0, 251));
+  assert.deepEqual(trace.current.x[251], trace.old.x[251]);
+  assert.notDeepEqual(trace.current.u[251], trace.old.u[251]);
+  const first = view("#model");
+  assert.match(first, /Round 12/);
+  const traceOnly = { ...data, loop: { decision: trace, notes: data.loop.notes } };
+  assert.match(render(traceOnly, "#model"), /#notes\?file=round-12\/results.md/);
+  if (data.loop.post && data.loop.utility) assert.match(first, /#research\?group=loop&amp;topic=goals/);
+  assert.match(first, /Only the feedback differs/);
+  assert.match(first, /body=hidden-slide&amp;model=r12-changing&amp;reference=previous&amp;seed=460000/);
+  const elements = { "[data-wire-time]": {}, ".loop-marker": { style: {} }, "[data-wire-output]": {} };
+  for (const motor of [1, 2, 3]) {
+    for (const i of [0, 249, 250, 251, 300, 499]) {
+      const page = view("#model?memory=loop&packet=" + i + "&motor=" + motor);
+      const time = (i * 0.04).toFixed(2) + " s";
+      assert.ok(page.includes('aria-valuetext="' + time + '"'));
+      assert.ok(page.includes("Inside motor " + motor));
+      for (const x of trace.current.weight[i][motor - 1]) assert.ok(page.includes(num(100 * x, 1, false) + "%"));
+      for (const d of [trace.current, trace.old]) {
+        for (const x of [d.r[i], d.actual[i], ...d.u[i]]) assert.ok(page.includes(num(x)));
+      }
+      const control = {
+        value: String(i),
+        setAttribute(k, v) {
+          this[k] = v;
+        },
+        closest: () => ({ dataset: { motor: String(motor - 1) }, querySelector: (k) => elements[k] }),
+      };
+      assert.equal(moveWire(trace, control, { num, table, footnote: () => "" }), i);
+      assert.equal(control["aria-valuetext"], time);
+      assert.equal(elements["[data-wire-time]"].textContent, time);
+      assert.equal(parseFloat(elements[".loop-marker"].style.left), (100 * (i + 0.5)) / 500);
+      assert.ok(elements["[data-wire-output]"].innerHTML.includes("Inside motor " + motor));
+    }
+  }
+});
+
 test("the two-step example shows the same decision and every independently measured alternative", () => {
   const d = data.planning_decision;
-  assert.equal(view("#model"), view("#model?memory=planning"));
-  assert.equal(downloadData(data, "#model"), d);
+  assert.equal(view("#model?rank=0"), view("#model?memory=planning"));
+  assert.equal(downloadData(data, "#model?memory=planning"), d);
   const ranked = d.forecasts.map(([a, b], i) => ({ i, score: a + b })).sort((a, b) => b.score - a.score);
   assert.equal(d.chosen, ranked[0].i);
   assert.equal(d.observed, d.alternatives[d.chosen][0]);
@@ -841,7 +894,18 @@ test("decision research only compares short choices on identical histories and u
   assert.equal(Object.keys(menuConfirm.rows).length, 5);
   assert.equal(Object.keys(stagesConfirm.rows).length, 9);
   assert.equal(menus.reference, "zero-" + data.research.example.model);
-  assert.equal(view("#research"), view(data.trust ? "#research?group=trust" : "#research?group=adaptationConfirm"));
+  assert.equal(
+    view("#research"),
+    view(
+      data.loop?.post
+        ? "#research?group=loop"
+        : data.proposals
+          ? "#research?group=proposals"
+          : data.trust
+            ? "#research?group=trust"
+            : "#research?group=adaptationConfirm",
+    ),
+  );
   for (const [group, study] of Object.entries({
     menuConfirm,
     stagesConfirm,
@@ -1030,7 +1094,19 @@ test("reward studies keep shared decisions apart from driving and link the exact
       }
     }
   }
-  assert.equal(view("#notes"), view("#notes?file=" + (data.trust ? "round-10/README.md" : "round-9/README.md")));
+  assert.equal(
+    view("#notes"),
+    view(
+      "#notes?file=" +
+        (data.loop
+          ? "round-12/README.md"
+          : data.proposals
+            ? "round-11/README.md"
+            : data.trust
+              ? "round-10/README.md"
+              : "round-9/README.md"),
+    ),
+  );
   assert.equal(noteHref("../round-9/live.md", "round-8/live.md"), "#notes?file=round-9/live.md");
   assert.ok(
     noteHref("../../lab/continual/adaptation/", "round-9/reproduce.md").endsWith(
@@ -1164,7 +1240,7 @@ function sampleTrust() {
 
 test("Round 10 separates missed reward, history pairing, driving, cable and ordinary failures", () => {
   const trust = sampleTrust();
-  const current = { ...data, trust };
+  const current = { ...data, loop: undefined, proposals: undefined, trust };
   const page = render(current, "#research");
   assert.match(render(current, "#overview"), /href="#research\?group=trust"/);
   assert.equal(page, render(current, "#research?group=trust&first=relative-regret"));
@@ -1316,4 +1392,765 @@ test("Round 10 selected methods use the exact available live presets and saved n
       key,
     );
   }
+});
+
+function round11Notes() {
+  return readdirSync(new URL("../../research/round-11/", import.meta.url))
+    .filter((name) => name.endsWith(".md"))
+    .map((name) => "round-11/" + name);
+}
+
+test("Round 11 separates candidates, decisions, 20-second reward and real time", () => {
+  const study = data.proposals;
+  assert.deepEqual(study.primary, ["direct-select", "refine-slope", "hybrid-utility"]);
+  assert.equal(study.fits, 12);
+  assert.equal(study.starts, 96);
+  assert.equal(study.decisions, 10752);
+  assert.equal(study.transfer, 6144);
+  const old = { ...data, loop: undefined };
+  assert.equal(downloadData(old, "#research"), study);
+  assert.match(render(old, "#overview"), /href="#research\?group=proposals"/);
+  const page = view("#research?group=proposals");
+  assert.equal(render(old, "#research"), render(old, "#research?group=proposals&first=refine-slope"));
+  assert.equal(page, view("#research?group=proposals&first=refine-slope"));
+  assert.equal(page, view("#research?group=proposals&first=baseline"));
+  assert.match(page, /Round 11/);
+  assert.match(page, /None of the three methods passed/);
+  assert.match(page, /Fit 460 remains the live default/);
+  assert.match(page, /6 of 12 fits improved/);
+  assert.equal(page.match(/class="proposal-interval"/g).length, 3);
+  assert.equal(page.match(/aria-current="true"/g).length, 1);
+  for (const [key, row] of Object.entries(study.methods)) {
+    if (key === "baseline") continue;
+    const html = view("#research?group=proposals&first=" + key);
+    assert.match(html, /Best available/);
+    assert.match(html, /Actually picked/);
+    assert.ok(html.includes(row.label + " vs Rank"));
+    assert.ok(html.includes(num(row.score, 5, false)));
+    assert.ok(html.includes(num(row.timing.p99, 2, false) + " ms"));
+    assert.ok(html.includes(num(row.picked, 6, false)));
+    assert.ok(html.includes(num(row.best, 6, false)));
+    assert.equal(row.primary, study.primary.includes(key));
+    assert.equal(html.includes("Does a larger search pay off?"), row.primary);
+    if (row.primary) {
+      for (const id of ["eleven-" + key, "wide40", "wide128"]) {
+        const result = study.budgets[id];
+        assert.ok(html.includes(result.label));
+        assert.ok(html.includes(num(result.score.mean, 5, false)));
+      }
+      for (const prefix of ["rescore-", "hold-", "release-"]) {
+        const result = study.followup[prefix + key];
+        if (result) {
+          assert.ok(html.includes(result.label));
+          assert.ok(html.includes(num(result.score.mean, 5, false)));
+          if (prefix !== "rescore-") {
+            const model = "r11-" + prefix + key;
+            const link = [...html.matchAll(/href="live\.html\?([^"]+)"/g)]
+              .map((m) => Object.fromEntries(new URLSearchParams(m[1].replaceAll("&amp;", "&"))))
+              .find((p) => p.model === model);
+            assert.deepEqual(
+              link,
+              Object.fromEntries(
+                Object.entries({ model, ...researchTrials[model], stop: 1 }).map(([k, v]) => [k, String(v)]),
+              ),
+            );
+          }
+        } else {
+          assert.equal(key, "refine-slope");
+          assert.doesNotMatch(html, /Hold and Release train/);
+        }
+      }
+    }
+    assert.equal(html.includes("diagnostic control."), !row.primary);
+    assert.equal(row.eligible, false);
+    const preset = researchTrials["r11-" + key];
+    assert.equal(row.live, Boolean(preset));
+    const live = html.match(/href="live\.html\?([^"]+)"/);
+    assert.equal(Boolean(live), Boolean(preset));
+    if (live)
+      assert.deepEqual(
+        Object.fromEntries(new URLSearchParams(live[1].replaceAll("&amp;", "&"))),
+        Object.fromEntries(Object.entries({ model: "r11-" + key, ...preset, stop: 1 }).map(([k, v]) => [k, String(v)])),
+      );
+  }
+  const fallback = { ...data, loop: undefined, proposals: undefined };
+  assert.equal(render(fallback, "#research"), render(fallback, "#research?group=trust"));
+  assert.equal(render(fallback, "#notes"), render(fallback, "#notes?file=round-10/README.md"));
+});
+
+test("Round 11 notebook covers all chapters, protocol links and live trials", () => {
+  const files = round11Notes();
+  assert.deepEqual(files.toSorted(), data.proposals.notes.toSorted());
+  for (const key of files) {
+    const html = view("#notes?file=" + key);
+    assert.match(html, /Round 11/);
+    assert.ok(html.includes('data-file="' + key + '"'));
+    assert.ok(html.includes("/api/notes/" + key));
+  }
+  for (const [name, plan] of [
+    ["cable", "cable-plan"],
+    ["timing", "budget-plan"],
+    ["horizon", "horizon-plan"],
+    ["selection", "selection-plan"],
+    ["driving", "protocol"],
+  ]) {
+    assert.ok(view("#notes?file=round-11/" + name + ".md").includes("notes?file=round-11/" + plan + ".md"));
+  }
+  assert.equal(noteHref("direct-scale.md", "round-11/direct.md"), "#notes?file=round-11/direct-scale.md");
+});
+
+function round12Notes() {
+  return readdirSync(new URL("../../research/round-12/", import.meta.url))
+    .filter((name) => name.endsWith(".md"))
+    .map((name) => "round-12/" + name);
+}
+
+test("Round 12 ties each dashboard view to its own evidence and preserves older studies", () => {
+  const loop = data.loop;
+  assert.deepEqual(loop.notes.toSorted(), round12Notes().toSorted());
+  assert.equal(loop.fits, 12);
+  assert.equal(loop.starts, 96);
+  assert.equal(loop.parameters, 101640);
+  assert.match(view("#overview"), /href="#research\?group=loop"/);
+  assert.equal(downloadData(data, "#research"), loop);
+  assert.equal(view("#research"), view("#research?group=loop&topic=control&first=physics"));
+  assert.equal(view("#research"), view("#research?group=loop&topic=constructor&first=__proto__"));
+  assert.equal(downloadData(data, "#research?group=proposals"), data.proposals);
+  const older = { ...data, loop: undefined };
+  assert.equal(render(older, "#research?group=loop"), render(older, "#research?group=proposals"));
+  assert.equal(render(older, "#notes"), render(older, "#notes?file=round-11/README.md"));
+  for (const [topic, expected] of [
+    ["control", ["Falls and crashes", "Fit 460 remains", num(loop.post.tests.physics.gain)]],
+    ["train", ["What does physics practice buy", num(loop.stages.tests.matched.adjusted, 5, false)]],
+    [
+      "scale",
+      [
+        "What do more data and more parameters buy",
+        "All eight runs",
+        "All tied",
+        "Wider + longer",
+        "Difference in training gains",
+        num(loop.capacity.tests.wider.gain),
+        num(loop.capacity.interactions.interaction.gain),
+      ],
+    ],
+    [
+      "actions",
+      [
+        "Would a little more force help",
+        "Use exchanged slope",
+        num(loop.nudges.bz3072.lags["40"].original, 7),
+        "Can one motor change what another should do?",
+        "Inspect a pair of motors",
+        num(loop.interactions.ci3072.lags["0"].mae, 6, false),
+      ],
+    ],
+    [
+      "goals",
+      [
+        "Follow a single goal change",
+        "Which results held up across runs and live files",
+        "Six planned comparisons",
+        num(loop.utility.tests["changing-visible"].gain, 4),
+        "Can it adapt a second time?",
+        num(loop.volatility.scores.hazard.repeated.memory, 4),
+      ],
+    ],
+    [
+      "decisions",
+      [
+        "Does a better prediction improve the next move?",
+        "Did it remember which way the motors work?",
+        num(loop.consequences.first.records.amplified.own_gain, 6),
+        num(loop.consequences.first.tests["effect-outcome"].adjusted, 5, false),
+      ],
+    ],
+    [
+      "transfer",
+      [
+        "Does it transfer to another physics engine?",
+        "Acrobot",
+        "Seven paired comparisons",
+        num(loop.external.records.physics.tasks[0], 4, false),
+      ],
+    ],
+    [
+      "time",
+      [
+        "Equal-call comparisons",
+        num(loop.allocation.records.learned.calls, 2, false),
+        num(loop.latency.joint.p99, 3, false),
+        "Can it recognize which body needs the call?",
+        num(loop.requests.benefit.fresh.time_matched.gain, 6),
+      ],
+    ],
+    [
+      "estimates",
+      [
+        "The delay test",
+        "50%",
+        num(loop.calibration[0].brier, 5, false),
+        num(loop.effects.bo3072["40"].brier, 5, false),
+      ],
+    ],
+    [
+      "plans",
+      [
+        "Does projecting several futures help",
+        "Development model AG",
+        num(loop.planning.intervention.all.advantage, 7),
+        num(loop.planning.fresh.learned, 4),
+      ],
+    ],
+  ]) {
+    const fragment = "#research?group=loop&topic=" + topic;
+    const page = view(fragment);
+    assert.equal(downloadData(data, fragment), loop);
+    assert.match(page, /Round 12/);
+    assert.equal(page.match(/aria-pressed="true"/g).length, 1);
+    assert.doesNotMatch(page, /NaN|undefined|Infinity|<script/);
+    for (const text of expected) assert.ok(page.includes(text), text);
+  }
+  for (const key of ["physics", "direct", "adaptive"]) {
+    const page = view("#research?group=loop&first=" + key);
+    assert.ok(page.includes(num(loop.post.tests[key].gain)));
+    assert.match(page, /live\.html\?model=r12-.*?reference=r10-rank/);
+  }
+  for (const k of loop.notes) {
+    const page = view("#notes?file=" + k);
+    assert.match(page, /Round 12/);
+    assert.ok(page.includes('data-file="' + k + '"'));
+  }
+});
+
+test("A motor interaction displays the selected recorded physical change and forecasts", () => {
+  const examples = data.loop.interaction_examples;
+  const path = "#research?group=loop&topic=actions";
+  assert.equal(examples.length, 12);
+  assert.equal(view(path), view(path + "&corner=__proto__"));
+  assert.equal(view(path), view(path + "&corner=0"));
+  assert.equal(new Set(examples.map((v) => v.body + "-" + v.lag)).size, 12);
+  for (const [j, v] of examples.entries()) {
+    const page = view(path + "&corner=" + j);
+    assert.ok(page.includes("Start " + v.start + ", " + (v.cycle * 0.08).toFixed(2) + " s"));
+    assert.notEqual(v.motor, v.other);
+    assert.equal(v.flipped, Math.min(...v.actual.map(Math.abs)) > 1e-5 && v.actual[0] * v.actual[1] < 0);
+    for (const a of [v.actual, v.predicted.ci3072, v.predicted.ci3072_local]) {
+      for (const x of a) assert.ok(page.includes(Math.abs(x) > 1e-5 ? num(x, 6) : "Tiny"));
+    }
+    assert.doesNotMatch(page, /NaN|undefined|<script/);
+  }
+});
+
+test("A reversal trace always comes from the chosen family and the first independent example", async () => {
+  const { moveLoopMarker } = await import("../watch/static/study-loop.js");
+  const sample = data.loop.utility.example;
+  assert.equal(sample.seed, 460000);
+  assert.equal(sample.init, 201260);
+  assert.equal(sample.rank, 1020);
+  assert.equal(sample.step_ms, 200);
+  const route = "#research?group=loop&topic=goals";
+  assert.equal(view(route + "&goalWorld=__proto__&goalPolicy=constructor"), view(route));
+  assert.deepEqual(Object.keys(sample.series).sort(), ["contact", "lattice", "rotors", "slide"]);
+  for (const [family, series] of Object.entries(sample.series)) {
+    assert.equal(Object.keys(series).length, 6);
+    for (const [key, curves] of Object.entries(series)) {
+      assert.equal(curves[0].length, 100);
+      assert.equal(curves[1].length, 100);
+      assert.deepEqual(curves[0].slice(0, 50), curves[1].slice(0, 50));
+      const page = view(route + "&goalWorld=" + family + "&goalPolicy=" + key);
+      assert.ok(page.includes('data-curves="' + JSON.stringify(curves) + '"'));
+      const link = "live.html?body=hidden-" + family + "&amp;model=";
+      assert.ok(page.includes(link + "r12-changing&amp;reference=r12-visible&amp;seed=460000&amp;stop=1"));
+      assert.ok(
+        page.includes(
+          link + (key === "rank" ? "r12-changing&amp;reference=r10-rank" : "r12-" + key + "&amp;reference=previous"),
+        ),
+      );
+    }
+  }
+  const [a, b] = sample.series.slide.changing;
+  const elts = {
+    ".loop-marker": { style: {} },
+    "[data-sample=time]": {},
+    "[data-sample=current]": {},
+    "[data-sample=old]": {},
+  };
+  const control = {
+    value: "99",
+    dataset: { curves: JSON.stringify([a, b]) },
+    closest: () => ({ querySelector: (k) => elts[k] }),
+    setAttribute(k, v) {
+      this[k] = v;
+    },
+  };
+  moveLoopMarker(control);
+  assert.equal(elts[".loop-marker"].style.left, "99.5%");
+  assert.equal(control["aria-valuetext"], "19.8–20.0 s");
+  assert.equal(Number(elts["[data-sample=current]"].textContent), Number(a[99].toFixed(3)));
+  assert.equal(Number(elts["[data-sample=old]"].textContent), Number(b[99].toFixed(3)));
+});
+
+test("The control guide compares the viewer files separately from independent training runs", () => {
+  const { frequency } = data.loop;
+  const panel = view("#research?group=loop&topic=control").split("Try Long Changing in 3D")[1].split("Which bodies improved?")[0];
+  for (const k of ["long_changing", "rank"]) {
+    for (const field of ["ordinary", "reversal"]) assert.ok(panel.includes(num(frequency.installed[k][field], 4)));
+  }
+  assert.ok(panel.includes("viewer file " + (frequency.fixedPass ? "passed" : "missed")));
+  assert.ok(panel.includes("the method " + (frequency.acrossRuns ? "passed" : "missed")));
+  assert.match(panel, /r12-long-changing.*?body=rover.*?reference=r12-long-mixed.*?seed=1120000/);
+  assert.match(panel, /model=r12-long-changing&amp;reference=previous&amp;seed=1120000/);
+  assert.match(panel, /topic=scale&amp;goalPractice=frequency/);
+});
+
+test("The new file controls and challenger tests refer to the displayed training and timing", () => {
+  const { loop } = data;
+  const files = view("#research?group=loop&topic=control");
+  assert.match(files, /actual viewer files/);
+  assert.match(files, /96 new starts/);
+  for (const record of Object.values(loop.installed.records)) {
+    assert.ok(files.includes(num(record.reversal, 4)));
+  }
+  for (const [key, study] of Object.entries(loop.consequences)) {
+    const page = view("#research?group=loop&topic=decisions&decisionSet=" + key);
+    assert.match(page, /Can it recognize a better alternative/);
+    assert.match(page, /Can it recognize its own mistakes/);
+    assert.match(page, /Equal body weight/);
+    for (const v of Object.values(loop.assessment[key])) {
+      assert.ok(page.includes(num(100 * v.equal, 1, false) + "%"));
+      assert.ok(page.includes(num(v.error_vs_reassigned, 8)));
+      assert.ok(page.includes(num(v.probability_vs_constant, 6)));
+    }
+    assert.match(page, /Does looking at more actions help/);
+    assert.deepEqual(Object.keys(loop.breadth[key]), Object.keys(study.records));
+    for (const [k, r] of Object.entries(loop.breadth[key])) {
+      const selected = view(
+        "#research?group=loop&topic=decisions&decisionSet=" + key + "&searchLag=1&searchModel=" + k,
+      );
+      for (const id of ["random_vs_direct", "targeted_vs_direct", "targeted_realized"])
+        assert.ok(selected.includes(num(r[id][1], 6)));
+      assert.ok(Math.abs(r.targeted_vs_direct[1] - r.random_vs_direct[1] - r.targeted_realized[1]) < 1e-10);
+      assert.match(selected, /Can it separate the two best actions/);
+      const pair = loop.shortlist[key][k][1];
+      for (const field of ["shortlist", "final", "advantage"]) assert.ok(selected.includes(num(pair[field], 6)));
+      for (const field of ["top", "all"])
+        if (pair[field] !== null) assert.ok(selected.includes(num(pair[field] * 100, 1, false) + "%"));
+      for (const id of ["predicted", "realized", "possible"]) {
+        assert.equal(r[id][1].length, 7);
+        assert.equal(r[id][1][0], 0);
+        for (const v of r[id][1]) assert.ok(selected.includes(num(v, 6)));
+      }
+      assert.doesNotMatch(selected, /NaN|undefined|Infinity|<script/);
+    }
+    for (const row of Object.values(study.records)) {
+      assert.equal(row.challengers.length, 2);
+      for (const check of row.challengers) {
+        assert.ok(page.includes(num(check.single_gain, 6)));
+        for (const field of ["weighted", "keep", "upside", "downside"]) {
+          const value = check[field];
+          if (value !== null) assert.ok(page.includes(num(value * 100, 1, false) + "%"));
+        }
+      }
+    }
+    assert.doesNotMatch(page, /NaN|undefined|<script/);
+  }
+});
+
+test("Round 12 measurements link to the protocol for their experiment", () => {
+  for (const [result, design] of Object.entries({
+    actor: "actor",
+    teaching: "teaching",
+    "silent-value": "silent-value",
+    assessment: "assessment",
+    purposes: "purposes",
+    shortlist: "shortlist",
+    scaling: "capacity",
+    consequences: "consequence",
+  })) {
+    const page = view("#notes?file=round-12/" + result + ".md");
+    assert.ok(page.includes('href="#notes?file=round-12/' + design + '-design.md">Experiment design'));
+  }
+});
+
+test("A purpose switch always scores all feedback conditions against the same target", () => {
+  const { wrong, records } = data.loop.purposes;
+  const base = "#research?group=loop&topic=goals&purpose=";
+  for (const [target, other] of Object.entries(wrong)) {
+    const page = view(base + target);
+    assert.match(page, /What if only the purpose changes/);
+    for (const [key, record] of Object.entries(records)) {
+      assert.ok(page.includes(num(record.muted[target], 4)));
+      if (["idle", "random"].includes(key)) continue;
+      assert.ok(page.includes(num(record[target][target], 4)));
+      assert.ok(page.includes(num(record[other][target], 4)));
+      if (target === "combined") {
+        assert.ok(page.includes(num((record.combined.both - record.seek.both) * 100, 1) + " pp"));
+      }
+      assert.ok(page.includes(num(record[target].wall * 100, 1, false) + "%"));
+    }
+  }
+  assert.equal(view(base + "__proto__"), view(base + "avoid"));
+});
+
+test("Training shows gains in all paired runs at the same update count", () => {
+  const { records, tests } = data.loop.external.equal;
+  const page = view("#research?group=loop&topic=train");
+  const gains = tests["equal-direct"].blocks;
+  assert.equal(gains.length, data.loop.fits);
+  assert.match(page, /Can physics replace some goal practice/);
+  assert.match(page, /href="#research\?group=loop&amp;topic=transfer"/);
+  for (const [i, v] of gains.entries()) {
+    assert.ok(Math.abs(records.equal.blocks[i] - records.direct.blocks[i] - v) < 1e-10);
+    for (const a of [v, records.equal.blocks[i], records.direct.blocks[i]]) assert.ok(page.includes(num(a, 4)));
+  }
+  const pairs = [...gains].sort((a, b) => a - b);
+  assert.ok(page.includes(num((pairs[5] + pairs[6]) / 2, 3)));
+});
+
+test("Training shows later steering and matched control schedules", () => {
+  const { records, terms, tests } = data.loop.teaching;
+  const page = view("#research?group=loop&topic=train");
+  assert.match(page, /next batch teach us what to predict/);
+  for (const [k, v] of Object.entries(records)) {
+    assert.ok(page.includes(num(v.mean, 4)));
+    assert.ok(page.includes(num(v.transfer, 4)));
+    assert.ok(page.includes(num(v.motion, 5, false)));
+    if (k === "learned") continue;
+    const paired = tests[k].mean;
+    assert.ok(Math.abs(records.learned.mean - v.mean - paired.gain) < 1e-10);
+    assert.ok(page.includes(num(paired.gain, 4)));
+  }
+  for (const key of ["first", "last", "mean"]) {
+    const multipliers = Object.values(terms).map((v) => v[key]);
+    assert.ok(Math.abs(multipliers.reduce((a, b) => a + b, 0) - 3) < 1e-6);
+    for (const v of multipliers) assert.ok(page.includes(num(v, 3, false)));
+  }
+});
+
+test("Motor update results compare each forecast with the simulator and reassignment", () => {
+  for (const [series, records] of Object.entries(data.loop.actor)) {
+    const topic = series === "teaching" ? "train" : "decisions&decisionSet=" + series;
+    const page = view("#research?group=loop&topic=" + topic);
+    assert.match(page, /Would the predictions teach a useful movement/);
+    for (const v of Object.values(records)) {
+      for (const k of ["command", "parameters"]) assert.ok(page.includes(num(v[k], 3)));
+      for (const k of ["forecast", "real", "reassigned"]) assert.ok(page.includes(num(v[k] * 1e6, 3)));
+    }
+  }
+});
+
+test("Private timing distinguishes short interventions from complete lives", () => {
+  const page = view("#research?group=loop&topic=plans");
+  assert.match(page, /At a single instant we made three copies/);
+  for (const windows of Object.values(data.loop.silent_value)) {
+    for (const row of Object.values(windows)) {
+      for (const k of ["none", "one", "two", "reassigned"]) assert.ok(page.includes(num(row[k], 6)));
+      assert.ok(row.hindsight <= 1e-12);
+      assert.ok(page.includes(num(-row.hindsight, 6, false)));
+    }
+  }
+});
+
+test("Motor input comparisons show every noise schedule with a fixed action clock", () => {
+  const loop = data.loop;
+  const page = view("#research?group=loop&topic=train");
+  assert.match(page, /tell the motors apart/);
+  for (const key of ["direct", "physics", "mixed"]) {
+    for (const id of ["usual", "fast", "slow", "fixed", "zero", "shared"])
+      assert.ok(page.includes(num(loop.motor_noise[key][id], 4)));
+  }
+});
+
+test("New physics separates the sensitivity analyses from held-out bodies and paid thinking", () => {
+  const { loop } = data;
+  const base = "#research?group=loop&topic=transfer";
+  const page = view(base);
+  assert.match(page, /same 48 starts/);
+  assert.match(page, /larger bodies/);
+  assert.match(page, /Was it just more training/);
+  assert.ok(page.includes(num(loop.external.crossed.tests["physics-direct"].gain, 4)));
+  for (const entry of Object.values(loop.external.unseen.records)) {
+    assert.ok(page.includes(num(entry.mean, 4, false)));
+  }
+  for (const entry of Object.values(loop.external.response.external.methods)) {
+    for (const n of Object.values(entry.means)) assert.ok(page.includes(num(n, 5, false)));
+  }
+  assert.equal(view(base + "&transferModel=__proto__"), page);
+  for (const k of ["mixed", "direct", "rank40", "visible", "changing"]) {
+    const selected = view(base + "&transferModel=" + k);
+    assert.doesNotMatch(selected, /NaN|undefined|Infinity|<script/);
+    for (const n of loop.external.records[k].tasks) assert.ok(selected.includes(num(n, 4, false)));
+  }
+  const plans = view("#research?group=loop&topic=plans");
+  assert.match(plans, /learn when to think between readings/);
+  assert.equal(Object.keys(loop.private_timing.tests).length, 5);
+  for (const key of ["metered", "exchanged", "none", "one", "two", "practice", "parent"]) {
+    for (const group of ["main", "transfer"])
+      assert.ok(plans.includes(num(loop.private_timing.records[key][group].net, 5)));
+  }
+  assert.match(plans, /update its memory/);
+  assert.match(plans, /on the right occasions/);
+  assert.equal(Object.keys(loop.spare_exchange).length, 8);
+  for (const [k, row] of Object.entries(loop.spare_exchange)) {
+    const v = loop.spare[k];
+    for (const n of [row.main.gain, row.transfer.gain, v.learned.transfer - v.none.transfer])
+      assert.ok(plans.includes(num(n, 4)));
+  }
+  for (const row of Object.values(loop.spare)) {
+    if (!row.learned) continue;
+    for (const arm of ["learned", "age", "shuffled", "even", "none"]) assert.ok(plans.includes(num(row[arm].mean, 4)));
+    assert.ok(plans.includes(num(row.learned.transfer, 4)));
+  }
+});
+
+test("Warm-up separates retained predictions, actual decisions and the final control comparisons", () => {
+  const base = "#research?group=loop&topic=retention";
+  const w = data.loop.warmup;
+  assert.equal(view(base + "&checkpoint=constructor&retained=__proto__"), view(base));
+  assert.equal(Object.keys(w.labels).length, 6);
+  for (const stage of ["warm","goals","online"]) {
+    for (const metric of ["main","additional","motion","reward","order","choice","failures"]) {
+      const page = view(base + "&checkpoint=" + stage + "&retained=" + metric);
+      const chart = page.split("129 weights can move first")[0];
+      for (const [k,v] of Object.entries(w.stages[stage])) {
+        assert.ok(chart.includes(w.labels[k]), k);
+        const x = v[metric];
+        const display = metric === "failures" ? x.toLocaleString("en-US") :
+          metric === "order" ? num(x *100,1,false)+"%" : num(x, metric==="choice"?6:4, !["motion","reward"].includes(metric));
+        assert.ok(chart.includes(display), stage + " " + k + " " + metric);
+      }
+      for (const t of Object.values(w.tests)) assert.ok(page.includes(num(t.adjusted,5,false)));
+      for (const v of Object.values(w.transfer)) {
+        assert.ok(page.includes(num(v.standard,4)));
+        assert.ok(page.includes(num(v.large,4)));
+      }
+      assert.ok(page.includes("round-12/warm-transfer.md"));
+    }
+  }
+});
+
+test("Failure counts stay attached to each model and body at both motor delays", () => {
+  const base = "#research?group=loop&topic=retention";
+  assert.equal(view(base+"&stabilitySet=constructor"),view(base));
+  for (const [key,study] of Object.entries(data.loop.stability)) {
+    const page = view(base+"&stabilitySet="+key).split("Do the models lose control more often?")[1];
+    for (const v of Object.values(study.records)) {
+      const cells = ["raw_drone","cartpole","quad"].map((b)=>v.ordinary[b]+v.delayed_failures[b]);
+      assert.equal(cells.reduce((a,b)=>a+b,0),v.total);
+      const values = [...cells,v.total].map(v=>v.toLocaleString("en-US"));
+      assert.ok(page.split("</tr>").some(row=>values.every(n=>row.includes(">"+n+"<"))), key);
+    }
+    assert.ok(page.includes("round-12/stability.md"));
+    if(key.startsWith("frequency"))assert.ok(page.includes("seed=1120005"));
+  }
+});
+
+test("Practice length compares matched worlds, early and late, with independent reading rates", () => {
+  const base = "#research?group=loop&topic=scale";
+  assert.equal(view(base + "&practiceWorlds=constructor&practiceMetric=__proto__"), view(base));
+  for (const g of ["all", "stationary", "stabilize"]) {
+    for (const m of ["reward", "requests"]) {
+      const render = (study) => view(base + "&clockStudy=" + study + "&practiceWorlds=" + g + "&practiceMetric=" + m)
+        .split("What if the training worlds keep running?")[1].split("Full time course")[0];
+      const panel = render("refit") + render("exposure");
+      assert.match(panel, /First 2.56 s/);
+      assert.match(panel, /Last 10 s/);
+      assert.equal(panel.includes("Would more readings help later?"), m === "reward");
+      if (m === "reward") {
+        const late = data.loop.laterReadings[g];
+        const comparison = panel.split("Would more readings help later?")[1];
+        assert.ok(comparison.includes(num(late.idle, 5)));
+        for (const k of ["longer","expanded"]) {
+          for (const v of Object.values(late[k])) assert.ok(comparison.includes(num(v, 5)));
+          assert.equal(late[k].requested, data.loop.practiceLength[k][g].reward.late);
+        }
+      }
+      for (const row of Object.values(data.loop.practiceLength)) {
+        for (const value of Object.values(row[g][m])) {
+          assert.ok(panel.includes(m === "reward" ? num(value, 5) : num(value * 100, 1, false) + "%"));
+        }
+      }
+    }
+  }
+});
+
+test("Lifetimes separates practice duration, elapsed time and transfer", () => {
+  const base = "#research?group=loop&topic=lifetimes";
+  const study = data.loop.lifetime;
+  assert.deepEqual(study.seconds,[2.56,10.24,20,40.96,163.84,327.68,655.36]);
+  const panel = view(base);
+  assert.equal(view(base+"&lifePractice=constructor&lifeReference=__proto__&lifeBody=toString&lifeMetric=bogus"),panel);
+  assert.match(panel,/Can it keep going for eleven minutes/);
+  assert.match(panel,/Across eight independent runs/i);
+  assert.match(panel,/655.36 s/);
+  assert.match(panel,/14 tasks/);
+  for (const [k,v] of Object.entries(study.records)) {
+    const root=base+"&lifePractice="+k;
+    assert.equal(view(root+"&lifeReference="+k),view(root));
+    for (const group of ["main","extra","cartpole","wheel"]) {
+      for (const metric of ["reward","calls","crashes"]) {
+        const page=view(root+"&lifeBody="+group+"&lifeMetric="+metric+"&lifeReference=longer");
+        const trace=page.split('class="loop-trace loop-life"')[1].split("Which changes held up")[0];
+        const data=v.groups[group][metric];
+        assert.equal(data.length,study.seconds.length);
+        for (const [j,x] of data.entries()) {
+          const value=metric==="reward" ? num(x,4) : metric==="calls" ? num(x*100,1,false)+"%" : num(60*x/study.seconds[j],2,false);
+          assert.ok(trace.includes(value),[k,group,metric,j,value].join(" "));
+        }
+        assert.ok(page.includes(num(v.transfer.standard,4)));
+        assert.ok(page.includes(num(v.transfer.large,4)));
+      }
+    }
+  }
+});
+
+test("Body and memory training use separate paired comparisons from practice duration", () => {
+  const all=view("#research?group=loop&topic=lifetimes");
+  const section=all.split("What should carry over during practice?")[1].split("Does older memory help")[0];
+  const d=data.loop.continuity;
+  assert.deepEqual(Object.keys(d.tests).sort(),["body","exchange","memory"]);
+  for (const [k,v] of Object.entries(d.scores)) {
+    assert.ok(section.includes(d.labels[k]));
+    for (const x of Object.values(v)) assert.ok(section.includes(num(x,4)));
+  }
+  for (const test of Object.values(d.tests)) assert.ok(section.includes(num(test.adjusted,5,false)));
+  assert.equal(d.scores.s64.mean,data.loop.lifetime.records.s64.groups.main.reward.at(-1));
+  assert.equal(d.scores.s4096.late,data.loop.lifetime.records.s4096.groups.main.late);
+});
+
+test("Removing old recurrent state keeps matching starting histories and the two body groups distinct", () => {
+  const base="#research?group=loop&topic=lifetimes";
+  const {age,records}=data.loop.historyProbe;
+  assert.deepEqual(age,[2.56,20,163.84,327.68]);
+  assert.equal(view(base+"&historyModel=constructor&historySet=constructor&historyMetric=__proto__"),view(base));
+  for (const [k,row] of Object.entries(records)) {
+    for (const [g,arms] of Object.entries(row)) {
+      for (const field of ["prefix","mean","late","requests","crashes"]) {
+        const page=view(base+"&historyModel="+k+"&historySet="+g+"&historyMetric="+field);
+        const panel=page.split("Does older memory help the next twenty seconds?")[1];
+        assert.equal(arms.actual[field][0],arms.recent[field][0]);
+        for (const arm of Object.values(arms)) {
+          for (const v of arm[field]) {
+            const value=field==="requests" ? num(v*100,1,false)+"%" : num(v,4,field!=="crashes");
+            assert.ok(panel.includes(value),[k,g,field,value].join(" "));
+          }
+        }
+      }
+    }
+  }
+});
+
+test("Testing wider models with requested readings keeps calls separate from physical reward", () => {
+  const base = "#research?group=loop&topic=scale";
+  assert.equal(view(base + "&readings=__proto__"), view(base));
+  assert.equal(view(base + "&clockStudy=constructor"), view(base));
+  assert.equal(view(base + "&clockChoice=__proto__"), view(base));
+  for (const study of ["cadence", "refit", "exposure"]) {
+  for (const [k,v] of Object.entries(data.loop[study].timeline)) {
+    if (k === "longer") continue;
+    const trend = view(base + "&clockStudy=" + study + "&clockChoice=" + k).split("Requests by interval")[1].split("</details>")[0];
+    assert.ok(trend.includes("225–250"));
+    for (const rate of v) assert.ok(trend.includes(num(rate * 100, 1, false) + "%"));
+    const calls = data.loop[study].records[k].requested.calls;
+    assert.ok(Math.abs(1 + v.reduce((t,y,i) => t+y*(i===7?26:32),0)/250 - calls) < 1e-10);
+  }
+  for (const [metric, calls] of [["mean", "calls"], ["transfer", "extra_calls"]]) {
+    const panel = view(base + "&clockStudy=" + study + "&readings=" + metric)
+      .split("What if the network chooses when to read again?")[1]
+      .split("Does the motion forecast")[0];
+    assert.ok(panel.includes("round-12/" + study + ".md"));
+    assert.equal(panel.includes("Half rate vs wider"), study === "refit");
+    assert.equal(panel.includes("Full long visits vs short visits"), study === "exposure");
+    for (const row of Object.values(data.loop[study].records)) {
+      for (const arm of Object.values(row)) assert.ok(panel.includes(num(arm[metric], 4)));
+      assert.ok(panel.includes(num(row.requested[calls], 3, false)));
+      assert.ok(Math.abs(row.requested[calls] - row.traded[calls]) < 1e-10);
+    }
+  }
+  }
+});
+
+test("Longer goal practice separates independent fits, transfer and fixed viewer files", () => {
+  const base = "#research?group=loop&topic=scale";
+  const d = data.loop.duration;
+  assert.equal(view(base + "&growth=__proto__"), view(base));
+  assert.equal(view(base + "&goalPractice=constructor"), view(base));
+  const second = view(base + "&goalPractice=frequency&growth=reversal");
+  assert.match(second, /Reversal vs longer \+ mixed/);
+  assert.match(second, /body=hidden-slide&amp;model=r12-long-changing&amp;reference=previous&amp;seed=1120000/);
+  assert.ok(second.includes("round-12/frequency-fixed.md"));
+  for (const row of Object.values(data.loop.frequency.records)) assert.ok(second.includes(num(row.reversal, 4)));
+  assert.equal(Object.keys(d.installed).length, 5);
+  assert.equal(Object.keys(d.records).length, 7);
+  for (const metric of ["ordinary", "reversal", "previous", "additional", "standard", "large"]) {
+    const section = view(base + "&growth=" + metric).split("Can one controller keep both improvements?")[1];
+    const chart = section.split('class="table-wrap"')[0];
+    for (const record of Object.values(d.records)) {
+      if (metric in record) assert.ok(chart.includes(num(record[metric], 4)));
+    }
+    for (const row of Object.values(d.installed)) {
+      assert.ok(section.includes(num(row.ordinary, 4)));
+      assert.ok(section.includes(num(row.reversal, 4)));
+    }
+    assert.ok(section.includes("body=hidden-slide&amp;model=r12-long-mixed&amp;reference=previous"));
+    assert.ok(section.includes("round-12/duration-fixed.md"));
+  }
+});
+
+test("A good action now and a good action later use the same seven-command trial", () => {
+  const base = "#research?group=loop&topic=decisions&decisionSet=first";
+  const initial = view(base);
+  assert.match(initial, /Does the quickest win last/);
+  assert.equal(view(base + "&horizonWorld=__proto__&horizon=3"), initial);
+  for (const [k, windows] of Object.entries(data.loop.horizons)) {
+    const visit = base + "&horizonWorld=" + k;
+    for (const [span, rows] of Object.entries(windows)) {
+      const page = view(visit + "&horizon=" + span);
+      const chart = page.split("Does the quickest win last?")[1].split('class="table-wrap"')[0];
+      for (const v of Object.values(rows)) assert.ok(chart.includes(num(v, 5)));
+      assert.ok(rows["best" + span] >= rows.forecast && rows["best" + span] >= 0);
+    }
+  }
+  assert.doesNotMatch(view("#research?group=loop&topic=decisions&decisionSet=scaled"), /Does the quickest win last/);
+});
+
+test("Comparisons of request training keep each controller's own schedules", () => {
+  const base = "#research?group=loop&topic=plans";
+  const { depth } = data.loop;
+  assert.equal(depth.decisions, 1920);
+  assert.equal(Object.keys(depth.tests).length, 7);
+  const initial = view(base);
+  assert.match(initial, /Can the network learn when thinking is worth the cost/);
+  assert.equal(view(base + "&depthMethod=__proto__"), initial);
+  for (const [k, rows] of Object.entries(depth.rows)) {
+    assert.ok(initial.includes(num(rows.requested.mean, 4)));
+    const pane = view(base + "&depthMethod=" + k)
+      .split("<details open><summary>Test the same network with different schedules")[1]
+      .split("</details>")[0];
+    for (const [key, v] of Object.entries(rows))
+      if (key !== "parent") {
+        assert.ok(pane.includes(num(v.net, 5)));
+        assert.ok(pane.includes(num(v.transfer, 5)));
+      }
+  }
+});
+
+test("The learned horizon view distinguishes a prediction span from reward weights", () => {
+  const base = "#research?group=loop&topic=train";
+  const { terms, records } = data.loop.temporal;
+  const initial = view(base);
+  assert.equal(view(base + "&durationStage=__proto__"), initial);
+  for (const entry of Object.values(records)) {
+    assert.ok(initial.includes(num(entry.mean, 4)));
+    assert.ok(initial.includes(num(entry.transfer, 4)));
+  }
+  for (const [stage, v] of Object.entries(terms)) {
+    const page = view(base + "&durationStage=" + stage);
+    assert.ok(page.includes("Mean prediction span " + num(v.duration_ms, 0, false) + " ms"));
+    assert.ok(page.includes(num(100 * v.impulse.slice(0, 4).reduce((a, b) => a + b, 0), 1, false) + "%"));
+    assert.ok(Math.abs(v.impulse.reduce((a, b) => a + b, 0) - 1) < 1e-6);
+  }
+  assert.ok(Math.abs(terms.uniform.duration_ms - 660) < 1e-10);
+  assert.ok(Math.abs(terms.uniform.reward_ms - 350) < 1e-10);
 });

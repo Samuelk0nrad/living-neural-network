@@ -933,6 +933,28 @@ button#save {
   border-radius: 6px;
   background: #3d9d82;
 }
+#projectionTable {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+}
+#projectionTable caption {
+  text-align: left;
+  line-height: 1.4;
+  margin-bottom: 6px;
+}
+#projectionTable th,
+#projectionTable td {
+  padding: 5px 2px;
+  text-align: right;
+  border-bottom: 1px solid #dfe5e3;
+}
+#projectionTable th:first-child,
+#projectionTable td:first-child {
+  text-align: left;
+}
 #plans {
   font-size: 13px;
   color: var(--muted);

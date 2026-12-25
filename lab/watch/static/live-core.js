@@ -15,6 +15,7 @@ export const clock = (seconds) => {
 export function setMotorDelay(trial, model, delay, onset) {
   delete trial.delay;
   delete trial.onset;
+  if (model.hiddenBodies?.includes(trial.body)) return;
   if (model.timing && String(delay) === "40") trial.delay = 40;
   if (model.latency && String(delay) === "60") {
     trial.delay = 60;
@@ -25,6 +26,37 @@ export function setMotorDelay(trial, model, delay, onset) {
 // Saved weights drive new visits. Study demos use their first evaluation
 // seed. Development comparisons default to start 44004.
 export const researchTrials = {
+  "r12-joint": { body: "cartpole", reference: "r10-rank", seed: 420000 },
+  "r12-budget": { body: "polar", reference: "r12-joint", seed: 420000, delay: 40 },
+  "r12-value": { body: "arm", reference: "r12-budget", seed: 450000, delay: 40 },
+  "r12-private": { body: "cartpole", reference: "r12-skip", seed: 720000 },
+  "r12-skip": { body: "arm", reference: "r12-private", seed: 720000, delay: 40 },
+  "r12-practiced": { body: "rover", reference: "r12-joint", seed: 420000 },
+  "r12-stream": { body: "rover", reference: "r10-rank", seed: 400000, delay: 40 },
+  "r12-full": { body: "cartpole", reference: "r12-stream", seed: 400000 },
+  "r12-single": { body: "polar", reference: "r10-rank", seed: 400000 },
+  "r12-physics": { body: "tracker", reference: "r12-base", seed: 410000 },
+  "r12-base": { body: "arm", reference: "r12-single", seed: 400000 },
+  "r12-parent": { body: "polar", reference: "r10-rank", seed: 460000 },
+  "r12-visible": { body: "tracker", reference: "r12-parent", seed: 460000, delay: 40 },
+  "r12-fixed": { body: "rover", reference: "r12-visible", seed: 460000 },
+  "r12-changing": { body: "cartpole", reference: "r12-visible", seed: 460000 },
+  "r12-mixed": { body: "arm", reference: "r12-changing", seed: 460000, delay: 40 },
+  "r12-long": { body: "cartpole", reference: "r12-joint", seed: 1090000 },
+  "r12-long-mixed": { body: "arm", reference: "r12-long", seed: 1090000, delay: 40 },
+  "r12-long-changing": { body: "rover", reference: "r12-long-mixed", seed: 1120000 },
+  "r12-measured": { body: "polar", reference: "r12-budget", seed: 300100 },
+  "r12-prefix": { body: "rover", reference: "r12-measured", seed: 300100, delay: 40 },
+  "r12-ongoing": { body: "cartpole", reference: "r12-no-extra", seed: 300100 },
+  "r12-no-extra": { body: "arm", reference: "r12-ongoing", seed: 300100, delay: 40 },
+  "r11-direct-select": { body: "rover", reference: "r10-rank", seed: 210000 },
+  "r11-refine-slope": { body: "arm", reference: "r10-rank", seed: 210000, delay: 40 },
+  "r11-hybrid-utility": { body: "quad", reference: "r10-rank", seed: 210000 },
+  "r11-solo": { body: "tracker", reference: "r10-rank", seed: 210000, delay: 40 },
+  "r11-hold-direct-select": { body: "polar", reference: "r11-direct-select", seed: 230000, delay: 40 },
+  "r11-hold-hybrid-utility": { body: "polar", reference: "r11-hybrid-utility", seed: 230000, delay: 40 },
+  "r11-release-direct-select": { body: "polar", reference: "r11-direct-select", seed: 230000, delay: 40 },
+  "r11-release-hybrid-utility": { body: "polar", reference: "r11-hybrid-utility", seed: 230000, delay: 40 },
   "r10-original": { body: "arm", reference: "r10-prior", seed: 170000 },
   "r10-prior": { body: "tanks", reference: "r10-original", seed: 170000 },
   "r10-switch-value": { body: "rover", reference: "r10-original", seed: 170000 },
@@ -66,8 +98,17 @@ export function researchDemo(menu, trial) {
   const model = [trial.model, trial.reference].map((id) => menu.models[id]).find((m) => m?.research);
   if (!model) return null;
   const report = /^[a-z0-9-]+\.md$/.test(model.report) ? model.report : "README.md";
-  const study = ["round-8", "round-9", "round-10"].includes(model.study) ? model.study : "round-7";
+  const study = ["round-8", "round-9", "round-10", "round-11", "round-12"].includes(model.study) ? model.study : "round-7";
   const weights = model.parameters?.toLocaleString("en-US");
+  if (model.hiddenBodies?.includes(trial.body)) {
+    return {
+      href: "dashboard.html#research?group=loop&topic=goals",
+      text: "The marked goal moves after ten seconds. Only the reward tells the models it moved. " +
+        (trial.reference === "previous"
+          ? "The ghost receives old-goal feedback. Both scores use the actual goal."
+          : "Compare their scores in the last ten seconds. This is one live trial."),
+    };
+  }
   const heavy =
     trial.body === "quad" && [trial.model, trial.reference].every((id) => menu.models[id]?.parameters >= 1_000_000);
   return {
@@ -75,6 +116,52 @@ export function researchDemo(menu, trial) {
     text:
       `${model.label}${weights ? " · " + weights + " fixed weights" : ""}. Scores show this live run only. The study compares multiple training runs.` +
       (heavy ? " This pair can play slower than real time. Each step still advances 80 ms in the simulator." : ""),
+  };
+}
+
+export function directReadout(step) {
+  const first = step.firstAction;
+  const percent = (x) => Math.round(100 * x) + "%";
+  const command = (values) => values.map((value) => signed(value, 2)).join(" / ");
+  if (!first) {
+    return {
+      selection: "One update",
+      summary: "The recurrent network sends a continuous command every 80 ms.",
+      commands: "Sent " + command(step.action),
+    };
+  }
+  if (step.pathBefore) {
+    const total = [...step.pathBefore, ...step.pathAfter].reduce((sum, n) => sum + n, 0);
+    const label = total === 1 ? "projection" : "projections";
+    return {
+      selection: "Updated at 40 ms · " + total + " " + label,
+      summary: (step.maxDepth ? "Each path can advance up to " + step.maxDepth + " times after " +
+        (step.continuous ? "each command." : "the first command.") : "Extra projections are disabled.") +
+        " All three paths predict the same first action’s reward. The network combines them into one command. " +
+        "Estimated chance of beating a random command over 40 ms " + percent(step.winChance) + ". Ties count half.",
+      commands: "First " + command(first) + " · Then " + command(step.action),
+      paths: step.pathBefore.map((n, i) => [
+        String(i + 1), signed(step.pathPredictions[i], 3), String(n), step.continuous ? String(step.pathAfter[i]) : "—",
+      ]),
+    };
+  }
+  if (step.privateCalls) {
+    const [before, after] = step.privateCalls;
+    return {
+      selection: "Memory updates after each command · " + before + " then " + after,
+      summary: step.privateLimit
+        ? "The model can update memory up to " + step.privateLimit + " times after each command. These calls receive no new readings and cannot change the command in force."
+        : "Private updates are disabled. The same network still responds to every reading, once per 40 ms.",
+      commands: "First " + command(first) + " · Then " + command(step.action),
+    };
+  }
+  const updated = step.calls === 2;
+  const why = step.fullRate ? "Every update is granted." : "Chance of requesting an update " + percent(step.requestChance) + ".";
+  return {
+    selection: updated ? "Updated at 40 ms" : "Held for 80 ms",
+    summary: why + " The model estimated a " + percent(step.winChance) +
+      " chance of beating a random command over the first 40 ms. Ties count half. This estimate can be unreliable.",
+    commands: "First " + command(first) + (updated ? " · Then " + command(step.action) : " · Held"),
   };
 }
 
@@ -112,6 +199,10 @@ export function modelGroups(menu, keys, preferred) {
   return groups;
 }
 
+export const bodyOptions = (model) => [...model.bodies, ...(model.hiddenBodies ?? [])];
+export const referenceOptions = (model, body, method) =>
+  model.hiddenBodies?.includes(body) ? model.hiddenReferences : model[method];
+
 export function specification(menu, params) {
   function pick(name, options, fallback) {
     const value = params.get(name);
@@ -122,12 +213,13 @@ export function specification(menu, params) {
   const fallback = available.includes("centered") ? "centered" : available[0];
   const model = pick("model", available, available.includes(menu.defaultModel) ? menu.defaultModel : fallback);
   const config = menu.models[model];
-  const body = pick("body", config.bodies, config.bodies.includes("arm") ? "arm" : config.bodies[0]);
+  const body = pick("body", bodyOptions(config), config.bodies.includes("arm") ? "arm" : config.bodies[0]);
   // A fixed research file may have only named comparisons and no update mode.
   const other = params.get("reference");
   const fixed = config.research || (config.frozen.includes(other) && menu.models[other]?.research);
   const method = !fixed && config.slow?.length && params.get("method") === "slow" ? "slow" : "frozen";
-  const reference = pick("reference", config[method], config[method][0]);
+  const choices = referenceOptions(config, body, method);
+  const reference = pick("reference", choices, choices[0]);
   const value = params.get("seed");
   const seed =
     value && /^\d+$/.test(value) && Number(value) <= 2147483647 ? Number(value) : (menu.defaultSeed ?? 27100);
@@ -158,9 +250,16 @@ export function compareOutcomes(values, chosen) {
 }
 
 export function physical(name) {
+  if (name.startsWith("hidden-")) return "hidden";
   if (name === "delayed_arm") return "arm";
   if (name === "delayed_rover") return "rover";
   return name;
+}
+
+export function hiddenDescription(p, other) {
+  const xy = (pt) => pt.map((x) => x.toFixed(2)).join(", ");
+  const reference = other ? ` Comparison at (${xy(other.puck)}).` : "";
+  return `Puck at (${xy(p.puck)}). Reward-only goal at (${xy(p.target)}).${reference}`;
 }
 
 // The tray pivots above a fixed support. The simulator reports local XY and
@@ -237,6 +336,7 @@ export function position(name, p) {
       return [...p.hand, 0.235];
     case "rover":
       return [...p.pos, 0.135];
+    case "hidden":
     case "tracker":
       return [...p.puck, 0.09];
     case "tray":

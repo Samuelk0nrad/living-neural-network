@@ -35,8 +35,10 @@ from ..continual.crane import Crane
 from ..continual.decisions import live_files as decision_files
 from ..continual.gated import RecurrentAgent
 from ..continual.lifetime import EARLY, ROUTE, STEPS, schedule
+from ..continual.loop import live_files as loop_files
 from ..continual.mixed import ROUTES
 from ..continual.polar import PolarArm
+from ..continual.proposals import live_files as proposal_files
 from ..continual.rover import Rover
 from ..continual.tanks import Tanks
 from ..continual.tray import TiltTray
@@ -48,6 +50,8 @@ from ..continual.wired import Wired
 from ..transfer import TICKS
 from ..transfer.heldout import SCENARIOS, Trial
 from ..worlds.base import DT
+from .live_hidden import BODIES as HIDDEN_BODIES
+from .live_hidden import HiddenGoal
 
 
 @dataclass(frozen=True)
@@ -77,8 +81,8 @@ class Checkpoint:
         return self.folder / self.file
 
     def installed(self):
-        trial = trust_files.SPECS.get(self.research_id)
-        if trial and not (self.folder / trial["base_file"]).is_file():
+        trial = RESEARCH.get(self.research_id, {})
+        if any(field in trial and not (self.folder / trial[field]).is_file() for field in ("base_file", "rank_file")):
             return False
         return self.path.is_file() and (
             self.research_id != "r7-transformer" or (self.folder / live_files.BASE_FILE).is_file()
@@ -91,7 +95,9 @@ class Checkpoint:
             if self.research_id is not None:
                 registry, _ = RESEARCH_FILES[self.research_id]
                 net = registry.load(self.research_id, self.folder)
-                if registry is trust_files:
+                if registry is loop_files:
+                    return loop_files.Live(self.research_id, net, seed)
+                if registry in (trust_files, proposal_files):
                     return net.make_agent(seed)
             else:
                 from ..continual.attention import gpu_files
@@ -122,9 +128,13 @@ ATTENTION = demo.FOLDER.with_name("round-7")
 DECISIONS = demo.FOLDER.with_name("round-8")
 ADAPTATION = demo.FOLDER.with_name("round-9")
 TRUST = demo.FOLDER.with_name("round-10")
+PROPOSALS = demo.FOLDER.with_name("round-11")
+LOOP = demo.FOLDER.with_name("round-12")
 RESEARCH_FILES = {
     key: (registry, folder)
     for registry, folder in (
+        (loop_files, LOOP),
+        (proposal_files, PROPOSALS),
         (trust_files, TRUST),
         (adaptation_files, ADAPTATION),
         (live_files, ATTENTION),
@@ -225,7 +235,7 @@ def latency_checkpoint(case, label, description):
     )
 
 
-# All research comparisons keep the same clock, candidate menu and controller.
+# Research comparisons share an 80 ms recording interval.
 LARGE = Checkpoint(
     "Large 341",
     "large-original-341.npz",
@@ -276,6 +286,10 @@ MODELS = {
             LARGE,
             label=spec["label"],
             file=spec["file"],
+            kind="loop" if key in loop_files.SPECS else LARGE.kind,
+            calibration="none" if key in loop_files.SPECS else LARGE.calibration,
+            sampling="continuous" if key in loop_files.SPECS else LARGE.sampling,
+            menu_type="none" if key in loop_files.SPECS else LARGE.menu_type,
             folder=RESEARCH_FILES[key][1],
             description=spec["description"],
             reward_history=adaptive_check.CHOSEN if spec["adaptive"] else None,
@@ -514,7 +528,15 @@ TOURS = {
     "rovers": ("Rover circuit", ("rover", "delayed_rover", "rover")),
     "offsets": ("Goal offset circuit", SCENARIOS),
 }
-CONTROLS = {"neutral": "Zero commands", "random": "Random commands", "frozen": "Same model · frozen"}
+CONTROLS = {
+    "neutral": "Zero commands",
+    "random": "Random commands",
+    "frozen": "Same model · frozen",
+    "previous": "Same model · old feedback",
+}
+GOAL_MODELS = {
+    key for key, spec in loop_files.SPECS.items() if spec["seed"] == loop_files.FIRST_GOAL or "duration" in spec
+}
 
 
 def bodies(model):
@@ -554,6 +576,10 @@ def references(model, learn):
     return controls
 
 
+def hidden_references(model):
+    return [key for key in references(model, False) if key in GOAL_MODELS or key == "r10-rank"] + ["previous"]
+
+
 def menu():
     available = {k: m for k, m in MODELS.items() if m.installed()}
     if not any(key in available for key in GPU_REFERENCES):
@@ -570,7 +596,11 @@ def menu():
         if key not in RESEARCH:
             return {}
         spec = RESEARCH[key]
-        return {"research": True, **{field: spec[field] for field in ("group", "report", "parameters")}}
+        extra = {"online": spec["online"], "fullRate": spec["full"]} if key in loop_files.SPECS else {}
+        if key in GOAL_MODELS:
+            extra["hiddenBodies"] = tuple(HIDDEN_BODIES)
+            extra["hiddenReferences"] = [k for k in hidden_references(key) if k in available or k == "previous"]
+        return {"research": True, **extra, **{field: spec[field] for field in ("group", "report", "parameters")}}
 
     return {
         "type": "hello",
@@ -606,13 +636,15 @@ def menu():
             }
             for k, m in available.items()
         },
-        "worlds": {**WORLDS, **{k: title for k, (title, _) in TOURS.items()}},
+        "worlds": {**WORLDS, **HIDDEN_BODIES, **{k: title for k, (title, _) in TOURS.items()}},
         "controls": CONTROLS,
         "tours": {key: [names[i] for i in ROUTE] for key, (_, names) in TOURS.items()},
     }
 
 
-def make_body(name, seed, offset):
+def make_body(name, seed, offset, *, previous=False):
+    if name in HIDDEN_BODIES:
+        return HiddenGoal(name, seed, previous=previous)
     if offset:
         return Trial(name, seed)
     if name == "wheel":
@@ -634,6 +666,8 @@ def pose(body, *, scene=False):
     """Call the world's side-effect-free view only. Never sample the sensors again."""
     if isinstance(body, timing_check.Delay):
         body = body.body
+    if isinstance(body, HiddenGoal):
+        return body.view(scene=scene)
     if isinstance(body, (Rover, PolarArm, TiltTray, Crane, Tanks, Wheel)):
         return body.view()
     view = body._world.view()
@@ -649,22 +683,23 @@ def pose(body, *, scene=False):
 class Pilot:
     """One private model and all of its paused bodies. Only measured outcomes update it."""
 
-    def __init__(self, names, model, method, seed, offset, delay=0, onset=0):
+    def __init__(self, names, model, method, seed, offset, delay=0, onset=0, *, previous=False):
         self.ticks = MODELS[model].ticks if model in MODELS else TICKS
         self.duration = {} if self.ticks == TICKS else {"ticks": self.ticks}
         self.model = model
         self.agent = MODELS[model].load(method, seed) if model in MODELS else None
         self.offset = offset
-        self.bodies = [make_body(name, seed + 100_000 * i, offset) for i, name in enumerate(names)]
+        self.bodies = [make_body(name, seed + 100_000 * i, offset, previous=previous) for i, name in enumerate(names)]
         if delay:
             self.bodies = [
                 latency_check.Onset(body) if onset else timing_check.Delay(body, delay) for body in self.bodies
             ]
             self.duration = {"ticks": self.ticks}
         self.last = [0.0] * len(names)
-        self.parameters = sum(w.size for w in self.agent.model.weights) if self.agent else 0
-        if model in trust_files.SPECS:
-            self.parameters = trust_files.SPECS[model]["parameters"]
+        if model in trust_files.SPECS or model in proposal_files.SPECS or model in loop_files.SPECS:
+            self.parameters = RESEARCH[model]["parameters"]
+        else:
+            self.parameters = sum(w.size for w in self.agent.model.weights) if self.agent else 0
         self.total_crashes = 0
 
     def reading(self):
@@ -703,11 +738,14 @@ class Pilot:
         options = command[None] if explore else choices
         details = {}
         issued = None
-        if self.model in trust_files.SPECS:
+        if self.model in trust_files.SPECS or self.model in proposal_files.SPECS:
             # The rule chooses and retains the issued command for the next observation.
             issued = self.agent.choose(before, options, horizon=2)
             chosen = self.agent.last_index
             rank, first, details = trust_files.trace(self.agent)
+            if self.model in proposal_files.SPECS:
+                spec = proposal_files.SPECS[self.model]
+                details.update(proposalSource=spec["source"], retained=spec["kept"])
         elif isinstance(self.agent, command_scale.ScaleAgent):
             self.agent.choose(before, options, horizon=2)
             chosen, means, adjusted = self.agent.decision
@@ -757,20 +795,28 @@ class Pilot:
 
     def advance(self, draw, reversed_motors):
         before = self.reading()
-        command, details = self.plan(before, draw)
         poses = []
         crashes = self.body.crashes
-        reward = self.body.step(
-            -command if reversed_motors else command, on_tick=lambda: poses.append(pose(self.body)), **self.duration
-        )
+        if isinstance(self.agent, loop_files.Live):
+            details, feedback = self.agent.advance(
+                self.body, before, reversed_motors, lambda: poses.append(pose(self.body))
+            )
+            self.last[self.index] = feedback
+            self.scores.append(details["reward"])
+        else:
+            command, details = self.plan(before, draw)
+            reward = self.body.step(
+                -command if reversed_motors else command, on_tick=lambda: poses.append(pose(self.body)), **self.duration
+            )
+            self.record(before, command, reward)
+            details.update(action=command.tolist(), reward=float(reward))
         self.total_crashes += self.body.crashes - crashes
-        self.record(before, command, reward)
-        return {
-            **details,
-            "action": command.tolist(),
-            "reward": float(reward),
-            **self.summary(poses),
-        }
+        if isinstance(self.body, HiddenGoal):
+            # Feedback is the endpoint reward. Display the true objective over
+            # all four ticks even when the comparison receives stale feedback.
+            details["feedback"] = float(self.last[self.index])
+            details["reward"] = self.scores[-1] = float(np.mean(self.body.scores[-self.ticks :]))
+        return {**details, **self.summary(poses)}
 
     def early(self):
         values = self.scores[:EARLY] if self.ticks == TICKS else np.repeat(self.scores, self.ticks)[: EARLY * TICKS]
@@ -783,16 +829,26 @@ class Pilot:
         return float(np.mean(np.repeat(self.scores[cut:], self.ticks)))
 
     def summary(self, poses):
+        if isinstance(self.body, HiddenGoal):
+            scores = np.asarray(self.body.scores)
+            half = command_interval.DURATION // 2
+            mean = float(scores.mean())
+            early = float(scores[: half // 2].mean())
+            late = float(scores[half:].mean()) if len(scores) > half else None
+        else:
+            mean, early, late = float(np.mean(self.scores)), self.early(), self.late()
         return {
-            "mean": float(np.mean(self.scores)),
-            "early": self.early(),
-            "late": self.late(),
+            "mean": mean,
+            "early": early,
+            "late": late,
             "crashes": self.body.crashes - self.initial_crashes,
             "totalCrashes": self.total_crashes,
             "poses": poses,
         }
 
     def schedule(self, seed, visit):
+        if isinstance(self.agent, loop_files.Live):
+            return [None] * (command_interval.DURATION // self.ticks)
         if self.ticks == TICKS:
             return schedule(seed, visit, self.motors, STEPS, grid=self.offset)
         config = MODELS[self.model]
@@ -903,9 +959,13 @@ class Experiment:
     ):
         if type(seed) is not int or not 0 <= seed <= 2_147_483_647:
             raise ValueError("Choose a whole seed from 0 to 2147483647.")
-        if not isinstance(model, str) or model not in MODELS or body not in bodies(model):
+        self.hidden = isinstance(body, str) and body in HIDDEN_BODIES
+        if not isinstance(model, str) or model not in MODELS or (body not in bodies(model) and not self.hidden):
             raise ValueError("Choose a supported checkpoint and body.")
-        if method not in ("frozen", "slow") or reference not in references(model, method == "slow"):
+        if self.hidden and (model not in GOAL_MODELS or method != "frozen" or delay or onset):
+            raise ValueError("The hidden goal test uses a fixed Round 12 goal model with no added delay.")
+        comparisons = hidden_references(model) if self.hidden else references(model, method == "slow")
+        if method not in ("frozen", "slow") or reference not in comparisons:
             raise ValueError("Choose a supported update rule and comparison.")
         if any(key in MODELS and not MODELS[key].installed() for key in (model, reference)):
             raise ValueError("A checkpoint is no longer installed. Reload the viewer to choose another.")
@@ -921,9 +981,16 @@ class Experiment:
         self.names = TOURS[body][1] if body in TOURS else (body,)
         self.offset = model == "switch"
         self.primary = Pilot(self.names, model, method, seed, self.offset, latency, onset)
-        control = model if reference == "frozen" else reference
+        control = model if reference in ("frozen", "previous") else reference
         self.reference = Pilot(
-            self.names, control, "frozen" if reference == "frozen" else method, seed, self.offset, latency, onset
+            self.names,
+            control,
+            "frozen" if reference == "frozen" else method,
+            seed,
+            self.offset,
+            latency,
+            onset,
+            previous=reference == "previous",
         )
         self.steps = command_interval.DURATION // self.primary.ticks
         self.number = 0
@@ -954,6 +1021,9 @@ class Experiment:
         # Reconstruct a prefix from issued commands. Never rerun or clone training.
         self.origin = deepcopy(self.primary.body)
         self.commands = []
+        # A generated menu depends on this pilot's own history. Keep it separate
+        # from the original random draws shared with the independent comparison.
+        self.offered = []
 
     def start(self):
         return {
@@ -975,7 +1045,7 @@ class Experiment:
 
     def step(self, reverse=False):
         if self.finished:
-            raise ValueError("This circuit has finished. Restart to run it again.")
+            raise ValueError("This trial has finished. Restart to run it again.")
         if type(reverse) is not bool:
             raise ValueError("Motor reversal must be on or off.")
         local = self.number % self.steps
@@ -988,13 +1058,17 @@ class Experiment:
         self.reversed = reverse
         draw = self.draws[local]
         primary = self.primary.advance(draw, reverse)
+        if self.model in proposal_files.SPECS:
+            self.offered.append(self.primary.agent.last_options)
         if self.ref_clock:
             control = self.ref_clock.advance(self.ref_draws, self.primary.ticks, reverse)
         else:
             control = self.reference.advance(self.ref_draws[local], reverse)
         self.commands.append((np.array(primary["action"]), reverse, primary["reward"], primary["chosen"]))
         self.number += 1
-        self.finished = self.body in TOURS and self.number == self.steps * len(ROUTE)
+        self.finished = (self.body in TOURS and self.number == self.steps * len(ROUTE)) or (
+            self.hidden and self.number == self.steps
+        )
         return {
             "type": "step",
             "number": self.number,
@@ -1015,13 +1089,15 @@ class Experiment:
         if type(number) is not int or not self.visit * self.steps < number <= self.number:
             raise ValueError("Select a completed decision in the current round.")
         index = (number - 1) % self.steps
+        if self.model in loop_files.SPECS:
+            raise ValueError("This controller issues continuous actions without ranked proposals.")
         _, reverse, observed, chosen = self.commands[index]
         if chosen is None:
             raise ValueError("Random exploration has no ranked proposals.")
         body = deepcopy(self.origin)
         for action, flip, _, _ in self.commands[:index]:
             body.step(-action if flip else action, **self.primary.duration)
-        proposals = self.draws[index][2]
+        proposals = self.offered[index] if self.offered else self.draws[index][2]
         values = evaluate_candidates(body, proposals, reverse=reverse, **self.primary.duration)
         if values[chosen, 0] != observed:
             raise ValueError("The chosen command did not reproduce. No diagnostic is available.")
