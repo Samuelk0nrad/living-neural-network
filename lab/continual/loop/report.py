@@ -66,6 +66,7 @@ from . import (
     request_value,
     response_learning,
     response_scale,
+    rover_history,
     shortlist,
     silent_value,
     spare_exchange,
@@ -140,6 +141,7 @@ def manifest():
     identities.update(coverage_transfer.validate(refinement=True))
     identities.update(flight.validate(plan=coverage_eval.REFINEMENT))
     identities.update(coverage_curves.validate())
+    identities.update(rover_history.validate())
     identities.update(practice_order.validate())
     identities.update(fall_audit.validate())
     identities.update(coverage.validate(recovery=True))
@@ -676,6 +678,8 @@ def dashboard(r, x, times, metadata):
         }
     if "blind" in r:
         report["blind"] = r["blind"]
+    if "rover_history" in r:
+        report["rover_history"] = r["rover_history"]
     if "physical_fixed" in r:
         report["physical_fixed"] = physical_files_chart(r["physical_fixed"])
     if "batching" in r:
@@ -876,6 +880,7 @@ def publish(*, check):
     r["refinement_transfer"] = coverage_transfer.summary(refinement=True)
     r["refinement"] = refinement_results.summary(r["refinement_transfer"])
     r["coverage_curves"] = coverage_curves.summary()
+    r["rover_history"] = rover_history.summary()
     r["coverage_interpolation"] = coverage_curves.summary(interior=True)
     r["practice_order"] = practice_order.summary()
     r["fall_audit"] = fall_audit.summary()
@@ -949,6 +954,7 @@ def publish(*, check):
         ("refinement.md", refinement_results.results(r["refinement"])),
         ("refinement-transfer.md", coverage_transfer.results(r["refinement_transfer"], refinement=True)),
         ("coverage-curves.md", coverage_curves.results(r["coverage_curves"], r["coverage_interpolation"])),
+        ("rover-history.md", rover_history.results(r["rover_history"])),
         ("practice-order.md", practice_order.results(r["practice_order"])),
         ("fall-audit.md", fall_audit.results(r["fall_audit"])),
         ("recovery.md", recovery_results.results(r["recovery"])),

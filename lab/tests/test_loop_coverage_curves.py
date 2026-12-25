@@ -59,7 +59,7 @@ class PracticeCurves(TestCase):
         for pair in (("focus", 0), ("lag", 1.1), ("parent", 0.5), ("varied", 0.25)):
             with self.assertRaises(ValueError):
                 curves.interpolated(*pair)
-        visits = np.zeros((len(curves.INTERIOR), 4, 2, 24, 5))
+        visits = np.zeros((len(curves.INTERIOR), len(curves.BODIES), 2, 24, len(curves.FIELDS)))
         visits[4, 0, 1, :3, 3] = 4
         inside = curves.summary(visits, interior=True)
         self.assertEqual([(v["case"], v["fraction"]) for v in inside], list(curves.INTERIOR))
@@ -70,21 +70,58 @@ class PracticeCurves(TestCase):
             curves.summary(visits)
 
     def test_no_confusion_between_crashes_and_failed_visits(self):
-        v = np.zeros((len(curves.ROWS), 4, 2, 24, 5))
+        v = np.zeros((len(curves.ROWS), len(curves.BODIES), 2, 24, len(curves.FIELDS)))
         v[0, 0, 0, 0, 3] = 3
         v[0, 0, 1, :5, 3] = 1
         v[0, 1, 0, :, 0] = 0.6
         v[0, 0, 1, :, 0] = -0.75
+        rover = curves.BODIES.index("rover")
+        v[0, rover, 1, :, [0, 4, 5]] = np.array([-0.31, 0.75, 0.63])[:, None]
         s = curves.summary(v)
         self.assertEqual(s[0]["events"], [3, 5])
         self.assertEqual(s[0]["clear"], [23, 19])
         self.assertAlmostEqual(s[0]["previous"][0], 0.3)
         self.assertEqual(s[0]["air"], [0.0, -0.75])
+        self.assertEqual(set(s[0]["bodies"]), set(archive.BODIES))
+        self.assertEqual(len(s[0]["previous"]), 3)
+        np.testing.assert_allclose(s[0]["bodies"]["rover"]["reward"], [0, -0.31])
+        np.testing.assert_allclose(s[0]["bodies"]["rover"]["saturation"], [0, 0.63])
+        self.assertIn("63.00%", curves.results(s))
         self.assertIn("23 / 19 | 3 / 5", curves.results(s))
-        for field, value in ((0, np.nan), (0, 2), (3, 0.5), (3, -1), (4, -0.1)):
+        for field, value in (
+            (0, np.nan),
+            (0, 2),
+            (3, 0.5),
+            (3, -1),
+            (4, -0.1),
+            (5, -0.1),
+            (5, 1.1),
+            (5, 0.8),
+            (4, 0.94),
+        ):
             broken = v.copy()
             broken[1, 1, 1, 2, field] = value
             with self.assertRaises(ValueError):
                 curves.summary(broken)
         with self.assertRaises(ValueError):
             curves.summary(v[:-1])
+
+    def test_strict_limit_counts_per_motor_and_includes_pending_command(self):
+        trace = curves.Commands()
+        zeros = np.zeros((2, 3), dtype=np.float32)
+        for t in range(1, 250):
+            trace.observe(t, zeros, zeros, None, None)
+        final = np.array([[-0.95, 0.95, -0.951], [1, -0.999, 0.951]], dtype=np.float32)
+        trace.observe(250, -zeros, final, None, None)
+        self.assertEqual(trace.count, 1500)
+        np.testing.assert_array_equal(trace.fraction, np.array([1, 3]) / 1500)
+
+    def test_histories_and_streaming_report_the_same_actual_rover_visits(self):
+        from lab.continual.loop import rover_history
+
+        model = coverage.model("parent", 1240)
+        seeds = curves.STARTS[0].tolist()
+        for lag in archive.DELAYS:
+            row = curves._job((model, "rover", seeds, lag))
+            values, _ = rover_history.measure(model, model, seeds, lag)
+            np.testing.assert_array_equal(row[:, [0, 5, 4]], values[:, :3])

@@ -2283,6 +2283,12 @@ test("Learning from falls separates numerical checks, trained comparisons, inter
   const s = data.loop.recovery;
   const basic = view(root);
   assert.equal(basic, view(root + "&flightPractice=constructor&rigLag=20"));
+  assert.equal(basic, view(root + "&practiceBody=__proto__"));
+  for (const [body, record] of Object.entries(s.curves[0].bodies)) {
+    const side = view(root + "&practiceBody=" + body).split("Inspect motor commands")[1].split("Every intermediate file")[0];
+    for (const v of record.saturation) assert.ok(side.includes(num(v * 100, 1, false) + "%"));
+    for (const v of record.reward) assert.ok(side.includes(num(v, 4)));
+  }
   assert.match(basic, /Attached Focus − Focus/);
   assert.match(basic, /recovery-design\.md/);
   for (const key of ["original", "attached"]) {
@@ -2303,6 +2309,28 @@ test("Learning from falls separates numerical checks, trained comparisons, inter
         assert.ok(part.includes(row.clear[d] + " / 24"));
       }
       assert.match(part, /coverage-curves\.md/);
+    }
+  }
+});
+
+test("Rover commands separate the parent history from driving and score reward only on autonomous runs", () => {
+  const root = "#research?group=loop&topic=coverage&physical=rover";
+  const s = data.loop.rover_history;
+  assert.equal(view(root), view(root + "&roverFile=constructor&roverDelay=50"));
+  for (const [file, row] of Object.entries(s.records)) {
+    for (const d of ["both", "0", "40"]) {
+      const page = view(root + "&roverFile=" + file + "&roverDelay=" + d);
+      assert.match(page, /rover-history-design\.md/);
+      const value = (k) => d === "both" ? row[k] : row.by_delay[k][Number(d)/40];
+      const top = page.split("What explains the difference")[0];
+      assert.ok(top.includes(num(value("reward"), 4)));
+      assert.ok(top.includes(num(value("turns"), 2, false)));
+      const chart = page.split("Percent of motor outputs")[1].split("<table")[0];
+      for (const field of ["saturation", "forced_saturation"]) assert.ok(chart.includes(num(value(field) * 100, 1, false) + "%"));
+      for (const key of ["forced_saturation", "history", "saturation"]) {
+        const change = s.contrasts[file][key];
+        assert.ok(page.includes(num(change.low * 100, 2) + " to " + num(change.high * 100, 2)));
+      }
     }
   }
 });

@@ -60,6 +60,7 @@ This is much slower than checking the saved evidence. The first command is a man
 "$py" -W error -m "$r.coverage_eval" --refinement --replay --jobs 6
 "$py" -W error -m "$r.flight" --refinement --replay --jobs 4
 "$py" -W error -m "$r.coverage_curves" --replay --jobs 4
+"$py" -W error -m "$r.rover_history" --replay --jobs 4
 "$py" -W error -m "$r.coverage_eval" --recovery --replay --jobs 6
 "$py" -W error -m "$r.flight" --recovery --replay --jobs 4
 "$py" -W error -m "$r.coverage_eval" --batching --replay --jobs 6
@@ -191,6 +192,8 @@ The same curve replay verifies the [six intermediate mixtures](development.md) o
 
 The [batch order test](batching-design.md) reuses the Lag files, alongside three schedules that rearrange the same examples, Split as a numerical control and two [restart schedules](restart-design.md). These runs use four CPU threads. A resume starts at the boundary of a complete group of eight updates. Blended and Split calculate each update from two sets of 40 rows, so training time can differ despite using the same sample and optimizer budgets.
 
+The [rover histories](rover-history-design.md) use the original 96 physical starts. Run them after obtaining the models for the three long refinements and the two restart methods. Repeat every autonomous visit and compare five trace digests per delay and training block. Only actual autonomous drives supply rewards. The separate [development curves](../../lab/continual/loop/coverage_curves.py) record command saturation for all eleven bodies.
+
 The [independent panel](blind-design.md) is bound to the exact weights, protocol, and held-out source code. Replaying a released panel requires no key. The command above verifies the commitment before running either body. The original blind procedure requires `blind_panel --freeze` before the evaluator receives the body source, followed by a public commit of the list and only then release of the source. Never replace that list for a new model. A subsequent run on the same bodies is an open evaluation.
 
 ```sh
@@ -265,6 +268,7 @@ done
 "$py" -u -m "$r.flight" --recovery --evaluate --resume --jobs 4
 "$py" -u -m "$r.coverage_eval" --batching --evaluate --resume --jobs 6
 "$py" -u -m "$r.flight" --batching --evaluate --resume --jobs 4
+"$py" -u -m "$r.rover_history" --evaluate --resume --jobs 4
 for group in $series; do
   "$gpu" -u -m "$r.consequence" --series "$group" --evaluate --resume --jobs 6
 done

@@ -300,6 +300,7 @@ export function loopPage(study, filters, picker, ui) {
     if (study.refinement) options.skills = "Retaining skills";
     if (study.recovery) options.learning = "Learning from falls";
     if (study.batching) options.order = "Practice order";
+    if (study.rover_history) options.rover = "Rover commands";
     if (study.physical_fixed) options.files = "Viewer files";
     if (study.blind) options.sealed = "Hidden bodies";
     const selected = valid(filters.physical, Object.keys(options), "practice");
@@ -307,7 +308,7 @@ export function loopPage(study, filters, picker, ui) {
       Object.keys(options).length < 2
         ? ""
         : '<div class="loop-topics">' + tabs("Physical experiments", "physical", options, selected) + "</div>";
-    const render = { practice: initialPractice, skills: refinement, learning: flightLearning, order: practiceOrder, files: physicalFiles, sealed: hiddenBodies };
+    const render = { practice: initialPractice, skills: refinement, learning: flightLearning, order: practiceOrder, rover: roverCommands, files: physicalFiles, sealed: hiddenBodies };
     return tools + render[selected]();
   }
 
@@ -388,6 +389,63 @@ export function loopPage(study, filters, picker, ui) {
     );
   }
 
+  function roverCommands() {
+    const s = study.rover_history;
+    const labels = {
+      parent: "Long Changing", familiar: "Familiar", lag: "Lag", focus: "Focus",
+      extended: "Extended", preserve: "Preserve", varied: "Varied", ramped: "Ramped", matched_sum: "Matched sum",
+    };
+    const selection = valid(filters.roverDelay, ["both", "0", "40"], "both");
+    const endpoints = { both: "Both delays", 0: "0 ms", 40: "40 ms" };
+    const field = (k, m) => selection === "both" ? s.records[k][m] : s.records[k].by_delay[m][selection === "0" ? 0 : 1];
+    const methods = Object.keys(labels);
+    const chosen = valid(filters.roverFile, methods, "focus");
+    const readings = [
+      ["Parent driving", field("parent", "saturation")],
+      [labels[chosen] + " on parent inputs", field(chosen, "forced_saturation")],
+      [labels[chosen] + " driving", field(chosen, "saturation")],
+    ];
+    const contrast = s.contrasts[chosen];
+    return (
+      group(
+        "When does the rover push its motors to the limit?",
+        caption(
+          "Each network drove the rover from identical starts. Then we fed each network the parent’s observations, feedback and earlier commands in order. It kept its own memory. Only the autonomous drives earned reward.",
+        ) +
+          '<div class="toolbar research-tools loop-tools">' +
+          select("roverFile", "Controller", labels, chosen) +
+          select("roverDelay", "Motor delay", endpoints, selection) +
+          "</div>" +
+          bars(readings.map(([title, value]) => ({ title, value: value * 100, text: percent(value) })), {
+            label: "Percent of motor outputs above 95% of the limit", limit: 100, signed: false,
+          }) +
+          table(
+            ["Controller", "Reward", "Turns", "Mean squared command", "Extreme while driving", "Extreme on parent inputs", "Mean command difference on parent inputs"],
+            methods.map((k) => [
+              labels[k], num(field(k, "reward"), 4), num(field(k, "turns"), 2, false), num(field(k, "power"), 3, false),
+              percent(field(k, "saturation")), percent(field(k, "forced_saturation")), num(field(k, "forced_mae"), 3, false),
+            ]),
+            "96 matched starts · 20 seconds · " + endpoints[selection],
+          ) +
+          footnote("Extreme means above 95% in either direction. Count every issued command including the last one still in the delay queue. Turns count all angular travel, including curves.") +
+          '<div class="more-notes">' + note("rover-history", "Every comparison") + note("rover-history-design", "How replay works") + "</div>",
+      ) +
+      group(
+        "What explains the difference from the parent?",
+        caption("Compare the weights on the same inputs first. Then measure what changes as this controller follows its own path. These differences add up to the total.") +
+          table(
+            ["Change in extreme commands", "Percentage points", "95% interval"],
+            [["Same inputs", "forced_saturation"], ["Different histories", "history"], ["Total", "saturation"]].map(([label, m]) => {
+              const v = contrast[m];
+              return [label, num(v.gain * 100, 2), num(v.low * 100, 2) + " to " + num(v.high * 100, 2)];
+            }),
+            labels[chosen] + " · both delays · twelve training runs",
+          ) +
+          footnote("The intervals resample paired runs. We chose the rover after seeing a large loss. The measurements cannot tell us whether extreme commands cause the loss."),
+      )
+    );
+  }
+
   function flightLearning() {
     const s = study.recovery;
     const audit = s.derivative;
@@ -403,6 +461,8 @@ export function loopPage(study, filters, picker, ui) {
     );
     const method = valid(filters.flightPractice, Object.keys(methods), "preserve");
     const cohort = s.curves.filter((r) => r.case === method || r.case === "parent");
+    const recorded = Object.keys(cohort[0].bodies);
+    const body = valid(filters.practiceBody, recorded, "rover");
     const signs = [
       ["Tiny change, fall", audit.local.fall],
       ["Tiny change, no fall", audit.local.clear],
@@ -461,13 +521,23 @@ export function loopPage(study, filters, picker, ui) {
           select("rigLag", "Flight delay", { 0: "0 ms", 40: "40 ms" }, delay) +
           "</div>" +
           table(
-            ["Updates", "Flight reward", "Clear visits", "Crashes", "Telescoping arm", "Arm", "Ball on tray"],
+            ["Updates", "Flight reward", "Clear visits", "Crashes", "Telescoping arm", "Arm", "Ball on tray", "Rover"],
             cohort.map((r) => [
               count(r.step), num(r.air[d], 4), r.clear[d] + " / 24", count(r.events[d]),
               ...r.previous.map((v) => num(v, 4)),
+              num((r.bodies.rover.reward[0] + r.bodies.rover.reward[1]) / 2, 4),
             ]),
             "Fit 1240 · " + methods[method] + " · flight at " + delay + " ms",
           ) +
+          '<div class="toolbar research-tools loop-tools">' +
+          select("practiceBody", "Inspect motor commands", Object.fromEntries(recorded.map((k) => [k, name(k)])), body) +
+          "</div>" +
+          table(
+            ["Updates", "Reward at 0 ms", "Reward at 40 ms", "Extreme at 0 ms", "Extreme at 40 ms"],
+            cohort.map((r) => [count(r.step), ...r.bodies[body].reward.map((v) => num(v, 4)), ...r.bodies[body].saturation.map(percent)]),
+            name(body) + " · " + methods[method] + " · 24 development starts",
+          ) +
+          footnote("Extreme commands exceed 95% of a motor’s limit in either direction. Strong commands can be useful. Check reward for the same body and delay.") +
           '<div class="more-notes">' + note("coverage-curves", "Every intermediate file") + "</div>",
       ) +
       group(
