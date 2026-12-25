@@ -39,3 +39,22 @@ To call the core demonstration ready, require the other-body and feedback floors
 Evaluate this fixed file on the same starts as the [two hidden tasks](blind-design.md), separately from the original 19-entry panel. Use a distinct receipt committed before opening them, identical controls and the same replay rules. This is exploratory. The original four comparisons, choice of Lag and error control stay intact. The hidden tasks cannot select the demonstration or rescue a failed check.
 
 No body names, timing flags for changes, hand-coded reflexes, forced forgetting, model switching or privileged simulator state enter the network. A positive result would show that feedback and temporary state can change behavior with frozen weights. It would leave lifelong learning, general planning and real robots open.
+
+## Amendment before scoring or training the pilots
+
+At 20:21 UTC on December 25 the independent reviewer identified a missing skill. The tracker can recover from a reversal even when the network has lost that ability on other bodies. We checked their observation using the Python simulator on the first eight familiar starts, at zero added delay. We reversed only the first motor at 10 seconds. These were previously trained files from the flight budget experiment. No pilot from the selection above had been trained or scored.
+
+| Body and starting network | Earlier file after one reversal | After 16,384 flight updates, unchanged | After 16,384 flight updates, one reversed |
+| --- | ---: | ---: | ---: |
+| Polar 1240 | +0.852 | +0.718 | −0.184 |
+| Tanks 1240 | +0.442 | +0.792 | −0.141 |
+| Tracker 1240 | +0.902 | +0.892 | +0.789 |
+| Polar 1241 | +0.920 | +0.966 | −0.062 |
+| Tanks 1241 | +0.714 | +0.782 | −0.502 |
+| Tracker 1241 | +0.883 | +0.919 | +0.641 |
+
+Each number is mean reward over seconds 10–20. The original controller can struggle too. These are development observations with eight starts. They motivated the following **additional checks** before our first new pilot, without changing any registered research panel.
+
+- For polar, tanks and rover, repeat each development and rehearsal visit twice more at zero delay. After ten seconds reverse one motor, once for each of the two motor wires. Compare the final ten seconds averaged across both possibilities and all starts. Preserve each body's score within 0.10 of the fixed reference under the same change. Add all three differences to the other-body floor used in selecting the training recipe, admitting files and grading the rehearsal. Also show the two wire results separately. The motor mapping is hidden from the controller.
+- Only if all three pilots miss at least one of these single-motor floors, make one adjustment in the 65,536-update runs. At every motor reversal in the chosen training recipe, reverse all motors with probability one half. Otherwise reverse one motor chosen uniformly. Keep the event times and rates, any existing disturbances and queue, and the original architecture. A one-motor body has the same reversal under either draw. The scope of the change is set in the training data. No intervention occurs when running the model. Report this decision explicitly, since any subsequent improvement would combine more updates and different experience.
+- Use only the development observations to apply that rule. A failure during the fresh rehearsal cannot lead to a new run or different selection. This is the last change to the choice criteria.
