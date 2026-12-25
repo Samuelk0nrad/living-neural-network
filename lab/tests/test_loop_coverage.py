@@ -151,3 +151,38 @@ class RigPractice(TestCase):
                 c.model("lag", 1240, file=root / "single/step-16.npz")
             with np.load(root / "single/step-16.npz", allow_pickle=False) as file:
                 self.assertEqual(set(file), {"mix.weight", "mix.bias", "read.weight", "read.bias", "meta"})
+
+
+class Benchmarks(TestCase):
+    def test_paired_contrasts_keep_delay_and_crash_free_visits_separate(self):
+        from lab.continual.loop import archive
+        from lab.continual.loop import coverage_eval as evaluation
+        from lab.continual.loop import coverage_results as study
+
+        n = len(c.FITS)
+        data = {k: np.zeros((n, *shape)) for k, shape in evaluation.shapes().items()}
+        a = data["values"]
+        b = archive.BODIES.index("raw_drone")
+        i = evaluation.CASES.index
+        a[:, i("fresh"), b, 1, :, 0] = 0.5
+        a[:, i("fresh"), b, 0, ::2, 3] = 2
+        a[:, i("lag"), b, 1, :, 0] = 0.25
+        a[:, i("lag"), b, 1, :, 3] = 1
+        data["zero"][:, b, :, :, 0] = -0.25
+        r = study.summarize(data)
+        self.assertEqual(r["panels"]["raw_drone"]["lag"]["clear"], [96, 0])
+        self.assertEqual(r["panels"]["raw_drone"]["fresh"]["events"], [96, 0])
+        self.assertEqual(r["panels"]["raw_drone"]["lag"]["versus_zero"], [0.25, 0.5])
+        self.assertEqual(r["panels"]["raw_drone"]["fresh"]["clear"], [48, 96])
+        self.assertEqual(r["means"]["lag"]["other"], 0)
+        self.assertEqual(r["tests"]["family"]["gain"], 0.25)
+        self.assertEqual(r["tests"]["duration"]["gain"], 0.5)
+        self.assertEqual(r["tests"]["latency"]["gain"], 0.25)
+        self.assertTrue(all(r["tests"][k]["passed"] for k in ("family", "duration", "latency")))
+        self.assertFalse(r["tests"]["retention"]["passed"])
+        self.assertNotIn("expert", r["panels"]["rover"])
+        self.assertNotIn("clear", r["panels"]["arm"]["zero"])
+        self.assertNotIn("zero", r["panels"]["tray"])
+        self.assertIn("48 / 96", study.results(r))
+        with self.assertRaises(ValueError):
+            study.summarize(data | {"values": a[:1]})

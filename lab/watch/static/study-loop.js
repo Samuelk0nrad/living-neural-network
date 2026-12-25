@@ -1,6 +1,7 @@
 // The offline notebook embeds this module as a standalone data URL.
 const topics = {
   control: "Control",
+  coverage: "Flight and transfer",
   train: "Training",
   scale: "Scaling",
   lifetimes: "Lifetimes",
@@ -78,6 +79,7 @@ export function loopPage(study, filters, picker, ui) {
     valid,
   } = ui;
   const requires = {
+    coverage: "coverage",
     goals: "utility",
     scale: "capacity",
     lifetimes: "lifetime",
@@ -250,6 +252,89 @@ export function loopPage(study, filters, picker, ui) {
     );
   }
 
+  function coverage() {
+    const c = study.coverage;
+    const choices = Object.fromEntries(Object.keys(c.panels).map((b) => [b, name(b)]));
+    const body = valid(filters.rigBody, Object.keys(choices), "raw_drone");
+    const d = valid(filters.rigLag, ["0", "40"], "0") === "40" ? 1 : 0;
+    const rows = c.panels[body];
+    const event = !!rows.parent.events;
+    const keys = ["zero", "expert", "rank", "parent", "familiar", "fresh", "continuous", "clear", "lag", "focus"].filter(
+      (k) => Object.hasOwn(rows, k),
+    );
+    const reward = (k) => rows[k].rewards[d];
+    const family = Object.keys(c.means).filter((k) => k !== "rank");
+    const criteria = {
+      family: "Fresh − Familiar · planar reward",
+      duration: "Continuous − Fresh · share with no crash at 0 ms",
+      latency: "Lag − Continuous · planar reward at 40 ms",
+      retention: "Lag − Focus · six other bodies",
+    };
+    const memory = c.memory.planar;
+    return (
+      group(
+        "Can it fly and keep its other skills?",
+        caption(
+          "Each run starts with Long Changing. Fresh replaces half of familiar practice with bodies that must turn to redirect force. Continuous keeps each new body and its memory for four windows. Clear keeps the body and clears memory. Lag includes motor delays. Focus spends all its practice on the new bodies.",
+        ) +
+          '<div class="toolbar research-tools loop-tools">' +
+          select("rigBody", "Test body", choices, body) +
+          select("rigLag", "Motor delay", { 0: "0 ms", 40: "40 ms" }, d ? "40" : "0") +
+          "</div>" +
+          bars(keys.map((k) => ({ title: c.labels[k], value: reward(k) })), {
+            label: "Mean reward on " + name(body) + " at " + (d ? "40" : "0") + " ms",
+          }) +
+          table(
+            ["Controller", "Reward", ...(rows.zero ? ["Above zero command"] : []), ...(event ? ["Events", "Clear visits"] : [])],
+            keys.map((k) => [
+              esc(c.labels[k]),
+              num(reward(k), 4),
+              ...(rows.zero ? [k === "zero" ? "—" : delta(rows[k].versus_zero[d])] : []),
+              ...(event ? [count(rows[k].events[d]), rows[k].clear[d] + " / " + c.visits] : []),
+            ]),
+            "Same starting conditions on " + name(body),
+          ) +
+          footnote(
+            c.visits + " visits per row. " +
+              (event ? "A clear visit lasts 20 seconds without a fall or crash. " : "This body has no failure counter. ") +
+              (rows.expert ? "The reference script sees hidden state. " : "") +
+              (body === "raw_drone"
+                ? "Training includes this kind of flight. Zero commands still produce thrust."
+                : body === "quad" ? "The four-rotor body has different dynamics and measurements. Zero commands still produce thrust." : ""),
+          ),
+      ) +
+      group(
+        "Which changes held up across training runs?",
+        caption("These four comparisons use the same twelve training runs per method, with one vote per run. The body and delay selectors affect only the first panel.") +
+          differences(criteria, c.tests) +
+          footnote(
+            "As a separate memory check, keeping the recurrent state across practice windows changed planar reward by " +
+              delta(memory.gain) + " relative to clearing it. The paired 95% interval runs from " + band(memory) + ".",
+          ),
+      ) +
+      group(
+        "What happened away from flight practice?",
+        caption("The first three scores use the project simulator. The last two give each task equal weight in a different simulator. Compare methods within each column.") +
+          table(
+            ["Training", "Six other bodies", "Four additional", "New goal", "14 outside tasks", "6 larger tasks"],
+            [...family, "idle"].map((k) => [
+              k === "idle" ? "Zero command" : esc(c.labels[k]),
+              ...["other", "additional", "reversal"].map((m) => k === "idle" ? "—" : num(c.means[k][m], 4)),
+              num(c.external.standard[k], 4),
+              num(c.external.large[k], 4),
+            ]),
+            "Control on other bodies, after a hidden goal changes, and in a second simulator",
+          ) +
+          '<div class="more-notes">' +
+          note("coverage", "All bodies and checks") +
+          note("coverage-design", "What did each model practise?") +
+          note("coverage-transfer", "Outside tasks") +
+          note("anchors-design", "Zero and expert controls") +
+          "</div>",
+      )
+    );
+  }
+
   function control() {
     const watchId = { physics: "r12-joint", adaptive: "r12-budget", direct: "r12-practiced" }[key];
     const diff = study.bodies.map((b) => ({ title: name(b), value: row.bodies[b] - rank.bodies[b] }));
@@ -315,6 +400,7 @@ export function loopPage(study, filters, picker, ui) {
             `Failures are checked separately from reward. ${checks.decision.increased.length ? "More failures with ordinary motors on " + checks.decision.increased.map((b) => esc(name(b))).join(", ") + "." : "No increase on the three ordinary failure counters."}`,
           ),
       ) +
+      (study.coverage ? '<div class="more-notes">' + link("research?group=loop&topic=coverage", "Compare flight, crashes and older skills") + "</div>" : "") +
       installed() +
       endurance()
     );
@@ -2682,7 +2768,7 @@ export function loopPage(study, filters, picker, ui) {
   return (
     title +
     tools +
-    { control, train: training, scale, lifetimes, retention, goals, transfer, decisions, time, estimates, actions, plans }[topic]() +
+    { control, coverage, train: training, scale, lifetimes, retention, goals, transfer, decisions, time, estimates, actions, plans }[topic]() +
     guide
   );
 }

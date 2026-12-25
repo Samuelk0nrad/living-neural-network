@@ -56,6 +56,7 @@ This is much slower than checking the saved evidence. The first command is a man
 "$py" -W error -m "$r.duration" --replay --jobs 6
 "$py" -W error -m "$r.duration" --replay --jobs 6 --frequency
 "$py" -W error -m "$r.warm_eval" --replay --jobs 6
+"$py" -W error -m "$r.coverage_eval" --replay --jobs 6
 "$py" -W error -m "$r.motor_noise" --replay --jobs 8
 "$py" -W error -m "$r.numerics" --replay --jobs 8
 "$py" -W error -m "$r.equal" --replay --jobs 8
@@ -99,7 +100,7 @@ CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --retrain --jobs 3
 
 ## Replay the external simulator
 
-Follow the [separate simulation environment instructions](external-design.md) before this optional step. The ordinary report and viewer do not import MuJoCo. All seven commands require the exact benchmark files. To collect new arrays, substitute `--evaluate --resume` for `--replay` after finishing the training commands below.
+Follow the [separate simulation environment instructions](external-design.md) before this optional step. The ordinary report and viewer do not import MuJoCo. All of these commands require the exact benchmark files. To collect new arrays, substitute `--evaluate --resume` for `--replay` after finishing the training commands below.
 
 ```sh
 "$bench" -m "$r.external" --replay --jobs 6
@@ -110,6 +111,7 @@ Follow the [separate simulation environment instructions](external-design.md) be
 "$bench" -m "$r.duration_transfer" --replay --jobs 6 --frequency
 "$bench" -m "$r.warm_transfer" --replay --jobs 6
 "$bench" -m "$r.lifetime_transfer" --replay --jobs 6
+"$bench" -m "$r.coverage_transfer" --replay --jobs 6
 ```
 
 ## Verify the viewer
@@ -156,9 +158,11 @@ The training-world diagnostic needs PyTorch, even for replay. It uses CPU tensor
 "$gpu" -u -m "$r.scale" --train --resume
 ```
 
-Use a separate clean working copy for a full training run. Preserve the published weights and evidence elsewhere. In that copy start with empty Round 12 output directories for models, data, capacity, cadence, refit, volatility, consequences, followthrough, between, spare, private-timing, motor-noise, numerics, equal, installed, external, feedback, crossed, messages, unseen, purposes, teaching, actor, silent-value, depth-audit, depth-return, time-credit, lasting, temporal, duration, duration-fixed, duration-transfer, frequency, frequency-fixed, frequency-transfer, warmup and warm-transfer. Also start without requests.npz. Keep the development archive for the pilot measurements. Use an empty local cache for Round 12. The training commands check the parents of the continuations. Avoid concurrent writers to the model index.
+Use a separate clean working copy for a full training run. Preserve the published weights and evidence elsewhere. In that copy start with empty Round 12 output directories for models, data, capacity, cadence, refit, volatility, consequences, followthrough, between, spare, private-timing, motor-noise, numerics, equal, installed, external, feedback, crossed, messages, unseen, purposes, teaching, actor, silent-value, depth-audit, depth-return, time-credit, lasting, temporal, duration, duration-fixed, duration-transfer, frequency, frequency-fixed, frequency-transfer, warmup, warm-transfer, exposure, practice-length, later-readings, lifetime, lifetime-transfer, history, endurance, motor-strength, coverage and coverage-transfer. Also start without requests.npz. Keep the development archive for the pilot measurements. Use an empty local cache for Round 12. The training commands check the parents of the continuations. Avoid concurrent writers to the model index.
 
 Run the warm-up comparison after the original physics and capacity runs. Keep their local snapshots until the warm-up step has copied and checked the 512th goal update of each reused control. For one block, add `--fits 1240` to `warmup`, `warm_eval` and `warm_transfer`. The [failure audit](stability-design.md) reads the duration and frequency arrays directly when building the report.
+
+Run [physical coverage](coverage-design.md) after the frequency comparison. Its six continuations use CPU training with four PyTorch threads and denormal flushing in the same environment as the GPU jobs. One block can be selected with `--fits 1240` on `coverage`, `coverage_eval` and `coverage_transfer`. The two independent training groups used `--cases continuous lag fresh` and `--cases focus familiar clear`. A serial execution draws the same sequence of exogenous events. Checkpoints coincide with completed four-window lives and include the thread count so changing it cannot silently resume a job. The exploratory external pilot motivated this design and is outside the registered archive.
 
 ```sh
 "$gpu" -u -m "$r.replicate" --train
@@ -177,6 +181,7 @@ Run the warm-up comparison after the original physics and capacity runs. Keep th
 "$gpu" -u -m "$r.warmup" --resume
 "$gpu" -u -m "$r.duration" --train --resume
 "$gpu" -u -m "$r.duration" --train --resume --frequency
+"$gpu" -u -m "$r.coverage" --resume
 "$gpu" -u -m "$r.volatility" --train --resume
 "$gpu" -u -m "$r.teaching" --train --resume --jobs 3
 CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --train --resume --jobs 3
@@ -217,6 +222,7 @@ done
 "$py" -u -m "$r.duration" --evaluate --resume --jobs 6
 "$py" -u -m "$r.duration" --evaluate --resume --jobs 6 --frequency
 "$py" -u -m "$r.warm_eval" --evaluate --resume --jobs 6
+"$py" -u -m "$r.coverage_eval" --evaluate --resume --jobs 6
 for group in $series; do
   "$gpu" -u -m "$r.consequence" --series "$group" --evaluate --resume --jobs 6
 done
@@ -227,7 +233,7 @@ for group in capacity $series; do
 done
 ```
 
-To regenerate the seven external measurements, use the [separate simulation environment](external-design.md) after training the full set of controllers. The report requires all seven sets of arrays. Verifying the original arrays only requires the ordinary environment.
+To regenerate the external measurements, use the [separate simulation environment](external-design.md) after training the full set of controllers. The report requires every set of arrays. Verifying the original arrays only requires the ordinary environment.
 
 ```sh
 export MUJOCO_GL=egl
@@ -239,6 +245,7 @@ export MUJOCO_GL=egl
 "$bench" -u -m "$r.duration_transfer" --evaluate --resume --jobs 6 --frequency
 "$bench" -u -m "$r.warm_transfer" --evaluate --resume --jobs 6
 "$bench" -u -m "$r.lifetime_transfer" --evaluate --resume --jobs 6
+"$bench" -u -m "$r.coverage_transfer" --evaluate --resume --jobs 6
 ```
 
 The final steps below apply to the **exact** published weights. The live loader checks fingerprints. If a training runtime changes a file, keep it as a new experiment and use its separate trial measurements. A different checkpoint cannot represent the installed viewer file. For a report on a fresh checkout with the original published arrays, skip collection and run only the three report commands. Time collection assumes Linux with logical CPU 4 available. Select an available CPU on your machine.

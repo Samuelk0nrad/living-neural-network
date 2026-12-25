@@ -14,6 +14,10 @@ from . import (
     cohort,
     consequence,
     continuity,
+    coverage,
+    coverage_eval,
+    coverage_results,
+    coverage_transfer,
     crossed,
     depth_audit,
     depth_return,
@@ -116,6 +120,9 @@ def manifest():
     identities.update(installed.validate())
     identities.update(endurance.validate())
     identities.update(motor_strength.validate())
+    identities.update(coverage.validate())
+    identities.update(coverage_eval.validate())
+    identities.update(coverage_transfer.validate())
     identities.update(followthrough.validate())
     identities.update(between.validate())
     identities.update(external.validate())
@@ -597,6 +604,17 @@ def dashboard(r, x, times, metadata):
         }
     if "endurance" in r:
         report["endurance"] = r["endurance"]
+    if "coverage" in r:
+        study = r["coverage"]
+        report["coverage"] = {
+            **{k: study[k] for k in ("labels", "visits", "tests", "panels", "means", "goals")},
+            "guards": {k: v["decision"] for k, v in study["guards"].items()},
+            "memory": study["contrasts"]["continuous-clear"],
+            "external": {
+                suite: {k: row["mean"] for k, row in panel["records"].items()}
+                for suite, panel in r["coverage_transfer"].items()
+            },
+        }
     if "installed" in r:
         current = r["installed"]
         report["installed"] = {
@@ -762,6 +780,8 @@ def publish(*, check):
     r["installed"] = installed.summary()
     r["endurance"] = endurance.summary()
     r["motor_strength"] = motor_strength.summary()
+    r["coverage"] = coverage_results.summary()
+    r["coverage_transfer"] = coverage_transfer.summary()
     r["followthrough"] = followthrough.summary()
     r["between"] = between.summary()
     r["spare"] = opportunity.summary()
@@ -822,6 +842,8 @@ def publish(*, check):
         ("installed.md", tables.installed_results(r["installed"])),
         ("endurance.md", endurance.results(r["endurance"])),
         ("motor-strength.md", motor_strength.results(r["motor_strength"])),
+        ("coverage.md", coverage_results.results(r["coverage"])),
+        ("coverage-transfer.md", coverage_transfer.results(r["coverage_transfer"])),
         ("followthrough.md", tables.followthrough_results(r["followthrough"])),
         ("between.md", tables.between_results(r["between"])),
         ("spare.md", tables.spare_results(r["spare"])),

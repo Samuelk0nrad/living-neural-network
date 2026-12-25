@@ -2896,6 +2896,10 @@ const loopNotes = {
   "round-12/endurance.md": "Do the saved controllers keep control for 160 seconds?",
   "round-12/motor-strength-design.md": "How to isolate the effect of a motor command",
   "round-12/motor-strength.md": "Do weaker commands prevent crashes?",
+  "round-12/coverage-design.md": "How to test harder practice without changing the network",
+  "round-12/anchors-design.md": "Zero command and expert comparisons",
+  "round-12/coverage.md": "Can the network learn to fly and keep its other skills?",
+  "round-12/coverage-transfer.md": "Does practice with coupled forces transfer?",
   "round-12/warmup-design.md": "Train the motor output before changing the recurrent weights",
   "round-12/warm-measurements.md": "Check retention during and after warm-up",
   "round-12/warmup.md": "Does protecting the recurrent weights improve control?",
@@ -3266,7 +3270,7 @@ export function availableNotes(data) {
 function designFor(file) {
   if (Object.hasOwn(loopNotes, file)) {
     const key = file.slice("round-12/".length, -3);
-    const other = { scaling:"capacity", interactions:"interaction", consequences:"consequence", corrections:"correction", decisions:"effect" };
+    const other = { scaling:"capacity", interactions:"interaction", consequences:"consequence", corrections:"correction", decisions:"effect", "coverage-transfer":"coverage" };
     const paired = "round-12/" + (other[key] ?? key) + "-design.md";
     return Object.hasOwn(loopNotes, paired) ? paired : "round-12/protocol.md";
   }

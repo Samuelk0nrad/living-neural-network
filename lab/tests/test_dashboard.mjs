@@ -1722,6 +1722,29 @@ test("Eight viewer rounds separate late reward and time to first failure on each
   }
 });
 
+test("Flight and transfer keep delay, counts, privileged controls and outside tasks distinct", () => {
+  const c = data.loop.coverage;
+  const root = "#research?group=loop&topic=coverage";
+  assert.equal(view(root), view(root + "&rigBody=constructor&rigLag=999"));
+  for (const [body, table] of Object.entries(c.panels)) {
+    for (const j of [0, 1]) {
+      const screen = view(root + "&rigBody=" + body + "&rigLag=" + j * 40);
+      const panel = screen.split("Can it fly and keep its other skills?")[1].split("Which changes held up")[0];
+      assert.equal(panel.includes("Privileged expert"), !!table.expert);
+      assert.equal(panel.includes("Above zero command"), !!table.zero);
+      assert.equal(panel.includes("Clear visits"), !!table.lag.clear);
+      for (const v of Object.values(table)) {
+        assert.ok(panel.includes(num(v.rewards[j], 4)));
+        if (v.clear) assert.ok(panel.includes(v.clear[j] + " / 96"));
+      }
+      assert.ok(screen.includes(num(c.external.large.idle, 4)));
+      assert.ok(screen.includes(num(c.external.standard.lag, 4)));
+      assert.match(screen, /coverage-transfer\.md/);
+      assert.doesNotMatch(screen, /NaN|undefined/);
+    }
+  }
+});
+
 test("The new file controls and challenger tests refer to the displayed training and timing", () => {
   const { loop } = data;
   const files = view("#research?group=loop&topic=control");
