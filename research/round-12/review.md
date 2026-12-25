@@ -326,3 +326,13 @@ The paired analysis tests caught two mistakes before the follow-up ran. The pane
 An independent review found two gaps before opening the test bodies. Verifying Fit 460’s parameters alone left its calibration, policy type and other settings mutable. The evaluator now locks those settings and rejects each tested mutation. The reviewer compared a stateful dummy with the public reference and matched the full 1,000 applied simulation ticks at each delay for both older controller paths. The review also found that the follow-up needed zero-command measurements on the four extra native bodies. They are now included in the eleven-body follow-up. The original seven-body control remains unchanged. Every hidden visit also checks its sensor and motor sizes. The flight table separates the seconds exposed to failure from those used to measure target distance.
 
 The combined study suite passed 71 tests. Seven navigation and display checks passed using a temporary dummy input separate from the evidence directory. Real scores are published only after the full experiments.
+
+## Do flight updates erase ordinary skills?
+
+One reviewer implemented a [branch test](practice-order.md). The reference trajectory matched the original training code on small independent draws. Each fork carries the weights, optimizer moments and schedule position. Both orders see the same training draws and share an evaluation panel outside those draws. All six tests passed with the training environment. The full four-parent archive then reproduced exactly.
+
+Of the nine branch points where four ordinary updates improved ordinary reward, six lost the entire gain after four flight updates. In the other direction, ordinary practice erased one of the seven observed flight gains. These are counts from four related forks per parent. The order effect on both rewards favored finishing with ordinary updates for three of the four parents. This makes short-term interference plausible. The small comparison cannot show that changing the order would prevent forgetting at the end of training.
+
+## Can a fall teach the network anything?
+
+A second reviewer traced the command derivative through the observations that persist between impact and relaunch. The [recovery design](recovery-design.md) separates that smooth path from jumps in the time of impact. The reviewer implemented six audit tests, including a complete replay of 320 off-study trajectories. All passed. Validation and reporting also work in the environment without Torch. The official audit includes the local derivative, the reward from a larger change to the command and the effect of holding the contact sequence fixed. The last of those checks is a diagnostic only.
