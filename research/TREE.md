@@ -63,10 +63,10 @@ more frequent goal changes. [Long Changing](round-12/frequency-fixed.md)
 passed both live comparisons on fresh starts. Across [twelve training runs](round-12/frequency.md) it
 beat Rank on ordinary control and after hidden goal changes. Its advantage after changes
 came at a [cost in a second simulator](round-12/frequency-transfer.md) relative to Long Mixed.
-[Eight consecutive rounds](round-12/endurance-design.md)
-test whether a good start lasts, including time to first failure.
-The [motor response experiment](round-12/motor-strength-design.md) compares weaker inputs,
-zero inputs and exchanging the full set of commands between visits.
+Over [eight consecutive rounds](round-12/endurance.md), Long Changing
+kept its average steering score. Every one of the seven tested controllers
+crashed both aircraft within the first twenty seconds on every start.
+[Reducing motor strength](round-12/motor-strength.md) cost reward elsewhere.
 The [warm-up](round-12/warmup-design.md)
 study tests a different question. Can delaying updates to the recurrent
 weights help the motor output use what physics training taught?
@@ -85,6 +85,27 @@ with equal simulated steps and a separate control for how far gradients
 can travel back through the controller and the body. The next
 [lifetime test](round-12/lifetime-design.md) holds bodies and events fixed
 while varying how long the model lives with its own mistakes.
+
+At [four times the original training budget](round-12/consequences.md),
+practising with alternatives improved the ranking of commands. Leaving
+out the ranking lessons improved steering in eleven of twelve runs and
+adaptation in eleven of twelve. Giving the network a better way to
+choose *when* to update its memory also left [the value of those
+updates](round-12/depth-return.md) unresolved.
+
+An independent collaborator suggested that our practice worlds lacked
+the connection between orientation and acceleration. We designed
+[new practice mechanics](round-12/coverage-design.md), [controls for
+the amount and kind of practice](round-12/refinement-design.md)
+and [two sealed tasks](round-12/blind-design.md). The tasks stay
+hidden until the trained weights and evaluation rules are frozen.
+The controller still uses one shared network. The simulator can
+change its forces, the duration of a life and which derivatives it
+passes back during training. In a [short order test](round-12/practice-order.md),
+six of nine early gains on ordinary worlds disappeared after four
+flight updates. The [impact study](round-12/recovery-design.md)
+separates a numerical error in the training signal from any benefit
+in actual flight.
 
 **22 December 2026 · [Round 11](round-11/README.md) · generating motor commands**
 

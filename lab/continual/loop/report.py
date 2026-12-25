@@ -856,6 +856,7 @@ def publish(*, check):
     r["refinement_transfer"] = coverage_transfer.summary(refinement=True)
     r["refinement"] = refinement_results.summary(r["refinement_transfer"])
     r["coverage_curves"] = coverage_curves.summary()
+    r["coverage_interpolation"] = coverage_curves.summary(interior=True)
     r["practice_order"] = practice_order.summary()
     r["fall_audit"] = fall_audit.summary()
     r["recovery"] = recovery_results.summary()
@@ -926,7 +927,7 @@ def publish(*, check):
         ("flight.md", flight_results.results(r["flight"])),
         ("refinement.md", refinement_results.results(r["refinement"])),
         ("refinement-transfer.md", coverage_transfer.results(r["refinement_transfer"], refinement=True)),
-        ("coverage-curves.md", coverage_curves.results(r["coverage_curves"])),
+        ("coverage-curves.md", coverage_curves.results(r["coverage_curves"], r["coverage_interpolation"])),
         ("practice-order.md", practice_order.results(r["practice_order"])),
         ("fall-audit.md", fall_audit.results(r["fall_audit"])),
         ("recovery.md", recovery_results.results(r["recovery"])),

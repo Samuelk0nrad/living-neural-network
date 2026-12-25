@@ -47,6 +47,28 @@ class PracticeCurves(TestCase):
             with self.assertRaises(ValueError):
                 coverage.snapshot("focus", 1240, 256, file)
 
+    def test_interpolation_is_a_single_set_of_same_parent_parameters(self):
+        source = coverage.model("parent", 1240)
+        for case, fraction in curves.INTERIOR:
+            target = coverage.model(case, 1240)
+            actual = curves.interpolated(case, fraction)
+            for value, a, b in zip(actual.arrays, source.arrays, target.arrays, strict=True):
+                self.assertEqual(value.dtype, np.float32)
+                np.testing.assert_array_equal(value, (1 - fraction) * a + fraction * b)
+            self.assertEqual(actual.attention, source.attention)
+        for pair in (("focus", 0), ("lag", 1.1), ("parent", 0.5), ("varied", 0.25)):
+            with self.assertRaises(ValueError):
+                curves.interpolated(*pair)
+        visits = np.zeros((len(curves.INTERIOR), 4, 2, 24, 5))
+        visits[4, 0, 1, :3, 3] = 4
+        inside = curves.summary(visits, interior=True)
+        self.assertEqual([(v["case"], v["fraction"]) for v in inside], list(curves.INTERIOR))
+        self.assertNotIn("step", inside[0])
+        self.assertIn("Lag | 0.5", curves.results([], inside))
+        self.assertEqual(inside[4]["events"], [0, 12])
+        with self.assertRaises(ValueError):
+            curves.summary(visits)
+
     def test_no_confusion_between_crashes_and_failed_visits(self):
         v = np.zeros((len(curves.ROWS), 4, 2, 24, 5))
         v[0, 0, 0, 0, 3] = 3

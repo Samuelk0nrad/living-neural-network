@@ -179,6 +179,8 @@ The [six refinements](refinement-design.md) continue the same parents in separat
 
 The [recovery comparison](recovery-design.md) uses the Lag and Focus data streams and two new training runs per fit. Keep the 1240 training checkpoints for the six original continuations, Extended and Preserve through the first run of `coverage_curves --evaluate`. It copies the required intermediate files into `coverage-curves/models` before scoring. The portable replay needs no training cache. The [order check](../../lab/continual/loop/practice_order.py) reruns the first 32 optimizer steps and paired comparison branches on CPU. The [derivative check](../../lab/continual/loop/fall_audit.py) uses a separate double-precision simulation. Both require the training environment but no GPU.
 
+The same curve replay verifies the [six intermediate mixtures](development.md) of the parent with Focus or Lag. It reconstructs the arrays in single precision from the saved endpoints and checks each visit against the `interior` array in `coverage-curves/visits.npz`. No mixed model is eligible for the formal panels.
+
 The [independent panel](blind-design.md) is bound to the exact weights, protocol, and held-out source code. Replaying a released panel requires no key. The command above verifies the commitment before running either body. The original blind procedure requires `blind_panel --freeze` before the evaluator receives the body source, followed by a public commit of the list and only then release of the source. Never replace that list for a new model. A subsequent run on the same bodies is an open evaluation.
 
 ```sh

@@ -6,6 +6,7 @@ even if a network earlier in training looked better here.
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from itertools import product
 
 import numpy as np
@@ -18,6 +19,7 @@ STARTS = np.arange(1280000, 1280024).reshape(3, 8)
 SHORT = tuple(range(256, 1025, 256))
 LONG = tuple(range(512, 4097, 512))
 ROWS = (("parent", 0), *product(coverage.TRAIN, SHORT), *product(("extended", "preserve"), LONG))
+INTERIOR = tuple(product(("focus", "lag"), (0.25, 0.5, 0.75)))
 ROOT = cohort.FOLDER / "coverage-curves"
 FILE = ROOT / "visits.npz"
 
@@ -41,6 +43,18 @@ def model(case, step, *, save=False):
     return coverage.snapshot(case, FIT, step, p)
 
 
+def interpolated(case, fraction):
+    """Recreate one static set of weights from a parent and its own continuation."""
+    if (case, fraction) not in INTERIOR:
+        raise ValueError("Unregistered interpolation")
+    parent, final = (coverage.model(k, FIT) for k in ("parent", case))
+    weights = {
+        k: np.float32(1 - fraction) * getattr(parent, k) + np.float32(fraction) * getattr(final, k)
+        for k in ("mix", "mix_bias", "read", "read_bias")
+    }
+    return replace(parent, **weights)
+
+
 def metadata(rows):
     return {
         "cases": [c for c, _ in rows],
@@ -51,6 +65,8 @@ def metadata(rows):
         "starts": STARTS,
         "fields": archive.RESULTS,
         "weights": [archive.digest(path(*r)) for r in rows],
+        "endpoints": [k for k, _ in INTERIOR],
+        "fractions": [f for _, f in INTERIOR],
     }
 
 
@@ -64,14 +80,17 @@ def check(v, rows=ROWS):
         raise ValueError("Invalid failure counts")
 
 
-def read():
+def read(*, interior=False):
     meta = metadata(ROWS)
     with np.load(FILE, allow_pickle=False) as data:
-        if set(data.files) != {*meta, "values"} or any(not np.array_equal(data[k], v) for k, v in meta.items()):
+        if set(data.files) != {*meta, "values", "interior"} or any(
+            not np.array_equal(data[k], v) for k, v in meta.items()
+        ):
             raise ValueError("Different development models, visits or starts")
-        values = data["values"]
+        values, mixtures = data["values"], data["interior"]
     check(values)
-    return values
+    check(mixtures, INTERIOR)
+    return mixtures if interior else values
 
 
 def validate():
@@ -99,47 +118,49 @@ def collect(jobs, *, replay):
         raise ValueError("Expected at least one worker")
     if not replay and FILE.exists():
         raise FileExistsError(FILE)
-    expected = read() if replay else None
+    expected = np.concatenate((read(), read(interior=True))) if replay else None
     outputs = []
     with ProcessPoolExecutor(jobs) as pool:
-        for i, row in enumerate(ROWS):
-            net = model(*row, save=not replay)
+        for i, row in enumerate(ROWS + INTERIOR):
+            net = model(*row, save=not replay) if i < len(ROWS) else interpolated(*row)
             tasks = ((net, body, seeds.tolist(), d) for body, d, seeds in product(BODIES, archive.DELAYS, STARTS))
             data = np.stack(list(pool.map(_job, tasks))).reshape(len(BODIES), 2, STARTS.size, len(archive.RESULTS))
             if replay:
                 np.testing.assert_array_equal(data, expected[i])
             outputs.append(data)
             print("Replayed" if replay else "Measured", *row, flush=True)
-    values = np.stack(outputs)
+    values, mixtures = np.stack(outputs[: len(ROWS)]), np.stack(outputs[len(ROWS) :])
     check(values)
+    check(mixtures, INTERIOR)
     if not replay:
-        archive.output(FILE, values=values, **metadata(ROWS))
+        archive.output(FILE, values=values, interior=mixtures, **metadata(ROWS))
     validate()
 
 
-def summary(values=None):
-    v = read() if values is None else values
-    check(v)
+def summary(values=None, *, interior=False):
+    v = read(interior=interior) if values is None else values
+    rows = INTERIOR if interior else ROWS
+    check(v, rows)
     return [
         {
             "case": k,
-            "step": step,
+            ("fraction" if interior else "step"): step,
             "air": score[0, ..., 0].mean(-1).tolist(),
             "clear": (score[0, ..., 3] == 0).sum(-1).tolist(),
             "events": score[0, ..., 3].sum(-1).astype(int).tolist(),
             "previous": score[1:, ..., 0].mean((1, 2)).tolist(),
         }
-        for (k, step), score in zip(ROWS, v, strict=True)
+        for (k, step), score in zip(rows, v, strict=True)
     ]
 
 
-def results(curves):
+def results(curves, interior=()):
     from .tables import number, table
 
     def row(r):
         return [
             "Long Changing" if r["case"] == "parent" else r["case"].title(),
-            r["step"],
+            r.get("step", r.get("fraction")),
             *map(number, r["air"]),
             *(" / ".join(map(str, r[m])) for m in ("clear", "events")),
             *map(number, r["previous"]),
@@ -158,6 +179,18 @@ def results(curves):
                 ),
                 "Focus replaces ordinary practice with a second group of flight exercises. It changes both the amount of flight experience and the amount of rehearsal. Extended and Preserve stretch the entire learning rate schedule. Comparing earlier points on these curves with another method's endpoint can also change the rate. All formal comparisons use the scheduled final checkpoints.",
             ]
+            + (
+                [
+                    "## Between the parent and the final weights",
+                    "These six files are reconstructed from the four parameter arrays of the parent and a continuation of that same parent. A fraction of 0.25 takes 25% of the final weights and 75% of the parent weights. Neither model is active as a separate controller. Use the zero-update parent above for fraction zero and the corresponding 1,024-update row for fraction one.",
+                    table(
+                        "End file|Fraction|Flight 0 ms|Flight 40 ms|Clear out of 24|Crashes|Polar|Arm|Tray",
+                        [row(r) for r in interior],
+                    ),
+                ]
+                if interior
+                else []
+            )
         )
         + "\n"
     )
