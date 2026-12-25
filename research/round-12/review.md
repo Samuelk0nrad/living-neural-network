@@ -350,3 +350,9 @@ These are checks of one machine, draw stream and checkpoint. The large change in
 ## Did the motor check change the drive?
 
 A second implementation replayed a width-128 network on eight development starts, with both delays and all 500 commands. At the two delays the packet recorder, the ordinary stream and an independent reconstruction agreed on all the parent's commands and all the continuation's commands. The [rover tests](../../lab/tests/test_loop_rover_history.py) also cover wraparound in heading, the exact .95 threshold, and the final command still waiting for the motors. The passive counter used for all eleven bodies matched the separate rover implementation on reward, saturation and power. Thirteen focused tests passed.
+
+## Did the adaptation test change what the controller can see?
+
+An independent reviewer tested the six [training changes](changing-design.md) before the runs. The added reversals preserve the original impulses and queued commands. A new offset changes the reward calculation and leaves the observation map unchanged. The fixed and changing offsets gave the same trajectories before the redraw. No seeds collided among the twelve streams of 1,024 positions in the additional generator.
+
+At fixed weights on a separate synthetic draw, Quiet and Lag gave identical packets, commands, rewards, state and random draws. Removing the flight auxiliary objective changed the flight gradient while the gradients on the ordinary window matched. This disables several kinds of supervision at once. The result cannot isolate a single prediction target. The reviewer independently checked the registered sign test and its block boundaries, all 162 reset contrasts and the rover decomposition on artificial inputs. We clarified the offset seeding convention and included all six rover metrics by delay.

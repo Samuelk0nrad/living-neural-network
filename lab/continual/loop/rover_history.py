@@ -319,6 +319,15 @@ def results(study):
             "Controller|Reward|Saturation|Power|Turns|Saturation on parent history|Mean absolute command difference",
             ((name(k), *(number(rows[k][f], 5) for f in FIELDS)) for k in CASES),
         ),
+        "## Motor delay",
+        table(
+            "Controller|Delay, ms|Reward|Saturation|Power|Turns|Saturation on parent history|Mean absolute command difference",
+            (
+                (name(k), lag, *(number(rows[k]["by_delay"][f][j], 5) for f in FIELDS))
+                for k in CASES
+                for j, lag in enumerate(archive.DELAYS)
+            ),
+        ),
         "## What changes on identical inputs?",
         (
             "For each decision we replay the parent's observations, raw feedback, previous issued command, noise and "
