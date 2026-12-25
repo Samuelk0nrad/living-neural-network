@@ -2916,6 +2916,8 @@ const loopNotes = {
   "round-12/motor-memory.md": "How quickly did the controller respond to a motor reversal?",
   "round-12/wiring-reset-design.md": "Erase only the recurrent state in a controlled test",
   "round-12/wiring-reset.md": "Did memory help with the new wiring?",
+  "round-12/state-distance-design.md": "Give two histories the same later evidence",
+  "round-12/state-distance.md": "How long do old commands affect the neural state?",
   "round-12/changing-design.md": "Teach adaptation by changing hidden properties during practice",
   "round-12/changing.md": "Can the same controller revise what it learned?",
   "round-12/practice-order.md": "Can four practice updates undo earlier gains?",
