@@ -2910,6 +2910,8 @@ const loopNotes = {
   "round-12/physical-fixed-design.md": "How to check the exact flight controllers on 96 new starts",
   "round-12/physical-fixed.md": "Which flight controllers kept their other skills?",
   "round-12/coverage-curves.md": "What happened at intermediate flight checkpoints?",
+  "round-12/rover-history-design.md": "Separate a change in motor commands from a change in experience",
+  "round-12/rover-history.md": "What changed when the rover began turning?",
   "round-12/practice-order.md": "Can four practice updates undo earlier gains?",
   "round-12/fall-audit.md": "Tracing how an observed fall changes the next action",
   "round-12/recovery-design.md": "Test the learning signal after a fall",
