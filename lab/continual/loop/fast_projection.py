@@ -131,35 +131,44 @@ class _Kernel:
         return result
 
     def check(self, net, *, families=1):
-        rng = np.random.default_rng([258608231, self.sensors, self.motors])
-        checked = 0
-        for batch in self.plans:
-            shape = (batch, self.sensors, self.motors, 776)
-            for family in range(families):
-                if family == 0:
-                    p = rng.standard_normal(size=shape, dtype=np.float32)
-                elif family == 1:
-                    p = rng.choice(np.array([0.0, -0.0, 0.5, -1.0, 1.0, 0.0, 0.0], dtype=np.float32), size=shape)
-                elif family == 2:
-                    p = np.ldexp(
-                        rng.standard_normal(size=shape, dtype=np.float32),
-                        rng.integers(-42, 43, size=shape, dtype=np.int32),
-                    )
-                else:
-                    p = np.zeros(shape, dtype=np.float32)
-                    p[..., 1::2] = -0.0
-                p[..., 256:512] = p[:, :1, :, 256:512]
-                p[..., 512:768] = p[:, :, :1, 512:768]
-                expected = (p.reshape(batch, -1, 776) @ net.mix.T).reshape(*shape[:-1], 512)
-                raw = self.raw(p)
-                if (
-                    not np.isfinite(raw).all()
-                    or raw.tobytes() != expected.tobytes()
-                    or (raw + net.mix_bias).tobytes() != net.project_inputs(p).tobytes()
-                ):
-                    raise RuntimeError(f"FP32 mismatch on {shape}, input family {family}")
-                checked += raw.size
-        return checked
+        return check_products(self.raw, net, self.sensors, self.motors, families=families)
+
+
+def check_products(product, net, sensors, motors, *, families=1):
+    """Compare every possible number of active rows to the original NumPy reduction."""
+    if type(families) is not int or families not in range(1, 5):
+        raise ValueError("Check one to four input families")
+    rng = np.random.default_rng([258608231, sensors, motors])
+    checked = 0
+    for batch in range(1, 9):
+        shape = (batch, sensors, motors, 776)
+        for family in range(families):
+            if family == 0:
+                p = rng.standard_normal(size=shape, dtype=np.float32)
+            elif family == 1:
+                p = rng.choice(np.array([0.0, -0.0, 0.5, -1.0, 1.0, 0.0, 0.0], dtype=np.float32), size=shape)
+            elif family == 2:
+                p = np.ldexp(
+                    rng.standard_normal(size=shape, dtype=np.float32),
+                    rng.integers(-42, 43, size=shape, dtype=np.int32),
+                )
+            else:
+                p = np.zeros(shape, dtype=np.float32)
+                p[..., 1::2] = -0.0
+            p[..., 256:512] = p[:, :1, :, 256:512]
+            p[..., 512:768] = p[:, :, :1, 512:768]
+            expected = (p.reshape(batch, -1, 776) @ net.mix.T).reshape(*shape[:-1], 512)
+            raw = product(p)
+            if (
+                raw.shape != expected.shape
+                or raw.dtype != expected.dtype
+                or not np.isfinite(raw).all()
+                or raw.tobytes() != expected.tobytes()
+                or (raw + net.mix_bias).tobytes() != net.project_inputs(p).tobytes()
+            ):
+                raise RuntimeError(f"FP32 mismatch on {shape}, input family {family}")
+            checked += raw.size
+    return checked
 
 
 class _Checked(Weights):

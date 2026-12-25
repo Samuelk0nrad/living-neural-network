@@ -147,6 +147,21 @@ The same flag is available for the long visit collector with `--evaluate`. Repla
 
 The `refit` and `exposure` collectors also accept `--packed-projection` during evaluation and replay. Their controller chooses readings and earns the primary score using ordinary NumPy throughout. The checked operation only runs in the five comparisons with preassigned readings. The narrow controls always use NumPy. To compare either archive with an independently executed reference, run the replay commands above without this flag.
 
+### Optional device check for the largest observations
+
+The long collector has one more optional execution path to keep CPU load down. On this host the largest observation layout has 38 sensors and four motors. Each life produces 152 rows for the 776 to 512 projection in a width-256 network. The [CUDA kernel](../../lab/continual/loop/device_projection.cu) reproduces the same three partial sums as the reference for each row and output lane. The [wrapper](../../lab/continual/loop/device_projection.py) checks the real weights against the original multiplication for batches of one through eight lives before every such visit. Every other layout uses the checked CPU implementation above. Predictions, memory, motor choices, body physics, reward calculations and the separate 20-second NumPy visit retain the original code.
+
+Compile the CPU check above first. These extra commands are for the RTX 4080 SUPER used here. Both flags controlling CUDA arithmetic matter. The device test runs on synthetic data and separate starts.
+
+```sh
+/opt/cuda/bin/nvcc -arch=sm_89 -O3 -std=c++17 -shared -Xcompiler -fPIC --fmad=false --ftz=false \
+  lab/continual/loop/device_projection.cu -o lab/.cache/r12/checked-device.so
+CHECK_DEVICE_PROJECTION=1 "$py" -W error -m unittest lab.tests.test_loop_device_projection
+"$py" -W error -m "$r.lifetime_eval" --device-projection --replay --fits 1240 --cases s64 --jobs 2
+```
+
+Each worker holds a separate device context and uses one stream per accelerated visit. Leave room for all workers if training at the same time. A failed gate or device error stops the visit. The checks do not claim portable bitwise equality on other BLAS libraries or processors. The archived results can still be checked without CUDA using the NumPy replay.
+
 ## Replay the external simulator
 
 Follow the [separate simulation environment instructions](external-design.md) before this optional step. The ordinary report and viewer do not import MuJoCo. All of these commands require the exact benchmark files. To collect new arrays, substitute `--evaluate --resume` for `--replay` after finishing the training commands below.

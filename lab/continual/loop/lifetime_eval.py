@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from itertools import product
@@ -67,13 +68,22 @@ class Trace:
         self.rows.append(scores)
 
 
-def visit(job, *, packed=False):
-    net, body, seeds, delay = job
-    tested = net
+def visit(job, *, packed=False, device=False):
+    net, body, seeds, _ = job
+    if device:
+        from .device_projection import for_visit
+
+        with for_visit(net, body, seeds[0]) as tested:
+            return _compare(job, tested)
     if packed:
         from .fast_projection import for_visit
 
-        tested = for_visit(net, body, seeds[0])
+        return _compare(job, for_visit(net, body, seeds[0]))
+    return _compare(job, net)
+
+
+def _compare(job, tested):
+    net, body, seeds, delay = job
     trace = Trace()
     full, calls = streaming.rollout(tested, body, seeds, delay, price=PRICE, length=LENGTH, trace=trace)
     # Always check the prefix on the original NumPy implementation.
@@ -132,7 +142,7 @@ def read(case, i):
     return rows
 
 
-def collect(pool, cases, i, *, resume, replay, packed=False):
+def collect(pool, cases, i, *, resume, replay, packed=False, device=False):
     tasks = {}
     for case in cases:
         net = study.model(case, i)
@@ -145,7 +155,7 @@ def collect(pool, cases, i, *, resume, replay, packed=False):
         tasks[case] = (net, read(case, i) if replay else None)
     # Interleave arms with the most expensive body first to limit idle workers.
     order = sorted(archive.BODIES, key=lambda b: b != "quad")
-    run = partial(visit, packed=True) if packed else visit
+    run = partial(visit, device=True) if device else partial(visit, packed=True) if packed else visit
     runs = {
         (b, d, k): pool.submit(run, (tasks[k][0], b, starts(i), d)) for b, d, k in product(order, archive.DELAYS, tasks)
     }
@@ -390,8 +400,14 @@ def main():
     for name in ("evaluate", "replay"):
         mode.add_argument("--" + name, action="store_true")
     parser.add_argument("--resume", action="store_true")
-    parser.add_argument(
+    backend = parser.add_mutually_exclusive_group()
+    backend.add_argument(
         "--packed-projection", action="store_true", help="Opt into the locally checked wide CPU projection"
+    )
+    backend.add_argument(
+        "--device-projection",
+        action="store_true",
+        help="Use a checked GPU for the largest layout and packed CPU elsewhere",
     )
     parser.add_argument("--fits", nargs="+", type=int, choices=study.FITS, default=study.FITS)
     parser.add_argument("--cases", nargs="+", choices=study.ALL, default=study.ALL)
@@ -399,9 +415,19 @@ def main():
     args = parser.parse_args()
     if args.jobs < 1 or any(len(a) != len(set(a)) for a in (args.fits, args.cases)) or (args.replay and args.resume):
         parser.error("Use positive jobs, distinct fits and cases, and --resume only with --evaluate")
-    with ProcessPoolExecutor(args.jobs) as pool:
+    # Do not inherit a CUDA context, even when invoked from an already active process.
+    context = multiprocessing.get_context("spawn") if args.device_projection else None
+    with ProcessPoolExecutor(args.jobs, mp_context=context) as pool:
         for i in args.fits:
-            collect(pool, args.cases, i, resume=args.resume, replay=args.replay, packed=args.packed_projection)
+            collect(
+                pool,
+                args.cases,
+                i,
+                resume=args.resume,
+                replay=args.replay,
+                packed=args.packed_projection,
+                device=args.device_projection,
+            )
 
 
 if __name__ == "__main__":
