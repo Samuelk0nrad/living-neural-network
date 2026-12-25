@@ -65116,6 +65116,7 @@
     "round-12/lifetime-design.md",
     "round-12/live.md",
     "round-12/measurements.md",
+    "round-12/motor-memory-design.md",
     "round-12/motor-noise-design.md",
     "round-12/motor-noise.md",
     "round-12/motor-strength-design.md",
@@ -65176,6 +65177,7 @@
     "round-12/warm-transfer-design.md",
     "round-12/warmup-design.md",
     "round-12/wiring-design.md",
+    "round-12/wiring-reset-design.md",
     "round-12/wiring.md"
   ]
 }
