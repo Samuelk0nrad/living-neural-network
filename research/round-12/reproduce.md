@@ -1,0 +1,252 @@
+# Reproduce Round 12
+
+[Overview](README.md) · [Architecture](architecture.md) · [Independent results](results.md) · [Live examples](live.md)
+
+Run these Bash commands from the repository root. Start with the portable CPU path. It reads NumPy weights and recorded arrays without the training environment. The model inputs exclude simulator state and the outcomes of rejected actions. Private copies of the world are used in training and in specific diagnostic tests.
+
+## Validate the saved experiment
+
+```sh
+uv sync --locked
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 PYTHONPATH=.
+py=.venv/bin/python
+r=lab.continual.loop
+"$py" -W error -m "$r.report"
+"$py" -W error -m "$r.interference"
+"$py" -W error -m "$r.timing" --replay
+```
+
+The report command validates checkpoint provenance and measurement identities. It recomputes paired differences, confidence intervals, Holm tests, the safety comparison, diagnostic baselines and pilot tables. It checks the derived notes and the Round 12 dashboard field by field. The timing command replays all measured layouts and schedules. A timing replay verifies physical outcomes and the calls made. Durations vary with hardware and load.
+
+```sh
+"$py" -W error -m "$r.development" --replay recall --folder lab/.cache/r12/quick --jobs 3
+"$py" -W error -m lab.continual.report --check
+"$py" -W error -m lab.continual.offline
+"$py" -W error -m unittest discover -s lab/tests -p 'test_loop*.py'
+node --test lab/tests/test_dashboard.mjs
+```
+
+The offline dashboard is written to `lab/.cache/living-lab.html`. Use a recent Node.js. Training tests skip in the lightweight environment. The fixed-history memory replay uses the archived pilot weights. It checks the paired goal cues and real motion under an interruption, independently of the original training cache.
+
+## Read the archive
+
+* `models/index.json` tracks the direct, single and stream checkpoints. The pretraining and online files contain their own training schedules and predecessor hashes. `data/manifest.json` covers the paired checkpoints, study arrays, time samples and development index. `development/index.json` identifies pilot and width checkpoints, their schedules, source checkpoints and trial arrays.
+* `data/evidence.json` contains aggregate results including paired training-block differences. In `data/*.npz`, read the named axes before indexing values. The native control score is the mean reward over 20 seconds. The starts are matched by training block, simulator, motor lag and wiring. The three original studies use 400000, 410000 and 420000 as their starting offsets. The allocation study uses 450000. The timing archive covers three starts per layout beginning at 445000. The [goal study](utility-design.md) starts at 460000 and uses independent cables beginning at 461000. Its primary score covers ten seconds after a hidden goal change.
+* `development/trials` contains the exploratory interventions and trajectories summarized in [the pilot tables](measurements.md). Checkpoint file names end in the saved update step. The schedule can run longer than an intermediate snapshot. The development index includes the exact arguments for each comparison. File paths in early archives may point to a local training cache. The portable loader resolves the pilot name and step against the archived files.
+* `data/latency.json.gz` stores phase samples in nanoseconds. The CPU timing test includes a prospective immediate command time and the work attributed to each packet. It also measures how long the synchronous simulation actually holds the next measurement before computing a command.
+
+## Re-simulate the paired studies
+
+This is much slower than checking the saved evidence. The first command is a manageable subset. The second completes the primary, allocation and goal replays and compares every recorded field. Those commands share an isolated folder under `lab/.cache/r12/replays`. Use a new name to force a fresh run. The additional experiments have their own replay commands. The ordinary report and live model files stay untouched.
+
+```sh
+"$py" -W error -m "$r.replay" --name fresh --fits 1240 --jobs 8
+"$py" -W error -m "$r.replay" --name fresh --jobs 8
+"$py" -W error -m "$r.request_value" --replay --jobs 8
+"$py" -W error -m "$r.between" --replay --jobs 8
+"$py" -W error -m "$r.opportunity" --replay --jobs 8
+"$py" -W error -m "$r.spare_exchange" --replay --jobs 8
+"$py" -W error -m "$r.private_timing" --replay --jobs 8
+"$py" -W error -m "$r.silent_value" --replay --jobs 6
+"$py" -W error -m "$r.depth_return" --replay --jobs 6
+"$py" -W error -m "$r.lasting" --replay --jobs 6
+"$py" -W error -m "$r.temporal" --replay --jobs 6
+"$py" -W error -m "$r.duration" --replay --jobs 6
+"$py" -W error -m "$r.duration" --replay --jobs 6 --frequency
+"$py" -W error -m "$r.warm_eval" --replay --jobs 6
+"$py" -W error -m "$r.motor_noise" --replay --jobs 8
+"$py" -W error -m "$r.numerics" --replay --jobs 8
+"$py" -W error -m "$r.equal" --replay --jobs 8
+"$py" -W error -m "$r.response_learning" --replay --jobs 8
+"$py" -W error -m "$r.capacity" --replay --jobs 8
+"$py" -W error -m "$r.cadence" --replay --jobs 8
+"$py" -W error -m "$r.refit" --replay --jobs 8
+"$py" -W error -m "$r.exposure" --replay --jobs 8
+"$py" -W error -m "$r.lifetime_eval" --replay --jobs 10
+"$py" -W error -m "$r.history_probe" --replay --jobs 8
+"$py" -W error -m "$r.volatility" --replay --jobs 8
+"$py" -W error -m "$r.purposes" --replay --jobs 8
+"$py" -W error -m "$r.teaching" --replay --jobs 6
+series=$("$py" -c 'from lab.continual.loop.consequence import SERIES; print(*SERIES)')
+for group in $series; do
+  "$py" -W error -m "$r.consequence" --series "$group" --replay --parts native wiring preference --jobs 8
+done
+for group in capacity $series; do
+  "$py" -W error -m "$r.followthrough" --series "$group" --replay --jobs 8
+done
+"$py" -W error -m "$r.installed" --replay --jobs 8
+"$py" -W error -m "$r.duration_fixed" --replay --jobs 8
+"$py" -W error -m "$r.frequency_fixed" --replay --jobs 8
+```
+
+Use `--part control` for the original three studies, `--part timing` for the allocation and schedule exchange tests or `--part goals` for the hidden goal study. The replay interface uses block numbers 1240–1251 throughout. For example, `--part goals --fits 1240` selects independent parent 201260. The utility program itself expects the actual parent numbers 201260–201271. Each 20-second visit has 250 intervals of 80 ms. A full-rate controller can act twice in each interval. Exact schedules, file identities and labels must agree. Floating-point comparisons use an absolute tolerance of 1e-8 with no relative tolerance. Running on another numerical stack can yield different trajectories.
+
+[Shortlist errors](shortlist-design.md) and [self-estimation](assessment-design.md) are derived from the same complete action trials. Rebuilding the report checks them against the original action measurements. The [purpose comparison](purposes-design.md) uses the goal study's original fit numbers. The [one-step teaching test](teaching-design.md) uses 1240–1251. First [set up the training environment and the gpu variable](#train-from-scratch-or-replay-every-development-test). The first two commands repeat the teaching and horizon optimizers on three CPU workers and check the temporary copies. The next three replay the [local motor derivatives](actor-design.md), [duration effects](time-credit-design.md) and [request gradients](depth-audit-design.md). The last two commands check every 2.56-second prefix, the continued visits in the [same training worlds](practice-length-design.md) and the [later reading intervention](later-readings.md). These commands preserve the saved models.
+
+```sh
+"$gpu" -u -m "$r.teaching" --retrain --jobs 3
+CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --retrain --jobs 3
+"$gpu" -u -m "$r.actor_credit" --replay --jobs 2
+"$gpu" -u -m "$r.time_credit" --replay --jobs 2
+"$gpu" -u -m "$r.depth_audit" --replay --jobs 2
+"$gpu" -u -m "$r.practice_length" --replay
+"$gpu" -u -m "$r.later_readings" --replay
+```
+
+## Replay the external simulator
+
+Follow the [separate simulation environment instructions](external-design.md) before this optional step. The ordinary report and viewer do not import MuJoCo. All seven commands require the exact benchmark files. To collect new arrays, substitute `--evaluate --resume` for `--replay` after finishing the training commands below.
+
+```sh
+"$bench" -m "$r.external" --replay --jobs 6
+"$bench" -m "$r.response_scale" --replay --jobs 6
+"$bench" -m "$r.crossed" --replay --jobs 6
+"$bench" -m "$r.unseen" --replay --jobs 6
+"$bench" -m "$r.duration_transfer" --replay --jobs 6
+"$bench" -m "$r.duration_transfer" --replay --jobs 6 --frequency
+"$bench" -m "$r.warm_transfer" --replay --jobs 6
+"$bench" -m "$r.lifetime_transfer" --replay --jobs 6
+```
+
+## Verify the viewer
+
+In one terminal start `.venv/bin/python -m lab.watch --live-3d --no-browser --port 8770`. Use the thread settings from the first block in both terminals. In the other, run `.venv/bin/python -W error -m lab.continual.loop.verify_live --port 8770`. It opens the [documented presets](live.md) via the local WebSocket and compares them with independent simulator calls. Fit 460 stays installed. The clock describes simulation time. Browser speed does not measure neural inference time.
+
+## Train from scratch or replay every development test
+
+The training runs used Python 3.13.13, NumPy 2.5.5, PyTorch 2.13.0+cu130 and a GeForce RTX 4080 SUPER. Use a matching PyTorch CUDA build. The numerical archive is tied to that stack. GPU, driver and math library changes can alter results, including the sign of a close difference.
+
+```sh
+uv venv --python "$py" lab/.cache/r12/training-env
+gpu=lab/.cache/r12/training-env/bin/python
+uv pip install --python "$gpu" torch==2.13.0 numpy==2.5.5
+"$gpu" -c 'import torch; print(torch.__version__, torch.cuda.get_device_name())'
+"$gpu" -W error -m "$r.development" --replay all --folder lab/.cache/r12/reproduced --jobs 8
+"$gpu" -W error -m "$r.interference" --gradients
+"$gpu" -W error -m "$r.interference" --replay
+"$gpu" -W error -m "$r.domain" --replay --jobs 6
+series=$("$py" -c 'from lab.continual.loop.consequence import SERIES; print(*SERIES)')
+for group in $series; do
+  "$gpu" -W error -m "$r.consequence" --series "$group" --replay --parts practice --jobs 6
+done
+```
+
+To verify the [warm-up](warmup-design.md) on a CUDA device, use the published checkpoints and run the test module directly. This checks three 512-step prefixes in temporary directories, including every protected parameter and the exact joint control. Ordinary unit tests use short CPU examples.
+
+```sh
+"$gpu" -u -m lab.tests.test_loop_warmup
+"$gpu" -u -m unittest lab.tests.test_loop_lifetime lab.tests.test_loop_continuity lab.tests.test_loop_history_probe
+"$gpu" -u -m "$r.lifetime_check"
+```
+
+The [lifetime protocol](lifetime-design.md) uses a separate stream for the hardware check. It compares every gradient, the carried state and training statistics from captured and eager GPU operations, then trains through an interruption and checks the final file byte for byte. It leaves no new model in the archive. For a smaller simulator replay select one existing file with `"$py" -m "$r.lifetime_eval" --replay --fits 1240 --cases varied --jobs 6`. Each visit in this study lasts 655.36 seconds of simulated time. Reducing the number of cases leaves the length intact.
+
+The lifetime trainer includes both the original five practice lengths and the three [continuity treatments](continuity-design.md). To split them use `--cases s64 s256 s1024 s4096 varied` and `--cases hold clear exchange`. All start from the final wider, longer-trained controller. The native evaluation also includes the two original controls, `--cases longer expanded`. The external simulator runs all ten together to check identical initial states. Run the [memory intervention](history-design.md) after the two original native control files are available. It verifies the original uninterrupted trace before saving each result.
+
+The [gradient comparison](interference.md) has its own measurement file, `development/interference.npz`. The portable report verifies its inputs and checks the derivatives against numerical changes. The two optional CPU runs in the training environment isolate the shared recurrent weights and repeat the full perturbation experiment.
+
+The training-world diagnostic needs PyTorch, even for replay. It uses CPU tensors. Other trajectory checks do not need CUDA. Reuse an existing compatible environment by setting `gpu` directly. To train an individual pilot from its recorded predecessor, run the following command. Pick any key in the pilot index in place of aq3072. Use a new output directory for each independently regenerated checkpoint.
+
+```sh
+"$gpu" -u -m "$r.development" --fit aq3072 --folder lab/.cache/r12/retrained-aq
+"$gpu" -u -m "$r.scale" --train --resume
+```
+
+Use a separate clean working copy for a full training run. Preserve the published weights and evidence elsewhere. In that copy start with empty Round 12 output directories for models, data, capacity, cadence, refit, volatility, consequences, followthrough, between, spare, private-timing, motor-noise, numerics, equal, installed, external, feedback, crossed, messages, unseen, purposes, teaching, actor, silent-value, depth-audit, depth-return, time-credit, lasting, temporal, duration, duration-fixed, duration-transfer, frequency, frequency-fixed, frequency-transfer, warmup and warm-transfer. Also start without requests.npz. Keep the development archive for the pilot measurements. Use an empty local cache for Round 12. The training commands check the parents of the continuations. Avoid concurrent writers to the model index.
+
+Run the warm-up comparison after the original physics and capacity runs. Keep their local snapshots until the warm-up step has copied and checked the 512th goal update of each reused control. For one block, add `--fits 1240` to `warmup`, `warm_eval` and `warm_transfer`. The [failure audit](stability-design.md) reads the duration and frequency arrays directly when building the report.
+
+```sh
+"$gpu" -u -m "$r.replicate" --train
+"$gpu" -u -m "$r.allocation" --train --resume
+"$gpu" -u -m "$r.utility" --train --resume
+"$gpu" -u -m "$r.between" --train --resume
+"$gpu" -u -m "$r.opportunity" --train --resume
+"$gpu" -u -m "$r.private_timing" --train --resume
+"$gpu" -u -m "$r.depth_return" --train --resume
+"$gpu" -u -m "$r.equal" --train --resume
+"$gpu" -u -m "$r.response_learning" --train --resume
+"$gpu" -u -m "$r.capacity" --train --resume
+"$gpu" -u -m "$r.refit" --train --resume
+"$gpu" -u -m "$r.exposure" --train --resume
+"$gpu" -u -m "$r.lifetime" --resume
+"$gpu" -u -m "$r.warmup" --resume
+"$gpu" -u -m "$r.duration" --train --resume
+"$gpu" -u -m "$r.duration" --train --resume --frequency
+"$gpu" -u -m "$r.volatility" --train --resume
+"$gpu" -u -m "$r.teaching" --train --resume --jobs 3
+CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --train --resume --jobs 3
+series=$("$py" -c 'from lab.continual.loop.consequence import SERIES; print(*SERIES)')
+for group in $series; do
+  "$gpu" -u -m "$r.consequence" --series "$group" --train --resume
+done
+"$py" -u -m "$r.replicate" --evaluate --jobs 8
+"$py" -u -m "$r.allocation" --evaluate --resume --jobs 8
+"$py" -u -m "$r.exchange" --resume --jobs 8
+"$py" -u -m "$r.request_value" --collect --jobs 8
+"$py" -u -m "$r.between" --evaluate --resume --jobs 8
+"$py" -u -m "$r.opportunity" --evaluate --resume --jobs 8
+"$py" -u -m "$r.spare_exchange" --evaluate --resume --jobs 8
+"$py" -u -m "$r.private_timing" --evaluate --resume --jobs 8
+"$py" -u -m "$r.depth_return" --evaluate --resume --jobs 6
+"$py" -u -m "$r.silent_value" --evaluate --resume --jobs 6
+"$py" -u -m "$r.motor_noise" --evaluate --resume --jobs 8
+"$py" -u -m "$r.numerics" --evaluate --resume --jobs 8
+"$py" -u -m "$r.equal" --evaluate --resume --jobs 8
+"$py" -u -m "$r.response_learning" --evaluate --resume --jobs 8
+"$py" -u -m "$r.utility" --evaluate --resume --jobs 8
+"$py" -u -m "$r.capacity" --evaluate --resume --jobs 8
+"$py" -u -m "$r.cadence" --evaluate --resume --jobs 8
+"$py" -u -m "$r.refit" --evaluate --resume --jobs 8
+"$py" -u -m "$r.exposure" --evaluate --resume --jobs 8
+"$py" -u -m "$r.lifetime_eval" --evaluate --resume --jobs 10
+"$py" -u -m "$r.history_probe" --evaluate --resume --jobs 8
+"$gpu" -u -m "$r.practice_length" --resume
+"$gpu" -u -m "$r.later_readings" --resume
+"$py" -u -m "$r.volatility" --evaluate --resume --jobs 8
+"$py" -u -m "$r.purposes" --evaluate --resume --jobs 8
+"$py" -u -m "$r.teaching" --evaluate --resume --jobs 6
+"$gpu" -u -m "$r.actor_credit" --evaluate --resume --jobs 2
+"$gpu" -u -m "$r.time_credit" --evaluate --resume --jobs 2
+"$gpu" -u -m "$r.depth_audit" --evaluate --resume --jobs 2
+"$py" -u -m "$r.temporal" --evaluate --resume --jobs 6
+"$py" -u -m "$r.duration" --evaluate --resume --jobs 6
+"$py" -u -m "$r.duration" --evaluate --resume --jobs 6 --frequency
+"$py" -u -m "$r.warm_eval" --evaluate --resume --jobs 6
+for group in $series; do
+  "$gpu" -u -m "$r.consequence" --series "$group" --evaluate --resume --jobs 6
+done
+# The long-horizon check verifies the entire 160 ms prefix against the saved native trials.
+"$py" -u -m "$r.lasting" --evaluate --resume --jobs 6
+for group in capacity $series; do
+  "$py" -u -m "$r.followthrough" --series "$group" --evaluate --resume --jobs 8
+done
+```
+
+To regenerate the seven external measurements, use the [separate simulation environment](external-design.md) after training the full set of controllers. The report requires all seven sets of arrays. Verifying the original arrays only requires the ordinary environment.
+
+```sh
+export MUJOCO_GL=egl
+"$bench" -u -m "$r.external" --evaluate --resume --jobs 6
+"$bench" -u -m "$r.response_scale" --evaluate --resume --jobs 6
+"$bench" -u -m "$r.crossed" --evaluate --resume --jobs 6
+"$bench" -u -m "$r.unseen" --evaluate --resume --jobs 6
+"$bench" -u -m "$r.duration_transfer" --evaluate --resume --jobs 6
+"$bench" -u -m "$r.duration_transfer" --evaluate --resume --jobs 6 --frequency
+"$bench" -u -m "$r.warm_transfer" --evaluate --resume --jobs 6
+"$bench" -u -m "$r.lifetime_transfer" --evaluate --resume --jobs 6
+```
+
+The final steps below apply to the **exact** published weights. The live loader checks fingerprints. If a training runtime changes a file, keep it as a new experiment and use its separate trial measurements. A different checkpoint cannot represent the installed viewer file. For a report on a fresh checkout with the original published arrays, skip collection and run only the three report commands. Time collection assumes Linux with logical CPU 4 available. Select an available CPU on your machine.
+
+```sh
+"$py" -u -m "$r.installed" --evaluate --jobs 8
+"$py" -u -m "$r.duration_fixed" --evaluate --jobs 8
+"$py" -u -m "$r.frequency_fixed" --evaluate --jobs 8
+taskset -c 4 "$py" -u -m "$r.timing" --collect
+"$py" -m "$r.report" --write
+"$py" -m lab.continual.report
+"$py" -m lab.continual.offline
+```
+
+The full experiment can take hours. The optimizer, random state and progress files remain in the local cache. The portable weight archives contain no optimizer or live recurrent state. A resumed training run verifies its architecture, update number and parent. A completed training or evaluation block is reused only after checking its identity.

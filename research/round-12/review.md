@@ -1,0 +1,290 @@
+# Independent architecture review
+
+A separate Codex reviewer read the design discussion and reviewed the implementation in the shared checkout. These are engineering reviews and independent probes, not external peer review.
+
+## First pass
+
+| Finding | Resolution |
+| --- | --- |
+| A larger matrix multiplication across independent lives changed two crash counts on 24 matched visits. | Retain the life dimension in the NumPy matrix multiply. Regression tests compare groups with single lives. Chaotic balance remains sensitive to arithmetic and platform. |
+| A single synchronous step concealed when a command was available and excluded new readings during extra work. | Split receiving, issuing, revising and accepting intermediate packets. Record actual motor history separately. The test clock advances during the first command. |
+| Prediction supervision changed gradients of earlier actions even when the immediate action was detached. | Compare detached replay and local detached input windows. Use the latter in the Stream study. No gradient from an easier-to-predict simulated past can improve that particular loss. The shared weights can still change action generation during learning. |
+| Varying the feedback law also changed the evaluation score. | Use the same physical endpoint distance in every shift intervention. |
+| A permanently visible target could just be read again. | Test opposite one-packet cues with matched motion, feedback, last command, differences and private draws. Separately test freely steering bodies under an impulse. |
+
+## Second pass
+
+The reviewer found that removing readout coordinates 1–3, 5 and 6 changed a forecast by up to 0.872 while preserving all recorded summary fields and call schedules in four ordinary pilot visits to the rover. The test used V at 3,072 and X at 2,048, seeds 311301 and 311302. These readouts are **diagnostic** for those controllers. Their training losses can improve the representation. Explicit predictions do not participate in inference there.
+
+The first Paths implementation reuses the latest observation and devotes equal depth to every proposal. Stream accepts a fresh reading partway through a real cycle, separately. Neither experiment demonstrates selective investigation of predicted future trajectories. This motivated the experiment combining predicted readings, per-path requests and actual sensor updates. Its effect on behavior needs a new intervention test. Explicit uncertainty remains a diagnostic in this version.
+
+A training-only gradient test found a norm of 0.004695 on the motor row from the Paths forecast objective by itself. Detaching the candidate where it enters the hypothetical forecast reduced the direct motor-row gradient to zero, with the same forward loss. The X and Y runs compare this specific change, retaining differentiation of actual control. Fork diagnostics now include the initial pooled command, its revision, dispersion of path commands and realized scores. The attention readout pools motor features before the final nonlinearity. It does not choose a winning path.
+
+The free steering test permits the first cue to affect the physical trajectory. It measures sensitivity and recovery. Only the clamped probe isolates retention of the hidden cue. The cue occupies one interval, followed by a gap of blank readings. The first blank also carries a change from the previous cue. At gap four the final measurement occurs five 80 ms intervals after the cue, including 320 ms of intervening calls.
+
+The early native metric follows the existing convention of repeating 80 ms interval means across the first 250 physics ticks. This approximates the half-interval at the five-second boundary. The original training delay tops out at one interval, so a 40 ms training tick provides no direct exposure to longer lag.
+
+## Independent follow-up after the restart
+
+A second Codex reviewer read the original discussion and inspected the controller and measurements. The verdict was that the architecture meets the shared-controller goal. The reviewer found no programmed reflex or privileged simulator input in ordinary control. They challenged claims of planning, successful timing and lasting adaptation. Those require separate evidence.
+
+| Finding | Action and evidence |
+| --- | --- |
+| In the predictive pilots, lives that had stopped thinking consumed more random draws whenever another life continued. | The reviewer compared four 70-cycle rover lives with Z, starts 300100–300103. Their schedules differed on 56, 36, 40 and 45 cycles. In one case the score moved from −0.311 alone to −0.953 in the group. Requests now consume draws per participating life. Added a group-versus-solo regression. Discarded the affected measurements and ran the interventions again. A separate, differently batched run of Z and AD exactly reproduced both the corrected normal and blanked forecasts, budgets and private probes. |
+| The controller lists inherited a calibration label from an older model. | Removed the label for all eight Loop examples, added an assertion and rechecked the actual server. Paired timing is treated as online in the memory and disturbance tests too. |
+| Real behavior can push projected readings away from accurate forecasts. | The reviewer measured control-only gradient norms 0.250 and 0.021 on the motion and feedback rows in the anchored variant. Detaching their inputs to the imagined transition removed both direct gradients and preserved the forward decisions. Forecast supervision still trained both rows. AH tests this one change. Gradients through other features remain possible. |
+| Hypothetical paths could disagree about a motor command already issued. | In AF and AG all paths start with the sent command and the same measured history. Their next forecasts still come from a simultaneous per-path readout. The reviewer varied the other paths' current random draws and changed the pooled command by 0.010–0.018 on average without changing path zero's immediate forecast. A shared physical prefix does not by itself give each path knowledge of the pooled output. |
+| Protected outcomes needed an additional check. | The reviewer matched 192 no-switch comparisons for the first block within 4 × 10⁻¹⁵. The analysis now checks all such late scores against the ordinary simulator measurements. |
+| Swapping an entire forecast cannot isolate use of a later consequence. | Added an evaluator that keeps the commanded first movement, readings, state and time fixed. It changes only relative predictions of the next reward, compares a sham with swapped forecasts and scores the resulting actions on private copies. It distinguishes naturally used calls from forcing every path to continue. |
+
+The reviewers had access to the code and pilot results. They did not select seeds, train the candidates, or change the evaluation rules. This engineering review cannot establish a scientific result independently of the experiments.
+
+## Fourth pass · What would justify calling this planning?
+
+A further independent Codex review checked both the user's design brief and the working model. The review found no hand-written movement strategies, separate learned planner or ordinary access to privileged simulator state. It identified four limits on the conclusions.
+
+- The reviewer replayed 896 later-forecast interventions for AF. Only 28 allowed an actual comparison at the chosen depth. Among the 25 with different winning alternatives, correct relative outcomes in place of crossed outcomes changed mean reward by −0.0000083. Forcing all paths through two updates gave −0.0000084 on 775 such states. We now compare **sets** of tied winners. Overlap gives no direction and disjoint ties use mean commands. This altered the direction statistic for a tie, with unchanged eligibility counts and rewards. Tests reverse the path ordering and include an empty set.
+- The paired timing pilot AE tended to request extra updates on more valuable examples. Even so, raising the price from zero to one on the same 4,928 packets lifted mean request probability slightly, from 0.52391 to 0.52423. Ordering opportunities and responding to a price are separate tests.
+- The original paired training loss sent gradients through 56 of 64 earlier commands in a small check. Replaying a detached state and packet brought that count to zero with the timing loss 0.076722 and request-row gradient norm 0.007507 unchanged. The AQ and AR pilots evaluate this repair in actual control.
+- On the first three ordinary fits, much of the apparent self-assessment gain over one constant was explained by body differences. We added two comparisons. One estimates a separate constant for each body from the other training fits. The other computes the exact expected Brier increase if predictions were shuffled only across starts with the same fit, body, delay and check time. The evaluator alone uses these labels.
+
+A separate reviewer traced the sibling-noise limitation to a measurable but small effect. Negating the other two paths' fresh random draws left path zero's immediate forecast unchanged on all 896 ordinary cases, despite changing all pooled actions. The mean immediate physical reward difference was 0.000236 against a total mean forecast error of 0.133389. This observation does not by itself explain the much larger miss. The review led us to measure longer physical consequences before expanding the network.
+
+## Reproduction checks
+
+An independent replay identified an early diagnostic of the training worlds still using the old matrix multiplication across lives. Reinstating that multiplication on a private copy exactly reproduced all 86,016 original scalars. The current per-life calculation produced slightly different early states and occasionally a different trajectory. Two runs of the current code, one from the portable export, agreed exactly. We replaced the four-checkpoint training-world diagnostic with the reproducible version. Its largest change in an average over 512 lives was 0.00833. The result about access to velocities was unchanged. This check concerned `shift-metric.npz` in the development study.
+
+The 40 ms interruption study also exposed a difference between two questions. Swapping the recurrent state alone reproduced every opposite-cue release action under a common external motor history. With the full control loop enabled, additional projections reduced performance through a disturbance and into recovery. We report the isolated cue and the free-control outcomes side by side. A separate set of tests checks that only actual observation channels are repeated in the stale-packet intervention when there are three paths.
+
+## Fifth review · What would explain the timing result?
+
+A Codex reviewer rechecked the new timing objective, hidden preference data, measurements and architecture. The live controller remained one shared recurrence with no new decision module or privileged input. The reviewer challenged three interpretations. These were independent CPU checks on development files, before the twelve-block timing result.
+
+1. **When to look.** On AQ's 32 development starts the policy used about 64% of the earliest four opportunities but 49% of the last 186. A clock that simply spends more early could beat random or even spacing. The reviewer preserved both the number of requests in each life and the number at each instant. Two independent trades scored 0.2357 and 0.2199 against AQ's 0.2251, changing about 47% of decisions. These exploratory trades used 24 rounds of pairing. We added an independent [exchange diagnostic](allocation-design.md) using 64 rounds and three tapes for every block. The ordinary timing comparisons retain their original definitions.
+2. **How much a reading is worth.** At price 0.25, grouping AQ observations within body, motor lag and exact assessment time still separated high- and low-value opportunities. Yet after 32 cycles, the length of a training life, the average estimated net gain was −0.00071 against a measured +0.00596. Replaying a single tape with training's 80% availability instead of certain fresh readings reduced the measured figure to +0.00377. We test longer contexts and higher availability separately. Repricing a whole four-cycle future can also change the motor command and every later request. The changing-price experiment holds all later fees fixed. On 3,840 paired training examples at the original AQ weights, the reviewer's slope of gain change against price change was −0.0192. The nominal fee is 0.020. This checks the labels, not learning of that response.
+3. **Goal changes.** W averaged 0.3497 before a hidden reversal, −0.2002 over the next two seconds and 0.0368 over the next ten. Continuing to report the old goal yielded −0.4387 on the true goal. It was learning from feedback even with poor absolute recovery. We added both levels and the paired intervention. Eight independent Rank and W spot checks reproduced the original truthful scores exactly and showed no effect before feedback arrived.
+
+The reviewer also caught ambiguity in the description of private randomness. The motor draw is renewed each ordinary cycle and reused for its midpoint update. We clarified this, distinguished full-rate and requested schedules in the self-estimation tables and added the net scores after observation costs.
+
+## Sixth review · What changes with time or a hidden goal?
+
+The reviewer checked the [effect targets](effect-design.md) and [goal comparison](utility-design.md) before the new training runs. The first proposed online stream for the new group, 1460, coincided with the stream used by pilots X and Y. The training tasks differ, so repeated trajectories were not established. We moved all new training streams to a separate range. The reviewer checked that the 36 initial goal, online and continuation stream identifiers are disjoint from one another and the 66 pilot recipes examined. The 208 new evaluation start identifiers were also distinct.
+
+On one CPU with W weights and the BO objective, the eight observation windows sampled in a batch reproduced the actual four-event trajectory within 0.00000024. Dropping the forecast loss left every earlier motor-command gradient and physical summary unchanged. The shared parameter gradients can still change. The new evaluation matched ordinary full-rate rewards on 24 development visits. The reviewer independently calculated all six planned paired comparisons on synthetic data. They agreed within 0.00000000000001 and an unmatched pre-reversal history failed validation.
+
+Three findings changed the reporting.
+
+* The agents visit different states. We added an exact common-history comparison on W's actions and observations. Within a pilot the earlier observations remain available to that same controller, yet its own later policy may differ from W's. The matched comparison tests transfer to a common continuation.
+* In an old quad sample 282 of 483 unequal outcome gaps at 40 ms were smaller than 0.00001. We retain the planned ordering score and add the count of tiny gaps and an ordering score weighted by the magnitude of the gap. We keep the query's estimate of absolute error and the actual error against the same three-reference target.
+* BE beat BC on all four reversal-family means in development, but its ordinary control cost was concentrated on delayed motors. It also had fewer counted failures on all three ordinary bodies. Mean reward, failure counts, lag and goal changes remain separate in the report.
+
+The reviewer found no new decision module, reflex, privileged input or deployment search procedure. This review assessed the training and measurement logic before the new outcomes were available.
+
+## Archive format check
+
+An earlier replay compared every recorded field, but accepted additional fields supplied by newer code. The later exact field-set check caught four early development tables, Z and AD each with and without a fresh reading. We verified all original arrays against separate reruns with exact equality, including every saved budget. We then added only the two missing provenance fields, the checkpoint digest and the number of projection windows per cycle, computed from the checkpoint and measured tape. Both matched the independent files. All replays now check field sets, shapes and numeric types as well as values. Stored path strings can differ in prefix length when the same model moves into the portable archive.
+
+## Seventh review · What can a private call change?
+
+The reviewer checked W and AQ on cartpole and rover, at 0 and 40 ms lag, with four interventions retaining both, either or neither of the state and command changes. Across starts 300100–300103 and 23 cycles each, all 2,944 life-cycles matched `streaming.rollout` exactly for pre-call recurrent states, remembered commands, incoming feedback, request schedules and applied motor commands.
+
+On 18 generated lives over four cycles with AQ and zero packet availability, a separate replay computed every revised motor command before each physics step. The grant-minus-deny value agreed with `online.measured_value` within 2.8 × 10⁻⁹. With zero weights the physical outcomes matched and the mean target was −0.00499999. A perfect estimate would still request 45.0166% of the calls. This led to [separate checks of opportunity ranking, gain calibration and sampling](private-design.md), alongside the original whole-visit comparisons.
+
+## Eighth review · Can the score ever express the right answer?
+
+A new independent Codex reviewer inspected the action losses, simulator timing, gradient paths, pairing and scale study. They found no future information entering the live controller. Their main objection changes the research direction.
+
+**One hypothetical update cannot express some joint outcomes.** The motor summary sees the previous history. The new proposal enters one column per motor before the final linear average. That makes the return estimate additive in the candidate's motor coordinates. See the [derivation](coupling-design.md). The reviewer tried four combinations of two motor values on six multi-motor bodies, eight unused starts 869100–869107, both lags and four times. In 52 of 384 checks at 160 ms, at least one motor’s preferred sign reversed with the other motor, with both gaps above 0.00001. The largest measured mixed difference was 0.309. The largest predicted one was about 0.00000012. These were reviewer spot checks, separate from the archived [interaction test](interaction-design.md).
+
+Reusing the same cell for one more exchange makes nonzero interactions possible. A second diagnostic confirmed this in double precision using a derivative with respect to two distinct motors. The original and preparation controls gave zero. The joint query gave a maximum absolute mixed derivative of 0.0173 on those six generated histories. Tests also compare PyTorch and NumPy, permuted motor order, query cost and unchanged motor state. None establishes that an interaction is accurate or helps real decisions.
+
+The reviewer identified five further limits.
+
+1. Giving the command twice can change each motor's own computation. We added a [Local control](coupling-design.md) that retains each motor’s new contribution and withholds the others. We also test trained Joint weights under this intervention.
+2. W's history differs from the states visited by a derivative-trained model. Measure small perturbations about each model's own commands, with a second set of starts. A finite change still need not equal a derivative.
+3. Half the assessment times begin beyond the 2.56 s online training life. Report early and later costs separately. Scaling the number of lives leaves the length of each one fixed.
+4. Absolute gap weighting can put most of the emphasis on a few bodies. In a separate reviewer check, removing the arm changed an overall 47.94% to 52.20%. Preserve the pooled endpoint and show leave-one-body-out sensitivity, clipping, separation and ties.
+5. The first provenance checks recorded hashes but could accept another valid parent for some pilots. Require the exact W digest, training stream, step, layout and full recipe, allowing only the declared objective to change.
+
+The two diagnostic workers canceled by the server restart were replaced after checking their partial files. One finished the [private-call study](private-design.md). The other checked the [effect of local gradients](interference.md) and independently replayed the fixed training tapes. All 90 development tables then present were reproduced after the archive corrections above.
+
+## Ninth review · Does the prediction teach the controller anything?
+
+Two further independent Codex agents checked the interpretation of the planning and goal studies. They first reviewed the design without changes. They then implemented the evaluation instruments in the [motor memory study](wiring-design.md) and [goal frequency study](volatility-design.md), each with separate tests. The training changes and the integration were handled outside that review.
+
+* **Enough practice to explain a gain.** Every original effect pilot had more driving experience than W. Add a full-rate continuation with the same physical and random tape, including unused alternatives, and no forecast loss. [CM and Practice](credit-design.md) have no gradients on the forecast rows and use no simulated alternatives. Their motor training is unchanged.
+* **A forecast cannot teach earlier memory writes.** The short history was deliberate. It prevented forecast gradients from changing the body’s actual behavior to make it easier to predict. It also severed the path to earlier memory writes. We now replay the same detached packets in training while retaining recurrent credit for the full sequence. The tests verify equal states, commands, losses and random draws, and a gradient to earlier replay states without a path to the physical commands.
+* **The wrong teaching comparison.** The original exchanged slope (CB) used a single forecast call. To test whether the two-call teaching signal helps, [CT and CS](credit-design.md) exchange it with the same amount of private computation as their corresponding controls.
+* **The forecast might miss information the motor already uses.** In the [wiring test](wiring-design.md), real physical trajectories, input noise, last motor command and all sensors are identical at release. The diagnostic compares normal and exchanged histories. Independent scalar simulations reproduced the paired branches. After the first spot checks, we added an offline question using only the proximity of the two opposite pulses to the actual motor command. The reader receives no answer.
+* **A memory can help on stable goals and hurt after a change.** A reviewer probe on five generated families found that erasing the fixed-goal model’s memory helped after a late change. Its memory helped when the goal remained stable. A training distribution with only one change can also teach when a second change is impossible. The [matched volatility study](volatility-design.md) holds the marginal rate at every event fixed and allows different numbers of changes. Memory erasure is confined to the comparison. A reset would destroy information about the mechanics as well.
+
+The reviewers’ spot checks used separate starts. Official pilot scores and repeated training measurements are recorded independently. Better predictions do not demonstrate learned planning. A later closed-loop advantage at equal information and cost still needs to be measured.
+
+## Tenth review · what the action comparison rewards
+
+A separate Codex reviewer examined the 160 ms motor teaching pilot. Fifteen of the 21 possible pairwise comparisons were between two random commands. High accuracy on that mixture need not indicate an ability to improve on the action the controller sent. Even with one challenger, BY lost to always keeping its own action. The review also found that a large fraction of a small positive result on W’s histories came from postponing a single cart-and-pole failure.
+
+We added a [diagnostic](correction-design.md) for gain and harm, with a baseline that always keeps the command and an exact identity linking the difference in weighted accuracy to realized reward. Another check splits the loss into missing a good alternative, declining a good replacement and accepting a harmful one. Ties and real zero gains are covered by tests. These measures were selected after the motor teaching pilot and before the independent action study.
+
+The reviewer warned that introducing nearby alternatives would silently change the target for the estimated probability of beating a random command. DE through DP all use the same three independent uniform reference actions for that target. The two dedicated challengers are never included in the denominator. The comparisons use the existing motor output throughout actual driving.
+
+## Live and file checks
+
+An independent agent implemented and tested the four hidden-goal worlds in the viewer. Hidden trials pass the endpoint reward to the model while scoring every simulated tick. Confusing the two would change what the controller does. Five development pairings reproduced the commands and the tick scores. A separate service check verified the five new live examples and eighteen existing examples.
+
+A second agent verified the [fixed files protocol](installed-design.md) against the original native clock, proposal sampling and identity of the installed Rank controller. Both reference files support the historical guards. The twelve groups of starts in this experiment share the same weights throughout, so they cannot measure variation from retraining.
+
+## Eleventh review · independent statistics and readiness for larger runs
+
+A new Codex reviewer recomputed all thirteen planned original comparisons from the recorded arrays. The block differences, bootstrap limits, exact sign tests and Holm adjustments agreed. They checked the chronology of feedback and found that the same recurrent weights produce the deployed commands. They also flagged that the strongest controller always gets the second reading. Its performance does not establish that it has learned to schedule computation, or that its explicit forecasts explain its motor behavior.
+
+Three issues were resolved before the affected training started.
+
+- The motor-only control could pass one development check with a wrong parent or stream. Its recipe and parent now undergo the same checks as forecast training. The test deliberately inserts both kinds of mismatch.
+- We aligned the two training configuration checks so the combined schedule can actually use visible or changing utility with full-rate causal teaching. The reviewer enumerated 4,176 valid configurations for the candidate short and long schedules and checked 1,440 unique visit IDs. The longer runs stretch the cosine decay. Their comparison measures a training budget, which includes this change of learning-rate schedule.
+- The development nomination of a forecaster now uses one fixed actor and continuation. A weaker actor would otherwise have more room to improve on its own decisions. We keep the original measure for diagnosis. We report the paired effect of truthful feedback with a confidence interval in addition to absolute reward after reversal.
+
+The reviewer also checked 810 archived utility visits, covering the first three complete sets of learned files and all twelve sets of Rank files at review time. This was an integrity check on the available arrays. The independent replays are a separate step.
+
+## Twelfth review · the value of a call
+
+A Codex reviewer independently recomputed the [individual request](request-design.md) contrasts on the saved measurements, including granting or denying a call outright. The values for the benefit-trained model agree to six decimals. A well-placed computation can still cost more than it earns. Both contrasts are now part of the report. The reviewer also identified AZ as a useful precedent. With regular arrivals it earned +0.06561 when requesting private updates, +0.14265 with none, and +0.02898 when forced to take every opportunity. A single latent path alone did not solve this.
+
+The [new comparison](between-design.md) changes training and preserves the actual command across *every* silent call. The old revision method would condition a second call on a new proposal that never reached the motor. The new memory operation cannot revise a motor. It only changes the recurrent state. A matched training branch also has to do the same work with its own issued command before the following measurement. Tests replay the branch from real training inputs with and without motor delay and compare its issued actions, recurrent memory and rewards. The next measurement arrives on time even when the network gets no private computation.
+
+This review happened before the four new training runs. Neither using silent computation nor detecting a benefit from the correct motor record would by itself show that the model explores alternative futures.
+
+## Transfer and training budgets
+
+A separate Codex reviewer rebuilt 28 MuJoCo visits without the suite's controller or timing adapter. They used the saved weights directly, independently computed the sensor order, action order, motor noise, delayed queue and native steps, and covered every domain at both delays. The two files were Physics 1240 on 820007 and Direct 1249 on 820077. All command and reward fingerprints and all four statistics matched. Elapsed simulator time was eight seconds within 10⁻¹⁰ s. The independently calculated domain averages agreed within 10⁻¹⁴. The crossed bootstrap matched explicit duplicated-row and duplicated-column calculations within 1.4 × 10⁻¹⁷ on a synthetic comparison.
+
+The review identified four qualifications.
+
+* On the original draws, Physics exceeded zero commands by 0.01141 when weighting the seven domains equally. Equal weight per task reversed the difference to −0.00377. Excluding Reacher also reversed it, to −0.00152. Physics earned no positive reward in 192 sparse cartpole swing-up visits. Its first-half score was 0.08171 and its second-half score was 0.07833. Absolute performance and these alternative averages now accompany the headline difference.
+* Physics beat Rank by 0.01942 but acted twice as often. Compared with Rank acting every 40 ms, Physics still gained 0.01428. We added that comparison to the [crossed test](crossed-design.md) before starting it. We also corrected the command-line handling of untrained references when asking for one training block.
+* Physics had 2,048 additional optimizer updates. We added an [equal-count comparison](equal-design.md) using the existing earlier snapshot and the same final practice.
+* Native and muted feedback reach the same positive reward for the first time, because the two signals are identical before then. All 2,688 pairs checked for Physics and Direct agreed on whether there was a hit. The archive validator now requires agreement for every method. On Reacher easy, Physics found reward in 42 of 96 visits with either signal. With feedback it earned 0.23578 on average. Muting the feedback reduced the score to 0.06966. This identifies a benefit **after** the first contact.
+
+The additional interventions and contrasts are exploratory and keep the original benchmark intact.
+
+## Action effects before independent training
+
+A fresh Codex reviewer checked the selection, intervention clocks and gradient signs before training the first, combined and scaled action series. The reviewer exercised 80 training graphs on CPU from the first physics parent using off-study seed 899621. All arms in a given goal distribution issued identical commands at the same frozen weights, reported the same physical return and power, and finished with the same random state. The visible and changing versions consumed identical random draws. All gradients were finite. This checks equal exposure at a common checkpoint. Learned actions will diverge as training proceeds.
+
+The reviewer independently reconstructed the 40 ms events from the weight matrix and simulator, bypassing our stream, clock and continuation routines. The first physics parent drove and CE read its state. Across four off-study starts 899622–899625, four bodies, both delays and six decision times, 336 forecasts and 1,344 counterfactual reward samples matched exactly. Mean physical rewards agreed within 10⁻¹². These are review checks, separate from the formal samples.
+
+We clarified why Prepare stays in the [locked selection](consequence-design.md), corrected a misleading label about communication between motor columns of one command, added model and body-reference probability errors to the [action tables](consequences.md), and now require the exact same trajectories for the two short checkpoints reused in the [additional computation tests](followthrough-design.md). The reviewer agreed that an improvement in the direct controller would support the training objective. Explicit use of its own forecasts at decision time remains a separate claim.
+
+## Private updates and elapsed time
+
+An independent reviewer found that the original schedule controls matched either per-life spending or the number of updates used at each packet. Metered changed spending by an average of 30.6 calls per main-body life when preserving the population's timing. We added a [conditional exchange](spare-exchange-design.md) preserving both full count distributions. The reviewer also identified a redundancy in the [timing flag](spare-design.md). A new unit test shows the smaller affine map can absorb that flag after startup at a fixed 40 ms cadence.
+
+## Scaling, exposure and measurement windows
+
+An independent Codex reviewer compared the training computations for [Baseline and Retain](capacity-design.md) on three layouts, eight lives and 48 events per layout. With frozen starting weights the 1,152 issued commands and real rewards agreed. Retain made 288 extra training queries. Both conditions ended at the same random state. The original, wider and longer files for training seed 1240 also had identical pretraining returns, late returns and command power over the first 2,048 updates, when all used random commands.
+
+A separate NumPy matrix calculation and physical command queue reproduced 672 forecasts exactly and 24 full visits on the cart and pole and arm to within 3.7 × 10⁻¹⁵ in mean reward. The reviewer noticed a [measurement detail](protocol.md) in the early reward column. Estimating the final 40 ms of the first five seconds from an 80 ms average changed that column by as much as 0.0002344 in the sample. We marked the column as approximate and preserved the original arrays. The reviewer also caught a label reused from the earlier goal-budget study. The scaling tables now use their own labels and distinguish longer training from equal goal practice.
+
+The reviewer verified all 24 [combined schedules](capacity-design.md) and independently reproduced 96 comparisons on synthetic blocks with ties, including the paired interaction, 20,000-resample intervals and the two separate Holm adjustments. This follow-up was chosen after seeing one initial training block. It cannot retroactively change the three original tests.
+
+Prediction retention here means that the forecast readout remains usable on a replay of random commands on unfamiliar cables. A larger error can reflect a changed readout, different hidden states, or information lost from the network itself. This test cannot separate those causes.
+
+## Can low confidence identify a useful decision?
+
+A further independent Codex review checked both private operations and real motor queues. A NumPy reconstruction of Metered on four new starts, three bodies, both delays and 500 packets reproduced all 12,000 depth counts and rewards, including 6,468 private calls. Another implementation replayed W, DF and CX on the arm and four-motor drone, starts 339000–339002 and both lags. The 288 probability estimates, 3,360 private forecasts and 8,064 rewards across 2,016 command forks matched exactly. The 36 full visit means differed by at most 5 × 10⁻¹⁵. Both checks reused the simulator and saved weights.
+
+The reviewer identified four interpretation problems before training the independent action continuations.
+
+1. With DF on the development screen, allocating searches to the least confident half of starts improved the next decision by 0.000049 over assigning them at random, but still lost 0.000660 against keeping the direct command. CX gained 0.000292 over random and lost 0.000002 against the direct command. [Search measurements](breadth.md) now give both references and count the unsearched half. Allocation can change at each probe time.
+2. DF's probability error was 0.20434 versus 0.19783 for a constant estimated from the other starts of the same body. Reassigning its estimates between starts of the same age still increased error by 0.00119. There is useful local information despite poor calibration. We added [probability and forecast error tests](assessment-design.md) at the horizons each method learned, including matched reassignment and a separate body baseline.
+3. The arm and tracker accounted for 32.0% and 23.0% of absolute reward differences in the common development histories. The four-motor drone supplied just 0.4%. CX scored 74.93% under the original weighting and 70.11% with equal weight per body. We retained the original endpoint and added both the weights and the sensitivity check to [the report](assessment.md).
+4. The practice simulator uses a fixed sensor clock but draws its motor delay separately for each life. The [search protocol](breadth-design.md) now distinguishes these pooled delays from the two fixed conditions in the evaluation simulator.
+
+These findings are from the development screen and independent code checks. The new comparisons are descriptive. No training schedule, nomination, measurement on disk or adoption rule changed.
+
+## Can next-batch steering guide training?
+
+An independent Codex review checked whether the earlier gradient program could reproduce the controller's actual experience before we used it for the [teaching experiment](teaching-design.md). With frozen parent 1240, batches of 24 lives and 64 events, the reviewer compared three objectives across layouts 4 × 2, 6 × 3 and 5 × 1. In all nine cases the reward and random generator state matched the original online training path exactly. The largest relative gradient error was 2.28 × 10⁻⁷.
+
+The review changed the implementation and comparisons in five ways.
+
+1. The earlier helper's total includes the explicit gap once. Subtract it before applying the 64-fold multiplier. The squared level error also teaches action differences. The three terms overlap in what they can teach.
+2. All three checks found 129 coordinates with zero gradients. Differentiating a square root at zero can produce undefined derivatives even when the forward denominator includes an offset. We mask zero second moments before taking the square root. [Independent tests](../../lab/tests/test_loop_teaching.py) compare the forward step with clipped AdamW and the derivative with central differences, including unused coordinates.
+3. Preserve the first neutral update and save the weights actually applied. There are 255 next-batch measurements in 256 steps. Replaying a saved sequence must reproduce every parameter. A separate retraining command repeats the optimizer and checks complete files.
+4. Add a constant mean comparison. Shuffle the remaining weights only among the same layout slots so that changing the physical layout cannot explain a schedule difference by itself. Shuffling still changes the learning rate at which a weight appears.
+5. The training sampler uses five challengers. Evaluation supplies six. Keep the last three independent references for the centered four-event target, assign half credit to ties and report common and own trajectories separately. Real control and held-out bodies decide whether a better prediction helped.
+
+## Do predictions teach the same motor update as the simulator?
+
+A separate Codex reviewer traced how to test the [local motor derivative](actor-design.md). An update through the entire branch would also alter the forecast or the continuation. We differentiate only the present command, leaving the original outgoing state and all subsequent parameters intact. Each query follows the stored one- or two-pass convention. The reviewer also recommended excluding the old 40 ms question, recording the gradient magnitudes and using a fresh batch for measuring the result.
+
+The reviewer independently checked Amplified 1240, CX and DF in double precision on one off-study batch of 24 lives, layout 4 × 2, seed 98781139 and packet 24. Across the three files both physical and predicted derivatives matched symmetric numerical measurements at radius 10⁻⁶ within 1.46 × 10⁻¹¹. The ratio of predicted to true gradient length ranged from 0.224 to 2.295 on that batch. The [tests](../../lab/tests/test_loop_actor_credit.py) repeat the numerical check on a smaller network with both query patterns. These checks establish what the diagnostic measures. They do not tell us how well the prediction transfers.
+
+## Can a short win be a long loss?
+
+A separate reviewer simulated each of the seven opening actions for 32 events in two frozen Amplified models. The true 160 ms winner gained reward over the first four commands in both samples but lost reward on average over 1.28 s in those generated worlds. That motivated an [independent repeat in twelve training blocks](time-credit-design.md), [longer observations of the project-body interventions](lasting-design.md), and a [new training objective](temporal-design.md). An error at the original 160 ms horizon remains a forecast error whatever happens later.
+
+## How should private computation get credit?
+
+One reviewer proposed a direct [falsification test](depth-audit.md) for the derivative currently teaching when to spend a private update. Averaging over the possible sampled depths did little to resolve disagreement with measured outcomes. We retained the original experiment and added a [training comparison](depth-return-design.md) that changes only the way the model learns to make a depth decision.
+
+An independent reviewer tested the implementation against three complete forced trajectories for every one of the first Metered model's 192 audit histories. The first implementation batched the three interventions as one large matrix product. A change in the reduction order of floating-point operations could grow to a motor discrepancy of 0.03047 on the 6 × 3 layout. We now run the branches separately with the original batch geometry and accumulate their sums in double precision before subtracting.
+
+* With the fix, the reviewer reproduced all 15,264 later commands, rewards and update counts exactly on CPU. Over 384 local derivatives the largest error was 4.13 × 10⁻⁷, with no sign discrepancies.
+* On four fresh training batches on the GPU with the same model, every one of 15,264 later commands, rewards, memory states and update counts matched a separate forced trajectory exactly. Run `"$gpu" -m lab.tests.test_loop_depth_learning` on CUDA to repeat this check. This tests the forward computation on the stated batches. A complete optimizer replay on another device could differ.
+* Adjacent paired lives share the sampled time. Reassigned gives the recipient its donor's later charges as well as future rewards. The derivative of the current fee remains local. A gain over Reassigned can reflect skill at responding to prices.
+* The temporal objective also uses separate physical continuations for all six candidate commands. Its training code checks the full unchanged branch against real rewards. A numerical test traces the influence of a duration weight through the next optimizer step to steering on an independent batch.
+
+## Does longer training preserve adaptation?
+
+Two independent contributors checked the [fixed files](duration-fixed-design.md) and [transfer to a second simulator](duration-transfer-design.md). The fixed-file test uses the same protected outcomes as the earlier viewer comparison. Serial and parallel checks agreed on all 110 off-study visits and guard inputs. Refactoring the shared comparison left the original archives and reports byte-identical. The transfer check replayed 384 off-study visits on the original schedule and 192 on the follow-up with earlier weights. Its protocol now states the sign-test convention used by the code. These checks cover protocol and implementation. They do not measure performance of the new weights.
+
+The actual Long Mixed file failed the reversal test on ten of twelve groups. The [follow-up](frequency-design.md) records that result as a reason to test more frequent changes. We kept the first schedule, its disqualification and its replay separate from the new comparison, which uses fresh starts. The installed-file result measures uncertainty across starts only. The training comparisons vary both fitted weights and starts.
+
+## What did control training change?
+
+An independent audit of [failure events](stability-design.md) found a transposition in an exploratory analysis. The rows for three bodies had been interpreted as three controllers. Summing the simulator counts by named controller gives 379 for Short (Joint in the viewer), 371 for Long and 390 for Long Mixed on the first eight starts. The earlier claim of a 2.32-fold rise came from comparing different bodies. On 96 matched starts Long Mixed had 53 additional events relative to Long, or 0.092 per relevant visit with a paired interval of −0.075 to +0.260. The audit checks the raw body and delay totals. These archives can test event counts and average reward. They cannot establish time to first failure or the mechanism of forgetting.
+
+An independent reviewer suggested comparing a brief freeze against both joint training and gradual release. An initial saturation check on 184,320 scalar outputs across eight fits found none above 0.95 in magnitude. The motor output still has room to change. The [warm-up design](warmup-design.md) records the data that informed the schedule, including the early loss of accuracy and its partial recovery during online practice.
+
+The accelerator test replayed three 512-step prefixes. A full update matched the original joint checkpoint exactly. In the hard freeze all 101,511 protected values stayed identical to the physics checkpoint. Only the 129 motor weights and bias entries could change. Starting physics practice at step 513 preserved that identical prefix. The optimizer tests check clipping, moment initialization, release and interrupted training. The [project evaluator](warm-measurements.md) reproduced a temporary collection across different worker counts. A [second evaluator](warm-transfer-design.md) replayed two off-study tasks with two controllers and both motor delays exactly. These checks cover isolation of the training change and repeatability of measurement. They provide no evidence by themselves of a lasting benefit.
+
+## Did the larger controllers get the same opportunities?
+
+The independent reviewer ran one complete six-layout training cycle on CPU for fit 1244 with all five [rate and delivery conditions](refit-design.md). All 41 generated world tensors, prices and random draws for requests and arrivals matched per batch. The four wide variants began with identical weights and their updates diverged. This checks the CPU training design. It does not independently replay GPU optimization.
+
+The reviewer checked the source hashes and call counts for the first 30 archived [reading schedules](cadence-design.md). A separate CPU loop used just the recurrent update, motor readout and physical step. Over eight off-study starts of 250 intervals for the shorter-width cartpole at zero delay and the wider wheel at 40 ms, all calls matched across six schedules. The largest discrepancy in eight measurements was 3.11 × 10⁻¹⁵. No weights changed. One genuine reporting error affected the mean count of failures over three traded schedules. Converting it to an integer dropped fractional expected counts. We now retain the fraction and test it. Rewards and all comparisons based on them were unaffected.
+
+In the first six matched fits, the last 3,072 training updates improved the wider model's average training reward in every fit. A fresh CPU replay comparing steps 9,216 and 12,288 also found gains in all six fits at both widths. These checks argue against declaring training saturated. The reviewer noticed a decline in midpoint requests during longer visits and found a corresponding reversal in the width comparison inside the original simulator. The [continuation diagnostic](practice-length-design.md) preserves those six pairs and adds the two remaining pairs and the three changes to online training. It compares all original rewards and requests on a short and a continued run. The independent replay and the implementation in the repository agreed exactly on the first pair checked, fit 1244.
+
+## Do longer visits and longer gradients test different things?
+
+An independent reviewer tested the [cut treatment](exposure-design.md) on the frozen wide checkpoint 1244. Six layouts with 20 off-study worlds each ran for 256 physical steps, using seeds 61379200–61379205. Hashes of the physical states, network inputs and outputs, commands, rewards and requests matched exactly between the cut and full treatments. The reviewer differentiated the next eight rewards with respect to the previous hidden state, two commands, two rewards and a position. All 108 connections across the 18 boundaries were present in the full treatment and absent after the cut. In separate checks, stopping only paths through the physical world and stopping only paths through recurrent memory each changed the gradient substantially. Credit across time includes both the body and the network.
+
+Before clipping, the median parameter gradient norm in this small probe was 1.71 with full credit and 0.624 with cuts. All six full batches and four cut batches exceeded 0.5. We added measurement of the actual per-update scale and frequency of global clipping to all three new training runs. A CPU check reproduces the weights through an interrupted and restarted run with this measurement enabled. All three continuations use a new training stream. The original two checkpoints remain untouched. This avoids repeating the original model's earliest batches in the short condition. The [full comparison](exposure.md) describes the effect under the existing clipping and request estimator. It cannot isolate neural memory as the cause.
+
+A second check used the full training code, network width, batch sizes and all six layouts for six updates from parent 1244. It used the separate CPU stream 61751244. Both long schedules drew identical worlds, quotes, requests and delivery opportunities. The first forward measurements matched. Parameters then diverged. The short control received the same starting weights with its own physical draws. Resuming the cut treatment after three updates reproduced the uninterrupted final checkpoint byte for byte. The short and continued [diagnostic replays](practice-length-design.md) also reproduced the original twelve available files after introducing the shared continuation code.
+
+## Can changing the length of practice accidentally change the problem?
+
+An independent Codex review identified three important risks before the [lifetime study](lifetime-design.md).
+
+1. Drawing a fresh body at every restart gives short visits 64 times as many distinct bodies as the longest visits. We now hold each body and its wiring fixed over 4,096 ticks. The reviewer also pointed out that resampling the initial angle changes the effective motor map even on bodies without rotation. Each restart restores that body's original angle. The position and internal controller state still reset together. A positive result could reflect recovery from new physical situations as well as recurrent memory.
+2. A single initial drift over an entire long visit moves some targets outside the arena. On 9,216 independent diagnostic rows the reviewer found 12.23% of ticks outside the position bounds. Refreshing events every 64 ticks reduced this to 0.045%. Reflecting a drift component before it would cross the boundary changed 0.062% of row-blocks and eliminated observed overshoots. Every treatment uses the same exogenous path. This bounds positions without certifying physical reachability.
+3. Scaling each short loss before backward changes the local derivative limit. Across three layouts and four consecutive blocks, the resulting gradients differed from a single trajectory with matching derivative cuts by 39–206% in relative norm. Accumulating each gradient at its normal scale and averaging at the end reduced relative error below four parts in ten million. Every reward and request agreed. The implementation uses this latter procedure.
+
+The reviewer tested all twelve carried or reset fields, including force, pending commands, last delivered feedback and elapsed time. The battery included stale buffers filled with nonfinite values, reversals, reflected drift, independently propagated goals, unchanged random state and a check of the mean parameter gradient against a separate sum. We reran all five schedules after fixing orientation. A full-size [GPU check](../../lab/continual/loop/lifetime_check.py) then matched the ordinary PyTorch calculation exactly on the same off-study draws, including the final state and every parameter gradient across two layouts and a return to the first. A three-update interruption and recovery produced byte-identical exported weights and history.
+
+The [tests](../../lab/tests/test_loop_lifetime.py) also cover schedule balance, separate random streams, interrupted fits, date-independent checkpoint identity, long-visit prefixes, command fingerprints and the training-run unit of analysis. A random controller first completed full-length visits under both delays on all eleven bodies using independent starts. Each 20-second prefix reproduced a separate visit. The [full evaluation](../../lab/continual/loop/lifetime_eval.py) repeats that check for every measured checkpoint.
+
+## Does the older-memory test really start from the same world?
+
+An independent reviewer tested the [history intervention](history-design.md) on 88 short examples spanning eleven bodies, both widths, both delays and two ages. Clearing the previous measurement, command and feedback as well as recurrent state changed the reconstructed state in all 44 later examples. We preserve those inputs and the elapsed interval. Using a forced request schedule would also advance the random generator differently. Each test copy instead inherits the original controller at the fork, including both random streams, then receives the chosen recurrent tensor. This leaves decisions free to change after the intervention.
+
+The reviewer independently recorded and replayed the actual input tape for a delayed cart-and-pole visit with the wide network and an immediate arm visit with the smaller one. All 24 continuations across ages and memory conditions reproduced every reported score, incremental crash count, request rate and digest of actions and outcomes. Flipping one bit in the stored request schedule was detected. The implementation and 120 independent aggregation checks agreed. These off-study examples verify the calculation. Actual recent commands can reflect events older than 2.56 seconds, so the intervention isolates only one path by which old information can matter.
+
+## Does carrying memory change the distribution of bodies?
+
+The [companion design](continuity-design.md) crosses continuing the physical and packet history with retaining the recurrent tensor. An independent reviewer recommended three prespecified comparisons, the two main effects and exchanging state relative to short visits. All estimates use within-run differences. The review also identified two limits. Retaining the previous measurement can carry information across a memory clear. Exchanging state with another row at every boundary still allows information from an earlier block to return to the same body later.
+
+The [tests](../../lab/tests/test_loop_continuity.py) check every carried field at three boundaries, verify the permutation has no self-donors and uses each donor once, and fill obsolete buffers with nonfinite values before the first block. The five conditions began with identical reward, call, statistic and gradient arrays. All subsequent assignments use the same preceding state buffers, before any recipient can write to them.

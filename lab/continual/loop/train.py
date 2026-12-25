@@ -1,0 +1,338 @@
+"""Train the same recurrent weights through simulated experience. CUDA graphs are optional."""
+
+import argparse
+import hashlib
+import json
+import math
+import time
+from dataclasses import asdict, replace
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from .cell import Loop
+from .config import FUTURES, ONLINE, STAMP, TIME_FEATURE, Recipe
+from .learning import teach
+from .mechanics import Mechanism
+from .online import live
+from .practice import Practice
+
+
+class BatchStep:
+    """Capture only the Monte Carlo loss and gradients. Keep the optimizer eager."""
+
+    def __init__(self, net, recipe, device, pretrain, graph, *, rehearsal=None):
+        self.graph = None
+
+        def backward():
+            net.zero_grad(set_to_none=False)
+            generate = Mechanism if recipe.variety in (8, 9) else Practice
+            env = generate(
+                recipe.batch,
+                recipe.steps,
+                recipe.sensors,
+                recipe.motors,
+                device,
+                variety=recipe.variety,
+                fast=recipe.fast,
+            )
+            if recipe.clock in FUTURES and not pretrain:
+                from .future import practice
+
+                loss, stats = practice(net, env, recipe)
+            elif recipe.clock in ("paths", "detached") and not pretrain:
+                from .branches import explore
+
+                loss, stats = explore(net, env, recipe)
+            elif recipe.clock in ONLINE and not pretrain:
+                loss, stats = live(net, env, recipe)
+            else:
+                loss, stats = teach(net, env, recipe, pretrain=pretrain)
+            loss.backward()
+            if rehearsal is not None:
+                # The same generated worlds supply both histories. Add the
+                # physics gradient before the single clip and optimizer step.
+                rehearsal(net, env, recipe)
+            return stats
+
+        self.run = backward
+        if graph:
+            # Leave random number generation inside the graph, including world
+            # parameters. Each replay trains on entirely new simulated lives.
+            stream = torch.cuda.Stream()
+            stream.wait_stream(torch.cuda.current_stream())
+            with torch.cuda.stream(stream):
+                for _ in range(3):
+                    backward()
+            torch.cuda.current_stream().wait_stream(stream)
+            self.graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(self.graph, stream=stream):
+                self.stats = backward()
+
+    def __call__(self):
+        if self.graph is None:
+            return self.run()
+        self.graph.replay()
+        return self.stats
+
+
+def save(path, net, recipe, step, history, source=None, *, verify_existing=False):
+    arrays = {key: value.detach().cpu().numpy() for key, value in net.state_dict().items()}
+    meta = {"recipe": asdict(recipe), "step": step, "history": history}
+    if source is not None:
+        meta["source"] = source
+    with path.with_suffix(".part").open("wb") as stream:
+        np.savez_compressed(stream, **arrays, meta=json.dumps(meta))
+    if verify_existing and path.exists():
+        if path.read_bytes() != path.with_suffix(".part").read_bytes():
+            raise ValueError(f"Different existing training state at {path}")
+        path.with_suffix(".part").unlink()
+        return
+    path.with_suffix(".part").replace(path)
+
+
+def _snapshot(folder, path, optimizer, device, graph, report):
+    """Keep transient continuation state outside the portable inference files."""
+    tmp = folder / "progress.tmp"
+    torch.save(
+        {
+            "file": path.name,
+            "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "optimizer": optimizer.state_dict(),
+            "device": device,
+            "graph": graph,
+            "report": report,
+            "cpu": torch.get_rng_state(),
+            "cuda": torch.cuda.get_rng_state() if device == "cuda" else None,
+        },
+        tmp,
+    )
+    tmp.replace(folder / "progress.pt")
+
+
+def _random_state(progress):
+    torch.set_rng_state(progress["cpu"])
+    if progress["cuda"] is not None:
+        torch.cuda.set_rng_state(progress["cuda"])
+
+
+def _resume(folder, net, recipe, source, device, graph, report):
+    progress = None
+    if (folder / "progress.pt").exists():
+        progress = torch.load(folder / "progress.pt", map_location="cpu", weights_only=True)
+        path = folder / progress["file"]
+        if (
+            (device, graph, report) != (progress["device"], progress["graph"], progress["report"])
+            or path.parent != folder
+            or not path.is_file()
+            or hashlib.sha256(path.read_bytes()).hexdigest() != progress["digest"]
+        ):
+            raise ValueError("Mismatched continuation point or execution settings")
+    elif recipe.pretrain and recipe.stream and (folder / f"step-{recipe.pretrain}.npz").exists():
+        # A fresh optimizer and a separately seeded stream begin at this exact
+        # boundary. No optimizer state is needed from prediction pretraining.
+        path = folder / f"step-{recipe.pretrain}.npz"
+    else:
+        return 0, [], None
+    with np.load(path, allow_pickle=False) as data:
+        meta = json.loads(str(data["meta"]))
+        step = meta["step"]
+        if (
+            meta["recipe"] != asdict(recipe)
+            or meta.get("source") != source
+            or path.name != f"step-{step}.npz"
+            or not 1 <= step <= recipe.pretrain + recipe.updates
+            or meta["history"][-1][0] != step
+        ):
+            raise ValueError("Incompatible training history")
+        net.load_state_dict({k: torch.from_numpy(data[k]) for k in net.state_dict()})
+    print("Continuing", path, flush=True)
+    return step, [tuple(r) for r in meta["history"]], progress
+
+
+def fit(
+    recipe,
+    folder,
+    *,
+    device="cuda",
+    graph=True,
+    report=128,
+    initial=None,
+    stop=None,
+    resume=False,
+    lesson=None,
+    record_clipping=False,
+    lifetime=None,
+):
+    start = time.perf_counter()
+    sizes = recipe.batches()
+    if stop is not None and not 1 <= stop <= recipe.pretrain + recipe.updates:
+        raise ValueError("The chosen update is outside this training schedule")
+    folder.mkdir(parents=True, exist_ok=True)
+    torch.manual_seed(recipe.seed)
+    if device == "cuda":
+        torch.backends.cuda.matmul.allow_tf32 = True
+    net = Loop(
+        recipe.width, attention=bool(recipe.attention), change=recipe.change, time_feature=recipe.clock in TIME_FEATURE
+    ).to(device)
+    if recipe.clock in STAMP:
+        with torch.no_grad():
+            net.mix.weight[:, -1].zero_()
+    source = None
+    if initial is not None:
+        with np.load(initial, allow_pickle=False) as data:
+            meta = json.loads(str(data["meta"]))
+            inherited = Recipe(**meta["recipe"])
+            if (inherited.width, inherited.attention, inherited.change) != (
+                recipe.width,
+                recipe.attention,
+                recipe.change,
+            ):
+                raise ValueError("Initial checkpoint uses a different architecture")
+            state = {k: torch.from_numpy(data[k]) for k in net.state_dict()}
+            if net.time_feature and inherited.clock not in TIME_FEATURE:
+                extra = net.mix.weight.detach().cpu()[:, -1:]
+                state["mix.weight"] = torch.cat((state["mix.weight"], extra), dim=1)
+            net.load_state_dict(state)
+            source = {
+                "sha256": hashlib.sha256(initial.read_bytes()).hexdigest(),
+                "seed": inherited.seed,
+                "step": meta["step"],
+            }
+    if lesson is not None:
+        if source is None or recipe.pretrain:
+            raise ValueError("Motor warm-up needs a separate pretrained checkpoint")
+        source["lesson"] = lesson
+    if lifetime is not None:
+        if source is None or recipe.pretrain or lesson is not None or not record_clipping:
+            raise ValueError("Lifetime practice needs a shared parent and ordinary online optimizer")
+        source["lifetime"] = lifetime
+    print(asdict(recipe), "parameters", sum(p.numel() for p in net.parameters()), flush=True)
+    history = []
+    iteration = 0
+    progress_state = None
+    if resume:
+        iteration, history, progress_state = _resume(folder, net, recipe, source, device, graph, report)
+        if history and record_clipping != (len(history[-1]) == 9):
+            raise ValueError("Gradient reporting changed at continuation")
+        if stop is not None and iteration > stop:
+            raise ValueError("Continuation point is beyond the requested stop")
+        if iteration == stop or iteration == recipe.pretrain + recipe.updates:
+            return net, history
+    for pretrain, count in ((True, recipe.pretrain), (False, recipe.updates)):
+        done = iteration - (0 if pretrain else recipe.pretrain)
+        if not count or done >= count:
+            continue
+        if not done and progress_state is not None:
+            _random_state(progress_state)
+        staged = None
+        if lesson is None:
+            optimizer = torch.optim.AdamW(net.parameters(), lr=recipe.lr, fused=device == "cuda")
+        else:
+            from .warm_learning import Updates
+
+            staged = Updates(net, recipe, lesson)
+            optimizer = staged.optimizer
+        batches = {}
+        for size in dict.fromkeys(sizes):
+            batch_recipe = replace(recipe, sensors=size[0], motors=size[1], variety=size[2])
+            if lifetime is None:
+                batches[size] = BatchStep(
+                    net,
+                    batch_recipe,
+                    device,
+                    pretrain,
+                    graph and device == "cuda",
+                    rehearsal=staged.rehearsal if staged is not None else None,
+                )
+            else:
+                from .lifetime_training import StreamBatch
+
+                batches[size] = StreamBatch(net, batch_recipe, device, graph and device == "cuda", lifetime)
+        if recipe.stream:
+            # Keep post-training experience independent of initialization,
+            # graph warmup and the amount of pretraining.
+            torch.manual_seed(recipe.stream + int(pretrain) * 10000000)
+        if done:
+            # Capture/warm-up consumes draws, so restore the saved stream last.
+            optimizer.load_state_dict(progress_state["optimizer"])
+            _random_state(progress_state)
+        progress_state = None
+        print("ready", round(time.perf_counter() - start, 2), "s", flush=True)
+        stats = []
+        for j in range(done, count):
+            if not pretrain and recipe.reuse and j % recipe.reuse == 0:
+                # The physical draws, disturbances, and exploration tape
+                # repeat. Changed policy weights still change the trajectory.
+                torch.manual_seed(recipe.stream)
+            if staged is not None:
+                staged.prepare(j)
+            batch = batches[sizes[j % len(sizes)]]
+            values = batch() if lifetime is None else batch(j)
+            progress = j / count
+            rate = recipe.lr * (0.55 + 0.45 * math.cos(math.pi * progress))
+            if staged is None:
+                norm = torch.nn.utils.clip_grad_norm_(net.parameters(), 0.5)
+                optimizer.param_groups[0]["lr"] = rate
+                optimizer.step()
+            else:
+                norm = staged.step(j, rate)
+            stats.append(torch.cat((values, norm[None])))
+            iteration += 1
+            if (j + 1) % report == 0 or j + 1 == count or iteration == stop:
+                batch_metrics = torch.stack(stats)
+                metrics = batch_metrics.mean(0).tolist()
+                if record_clipping:
+                    # Measure after the updates. Reconstruct the factor used
+                    # by clip_grad_norm_ from each pre-clip norm, not its mean.
+                    scale = (0.5 / (batch_metrics[:, -1] + 1e-6)).clamp(max=1.0)
+                    metrics.extend(((scale < 1).float().mean().item(), scale.mean().item()))
+                if not np.all(np.isfinite(metrics)):
+                    raise FloatingPointError((iteration, metrics))
+                print(
+                    "pre" if pretrain else "drive",
+                    iteration,
+                    *(round(x, 6) for x in metrics),
+                    round(time.perf_counter() - start, 2),
+                    "s",
+                    flush=True,
+                )
+                history.append((iteration, *metrics))
+                stats.clear()
+                path = folder / f"step-{iteration}.npz"
+                save(path, net, recipe, iteration, history, source, verify_existing=resume)
+                if resume:
+                    _snapshot(folder, path, optimizer, device, graph, report)
+                if iteration == stop:
+                    return net, history
+        del batch, batches
+    return net, history
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key, value in asdict(Recipe()).items():
+        parser.add_argument(
+            "--" + key.replace("_", "-"), type=type(value) if key != "auxiliary" else float, default=value
+        )
+    parser.add_argument("--folder", type=Path, required=True)
+    parser.add_argument("--initial", type=Path)
+    parser.add_argument("--report", type=int, default=128)
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
+    parser.add_argument("--eager", action="store_true")
+    parser.add_argument("--resume", action="store_true", help="Save and resume optimizer state at reporting intervals")
+    args = parser.parse_args()
+    fit(
+        Recipe(**{k: vars(args)[k] for k in asdict(Recipe())}),
+        args.folder,
+        device=args.device,
+        graph=not args.eager,
+        report=args.report,
+        initial=args.initial,
+        resume=args.resume,
+    )
+
+
+if __name__ == "__main__":
+    main()

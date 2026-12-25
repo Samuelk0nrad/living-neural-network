@@ -1,0 +1,15 @@
+# Does the best immediate command still help a second later?
+
+Registered on 23 December before extending any of the project-body interventions. A two-file [practice-world probe](time-credit-design.md) suggested that hindsight about the next four events can be a poor guide to performance over 32. We had seen the first two [action study](consequence-design.md) files at the original 160 ms horizon. We keep the original forecasts, visit seeds, acting controller, ranking criterion and all training unchanged. These added measurements are exploratory.
+
+## Follow the same intervention longer
+
+Use each of the twelve Amplified checkpoints on its own trajectories. Reuse the eight starts per block beginning at 500000, all seven main and four additional bodies, and motor lags of 0 and 40 ms. Within a 20 s visit, query at the beginning of 80 ms cycles 0, 3, 8, 16, 32, 63, 125 and 224. At each query take the actual command and the same six independent uniform alternatives. Predict their 160 ms values before looking at any outcomes. For each of the seven possible commands, clone the full body, pending motor queue, internal state and motor noise stream. Replace only this first command. All subsequent commands receive the corresponding branch’s genuine readings and feedback every 40 ms. No outcome from any branch returns to the original trajectory.
+
+Keep all 32 event rewards. Check the full unmodified branch against the ordinary visit. Except for the added four transfer bodies, require exact agreement with every archived action forecast and first four outcomes in the earlier study. Check identical 20 s rewards and failure counts for all eleven bodies. Allow an absolute difference up to 2 × 10⁻¹⁴ only for the mean on the four extra bodies, where the original files average pairs repeated at the physics tick rate. At 40 ms lag all first rewards must coincide. These checks ensure that any difference comes from changing the time over which success is measured.
+
+## Interpret the result
+
+Compare the seven-command forecasts and the actual best choices after 4, 8, 16 and 32 events. Score each on every horizon using the same [definitions as in the practice test](time-credit-design.md). The key comparison is the realized mean reward over 1.28 s from picking the true 160 ms winner once versus keeping the network's original command. Report main and additional bodies separately with descriptive paired intervals across twelve training runs. Visits, alternatives, overlapping windows and delays remain grouped within a run.
+
+The gap between a forecast choice and the actual short winner at 160 ms measures the cost of forecasting mistakes on this menu. The gap between the actual short and long winners at 1.28 s measures a disagreement between objectives even with perfect information. The upper bound knows what happens later, including its luck on any noise draws. It is unavailable to the controller. A profitable single intervention cannot establish the value of repeatedly changing actions.
