@@ -14,7 +14,11 @@ class Practice:
     through signed, unlabelled scalar sensors. The motor map changes between lives.
     """
 
-    def __init__(self, batch, steps, sensors, motors, device, *, variety=0, fast=0.0, stabilize=None):
+    def __init__(
+        self, batch, steps, sensors, motors, device, *, variety=0, fast=0.0, stabilize=None, offset_start=None
+    ):
+        if offset_start is not None and variety != 12:
+            raise ValueError("Continuing offsets require the changing hidden goal treatment")
         self.message = variety if variety in MESSAGES.values() else None
         if self.message is not None:
             if steps < 10:
@@ -196,6 +200,10 @@ class Practice:
             new = uniform(2, -0.8, 0.8)
             change = uniform(1, 0.25, 0.68).mul(steps).floor()
             use = uniform() < (0.2 if treatment == 13 else 0.6)
+            if offset_start is not None:
+                # Preserve all draws, including the independent event time and
+                # destination. Only eligibility and the pre-event offset persist.
+                use, shift = offset_start(use, shift)
             before = torch.where(use, shift, 0.0) if treatment != 10 else torch.zeros_like(shift)
             after = torch.where(use, new, 0.0) if treatment in (12, 13) else before
             self.utility = torch.where(torch.arange(steps, device=device)[:, None, None] < change, before, after)

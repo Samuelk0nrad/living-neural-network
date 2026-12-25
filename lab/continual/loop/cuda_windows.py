@@ -7,6 +7,7 @@ import torch
 
 from . import coverage, online, rigs
 from .config import Recipe
+from .ordinary_life import OrdinaryWindow
 from .paired_batches import HALVES, ORDERS, PairedBatches, _half
 from .preserve import Mimic
 
@@ -50,6 +51,7 @@ class _Slot:
         self.cfg = draw.cfg
         self.env = copy(draw.env)
         self.rig = isinstance(self.env, rigs.Rig)
+        self.carry = self.rig or isinstance(self.env, OrdinaryWindow)
         self.entry = self.exit = None
         # A world can have fifty small tensors. Pack by dtype on the host
         # instead of issuing a separate host-to-device copy for each field.
@@ -64,7 +66,7 @@ class _Slot:
             for name, view in zip(keys, buffer.split(sizes), strict=True):
                 setattr(self.env, name, view.view_as(getattr(draw.env, name)))
             self.packs.append((keys, buffer))
-        if self.rig:
+        if self.carry:
             self.price, self.draws = self.env.price, self.env.draws
         else:
             self.price = torch.empty_like(draw.price, device=device)
@@ -75,7 +77,7 @@ class _Slot:
         for keys, buffer in self.packs:
             tape = torch.cat([getattr(draw.env, k).reshape(-1) for k in keys])
             buffer.copy_(tape, non_blocking=True)
-        if self.rig:
+        if self.carry:
             state = online.begin(net, self.env) if saved is None else saved
             if self.entry is None:
                 self.entry, self.exit = _blank(state), _blank(state)
@@ -89,18 +91,18 @@ class _Slot:
         mimic = Mimic(parent) if strength and not self.rig else None
         loss, stats, _, _ = online.trajectory(
             net,
-            self.env,
+            self.env.following(self.entry) if isinstance(self.env, OrdinaryWindow) else self.env,
             self.cfg,
             price=self.price,
             draws=self.draws,
             entry=self.entry,
-            record=keep.append if self.rig else None,
+            record=keep.append if self.carry else None,
             mimic=mimic,
             groups=groups,
         )
         if mimic is not None:
             loss = loss + strength * mimic.penalty(groups=groups)
-        if self.rig:
+        if self.carry:
             _copy_state(self.exit, keep[0])
         return loss, stats
 
@@ -194,7 +196,7 @@ class CudaWindows:
         batch = self.batches[j % len(self.batches)]
         env, _ = batch.draw(j)
         cfg = batch.step_cfg
-        if env is batch.rig:
+        if env is batch.rig or batch.continuing:
             return _Draw(j, cfg, env, env.price, env.draws)
         # online.trajectory draws these after constructing the ordinary world.
         price = torch.rand_like(env.elapsed)
@@ -247,7 +249,7 @@ class CudaWindows:
             slot.load(self.net, draw, self.entries[draw.side])
         self._execute(program)
         for slot, draw in zip(program.slots, parts, strict=True):
-            if slot.rig:
+            if slot.carry:
                 # Blended revisits the same graph with the other half next.
                 # Neither half may retain a reference to the shared exit.
                 state = None if draw.j % 4 == 3 else rigs.boundary(slot.exit, self.case)

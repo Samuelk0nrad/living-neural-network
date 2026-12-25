@@ -9,6 +9,7 @@ from . import coverage
 from .cell import Loop
 from .cuda_windows import CudaWindows, _Draw, _Update
 from .lifetime_group import GroupLoop
+from .ordinary_life import OrdinaryWindow
 from .paired_batches import HALVES, TIMED
 from .rigs import Rig
 
@@ -36,10 +37,11 @@ def _pack(draws):
             setattr(env, name, torch.cat(parts, axis))
         elif any(y != x for y in parts):
             raise ValueError(f"Different physical settings for {name}")
-    if isinstance(env, Rig):
+    if not isinstance(env, Rig):
+        env.batch = batch * len(draws)
+    if isinstance(env, (Rig, OrdinaryWindow)):
         price, tape = env.price, env.draws
     else:
-        env.batch = batch * len(draws)
         price = torch.cat([d.price for d in draws])
         tape = torch.cat([d.draws for d in draws], dim=1)
     # Keep the original batch size for the local derivative clamp.
@@ -109,7 +111,7 @@ class GroupWindows(CudaWindows):
             raise ValueError("Need one independent stream per controller")
         cfg = configs[0]
         if (
-            spec["case"] not in (*coverage.CONTROLS.values(), *coverage.GPU)
+            spec["case"] not in (*coverage.CONTROLS.values(), *coverage.GPU, "both_long")
             or spec["case"] in HALVES
             or (net.width, net.attention, net.change, net.time_feature)
             != (cfg.width, bool(cfg.attention), cfg.change, False)

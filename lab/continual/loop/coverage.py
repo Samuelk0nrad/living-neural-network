@@ -75,6 +75,15 @@ def folder(case, i):
 def setting(case):
     if case in CONTROLS:
         return setting(CONTROLS[case])
+    if case == "both_long":
+        # A separate pilot. Keep the registered short motor-change panel intact.
+        return {
+            **changing_motors.setting("both_changes"),
+            "case": case,
+            "version": 7,
+            "ordinary_windows": 4,
+            "ordinary_offsets": "60% eligible per life, one independent interior change per eligible window",
+        }
     if case in CHANGES:
         return changing_motors.setting(case)
     if case in RESTARTS:

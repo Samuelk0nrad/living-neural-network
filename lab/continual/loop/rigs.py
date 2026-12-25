@@ -6,7 +6,7 @@ into the policy. Only the physical process, sensor packet and scalar reward chan
 
 import torch
 
-from . import changing_motors, coverage, online
+from . import changing_motors, coverage, online, ordinary_life
 from .practice import Practice
 
 
@@ -168,6 +168,11 @@ class Windows:
             raise ValueError("Unexpected coverage continuation")
         self.attached = setting.get("attached", False)
         self.treatment = self.case if self.case in coverage.CHANGES else None
+        self.continuing = self.case == "both_long"
+        if self.continuing:
+            ordinary_life.check_layouts(cfg)
+            self.treatment = "both_changes"
+            self.ordinary = None
         if self.treatment:
             self.case = "lag"
         self.case = coverage.ATTACHED.get(self.case, self.case)
@@ -203,6 +208,14 @@ class Windows:
         # even when another condition needs additional draws. No CUDA access.
         torch.random.default_generator.manual_seed(100000 * cfg.stream + j)
         if not harder:
+            if self.continuing:
+                if j % 4 == 0:
+                    self.ordinary = self.entry = None
+                elif self.last != j - 1 or self.ordinary is None:
+                    raise ValueError("Missing previous ordinary window")
+                self.ordinary = ordinary_life.OrdinaryWindow(cfg, self.ordinary)
+                self.last = j
+                return self.ordinary, self.entry
             return Practice(
                 cfg.batch, cfg.steps, cfg.sensors, cfg.motors, "cpu", variety=cfg.variety, fast=cfg.fast
             ), None
@@ -221,7 +234,9 @@ class Windows:
     def __call__(self, j):
         self.net.zero_grad(set_to_none=False)
         env, entry = self.draw(j)
-        if env is self.rig:
+        if env is self.rig or self.continuing:
+            if env is not self.rig:
+                env = env.following(entry)
             keep = []
             loss, stats, _, _ = online.trajectory(
                 self.net, env, self.step_cfg, price=env.price, draws=env.draws, entry=entry, record=keep.append

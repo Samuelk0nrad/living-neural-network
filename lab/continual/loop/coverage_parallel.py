@@ -13,7 +13,9 @@ SUPPORTED = tuple(k for k in coverage.GPU if k not in HALVES)
 def together(members, *, stop, report=coverage.REPORT, device="cuda", graph=True):
     from .coverage_group import GroupWindows
 
-    if any(not m.physical or m.case not in SUPPORTED for m in members):
+    # The demo has its own schedule and output inventory. Keep it out of
+    # the standard coverage CLI, which derives layouts from coverage.schedule.
+    if any(not m.physical or m.case not in (*SUPPORTED, "both_long") for m in members):
         raise ValueError("Group only complete physical batches on the registered schedules")
 
     def batch(group):
