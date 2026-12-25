@@ -154,11 +154,18 @@ def check(case, fresh, index, data):
         present = times[times != -1]
         rows = np.where(times == -1, np.inf, times)
         if (
-            ((present % 40) | (present < 10040) | (present >= 20000)).any()
+            ((present % 40 != 0) | (present < 10040) | (present >= 20000)).any()
             or (rows[:, :3] > rows[:, 1:]).any()
             or (rows[:, 2] + 40 > rows[:, 3]).any()
         ):
             raise ValueError("Impossible feedback, memory, motor or observation time")
+        # A change in *reported* reward alone cannot change the true score.
+        # The changed command must arrive strictly before the end of the window.
+        slider = data["goals"][:, ring.FAMILIES.index("slide")]
+        for end, window in ((12000, "first_two"), (20000, "last_ten")):
+            same = slider[rows[:, 2] >= end, :, preference.WINDOWS.index(window)]
+            if not np.array_equal(same[:, 0], same[:, 1]):
+                raise ValueError("Slider score changed before the first different command")
     return {k: data[k] for k in shapes}
 
 
@@ -173,6 +180,11 @@ def rows(case, fresh=False):
 
 
 def collect(pool, case, *, fresh, replay, resume):
+    if fresh:
+        from .demo_selection import selected_file
+
+        if case not in (study.PARENT, selected_file(verify=True)):
+            raise ValueError("Rehearse only the locked file and the fixed reference")
     net = study.model(case)
     for index, seeds in enumerate(blocks(fresh)):
         target = path(case, fresh, index)

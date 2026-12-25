@@ -58,13 +58,27 @@ class Demonstration(unittest.TestCase):
         self.assertFalse(set(t.DEVELOPMENT).intersection(t.REHEARSAL))
         self.assertEqual(sum(t.blocks(True), ()), tuple(range(1510000, 1510096)))
 
+    def test_imported_rehearsal_also_requires_the_chosen_controller(self):
+        with patch.object(choice, "selected_file", return_value="reordered") as selected:
+            with self.assertRaisesRegex(ValueError, "Rehearse only"):
+                t.collect(None, "persistent", fresh=True, replay=False, resume=False)
+            selected.assert_called_once_with(verify=True)
+
     def test_timing_no_divergence_and_late_action(self):
         with patch.object(choice, "LOCK", Path(__file__)):
             meta = t._metadata(d.PARENT, True, 0)
             a = np.full((8, 4), -1, dtype=np.int32)
-            t.check(d.PARENT, True, 0, meta | fixture() | {"event_ms": a})
+            data = meta | fixture() | {"event_ms": a}
+            with self.assertRaisesRegex(ValueError, "Slider score"):
+                t.check(d.PARENT, True, 0, data)
+            data["goals"][:, 0, 1] = data["goals"][:, 0, 0]
+            t.check(d.PARENT, True, 0, data)
+            a[0] = (10040, 10040, 12000, 12040)
+            data["goals"][0, 0, 1, 1] = -0.5
+            with self.assertRaisesRegex(ValueError, "Slider score"):
+                t.check(d.PARENT, True, 0, data)
             a[0] = (10040, 10040, 10080, 10120)
-            t.check(d.PARENT, True, 0, meta | fixture() | {"event_ms": a})
+            t.check(d.PARENT, True, 0, data)
             for bad in (
                 (10000, 10040, 10080, 10120),
                 (10040, 10040, 10080, 10080),
@@ -73,7 +87,17 @@ class Demonstration(unittest.TestCase):
             ):
                 a[0] = bad
                 with self.assertRaisesRegex(ValueError, "Impossible"):
-                    t.check(d.PARENT, True, 0, meta | fixture() | {"event_ms": a})
+                    t.check(d.PARENT, True, 0, data)
+
+    def test_freeze_requires_current_committed_inputs_but_reading_does_not_need_git(self):
+        with patch.object(choice.subprocess, "check_output", return_value="a" * 40) as git:
+            with self.assertRaisesRegex(ValueError, "checkout"):
+                choice._check_revision("b" * 40)
+            git.side_effect = ["a" * 40, " M lab/continual/loop/demo_selection.py"]
+            with self.assertRaisesRegex(ValueError, "Commit the controller"):
+                choice._check_revision("a" * 40)
+            git.side_effect = ["a" * 40, "", "tracked files"]
+            choice._check_revision("a" * 40)
 
     def test_no_delay_or_body_or_wire_can_hide_in_a_mean(self):
         base = choice.metrics(fixture())

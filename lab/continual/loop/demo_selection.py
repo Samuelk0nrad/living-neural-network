@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,7 @@ RETAIN = ("rover", "tracker", "polar", "tanks")
 
 
 def metrics(records):
-    """Report each constraint separately. Wake-up events never enter selection."""
+    """Report each constraint separately. The timing audit never enters selection."""
     native, goals = records["native"], records["goals"]
     body_scores = native[..., archive.RESULTS.index("mean")]
     steady = dict(zip(archive.BODIES, body_scores.mean(axis=(1, 2)).tolist(), strict=True))
@@ -160,9 +161,14 @@ def _receipt(revision):
             "physics_ms": 20,
             "price": 0.25,
             "weights": "frozen",
-            "auxiliary_inputs": "none",
-            "initial_state": "fresh per visit",
-            "feedback": "latest available",
+            "task_labels": False,
+            "privileged_inputs": False,
+            "initial_state": "fresh per visit, zero feedback, zero previous command and recurrent state",
+            "elapsed_80ms_units": [1.0, 0.5],
+            "readings": "always use both packets in each 80 ms interval",
+            "noise": "NumPy default_rng([start, 121311]), uniform [-1,1) per motor, shared over both 40 ms commands",
+            "native_feedback": "reward for the preceding 40 ms, two 20 ms physics ticks",
+            "goal_feedback": "latest endpoint reward for the current or previous goal, scored on the current goal",
         },
         "starts_held_out": list(trials.REHEARSAL),
     }
@@ -191,9 +197,27 @@ def freeze_recipe():
     print("Selected recipe", record["recipe"], "mixed reversals", record["mixed_reversals"])
 
 
+def _check_revision(revision):
+    """Use Git only when minting the receipt. An offline reader needs no repository."""
+    root = Path(__file__).resolve().parents[3]
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+    if revision != git("rev-parse", "HEAD"):
+        raise ValueError("The supplied commit does not match this checkout")
+    sources = {"lab/continual", "lab/watch/experiment.py", "research/round-12/demo-design.md"}
+    files = [RECIPE, *(study.path(k) for k in study.CASES)]
+    files.extend(trials.path(k, False, j) for k in study.CASES for j in range(len(trials.blocks(False))))
+    if git("status", "--porcelain", "--untracked-files=all", "--", *sorted(sources), *(str(p) for p in files)):
+        raise ValueError("Commit the controller code, selection rules, files and development trials before freezing")
+    git("ls-files", "--error-unmatch", "--", *(str(p) for p in files))
+
+
 def freeze_file(revision):
     if (study.ROOT / "rehearsal").exists() or Path(__file__).with_name("blind_bodies.py").exists():
         raise ValueError("Freeze before the rehearsal or unsealing")
+    _check_revision(revision)
     receipt = _receipt(revision)
     _write_once(LOCK, receipt)
     print("Selected controller", receipt["chosen"], receipt["sha256"])
