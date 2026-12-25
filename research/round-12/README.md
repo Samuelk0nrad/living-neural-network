@@ -136,6 +136,16 @@ The [failure audit](stability.md) corrected a body and controller mix-up in an e
 
 The [warm-up experiment](warmup-design.md) tests whether delaying changes to the recurrent weights can protect what the network learned in pretraining. All variants use the same network at deployment. We measure prediction, control, goal changes and transfer separately because improvements in one can coincide with losses in another.
 
+### Where do these files still fail?
+
+We left [seven viewer files running for eight rounds](endurance.md). The simulator and controller kept their state across score resets. In 9,408 uninterrupted visits, the average rewards of the longer-trained controllers held up. For Long Changing the first 20 seconds averaged +0.2747 and seconds 80–160 averaged +0.2732. Over that late window it beat Rank by +0.1881 [0.1807, 0.1958] and trailed Long Mixed by 0.0273 [0.0189, 0.0355].
+
+The averages conceal a complete failure on two bodies. **Every controller crashed both aircraft in the first 20 seconds of every visit.** That is 192 failed visits per file on each aircraft across both motor delays. Long Changing lasted on average 0.70 seconds before the first planar crash. On the quadcopter it scored −0.4669 in the first 20 seconds. Sending [zero commands](motor-strength.md) scored −0.2713. Zero input still produces thrust in both simulations.
+
+Halving physical motor response reduced crashes but dropped Long Changing's overall reward from +0.2747 to +0.2010. Transmitting another visit's commands with matched power reduced it to −0.6716. The controller does use feedback about its present situation, but a universal change in motor strength did not repair flight.
+
+An independent pilot suggested a more useful direction. We are testing [practice where rotation redirects thrust](coverage-design.md), [target tracking during flight](flight-design.md) and [two hidden test bodies](blind-design.md). The planar aircraft shares a physical mechanism and sensor types with the new practice. Success there would show a learned skill. Generalization has to be measured elsewhere.
+
 ## What did the earlier comparisons establish?
 
 - [Control without separate modules](confirmation.md) worked. A single direct update every 80 ms scored +0.1594 against +0.0376 for Rank on those starts. Learned optional updates reached +0.1774 and every available update reached +0.1899. Erasing the state reduced performance to −0.7027.

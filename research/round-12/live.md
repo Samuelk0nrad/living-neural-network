@@ -96,6 +96,12 @@ These are exploratory models trained with seed 1200. Use the last two examples t
 
 Open the details for an AF or AG run. The forecast column shows three estimates for the **same first action**, made before feedback. Their mean is displayed next to the observed reward. The two columns of counts are extra steps per path before each next observation. An em dash means that the second window is unavailable. Two paths advancing together count as one round and two path updates. Each new packet overrides the imagined inputs. Multiple projections by themselves do not establish that the network can use the best future.
 
+## Let it run past a single round
+
+Turn off **Pause at round end** to keep the body, memory and motor queue across 20-second score windows. The [eight-round measurement](endurance.md) used real viewer pilots with 96 starts and both motor delays. A crash can restart the simulated body while leaving the controller's history intact. The model weights stay frozen.
+
+For a reproducible failure, [watch Long Changing on the planar drone](http://127.0.0.1:8770/live.html?body=raw_drone&model=r12-long-changing&reference=r12-long-mixed&seed=1260000&stop=1). This is the first registered start. Both aircraft crashed before 20 seconds on every start for each of the seven tested files. The [motor comparison](motor-strength.md) measures the effects of sending weaker, exchanged or zero commands on those same starts.
+
 ## Read the instruments
 
 The chart always averages the **whole 80 ms**. When the viewer shows a prediction for a controller with 40 ms updates, the prediction and matching observation in Last decision cover just the **first 40 ms**. Another line shows the full interval reward. The motor bars show the most recent output. Open the model details to see both commands and, when trained, the estimated chance of outperforming a uniformly random command. Ties count as half a win. On a motor with 40 ms of lag the action has no influence yet. In that case the correct value is exactly 50%. The estimate can be wrong.
