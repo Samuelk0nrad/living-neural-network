@@ -174,7 +174,7 @@ def trial(i, plan=ORIGINAL):
     return plan.root / "trials" / f"{i}.npz"
 
 
-def metadata(i, plan=ORIGINAL):
+def metadata(i, plan=ORIGINAL, *, checkpoint=path):
     return {
         "seed": i,
         "starts": starts(i, plan),
@@ -192,7 +192,7 @@ def metadata(i, plan=ORIGINAL):
         "feedback": preference.FEEDBACK,
         "windows": preference.WINDOWS,
         "reference": rank(i),
-        "sources": [spec.rank(rank(i))[1], *[archive.digest(path(k, i)) for k in plan.learned]],
+        "sources": [spec.rank(rank(i))[1], *[archive.digest(checkpoint(k, i)) for k in plan.learned]],
     }
 
 
@@ -211,6 +211,11 @@ def shapes(plan=ORIGINAL):
 
 def check(i, d, plan=ORIGINAL):
     meta = metadata(i, plan)
+    check_values(meta, d, plan)
+
+
+def check_values(meta, d, plan):
+    """Apply the same axis, range and matched-history checks to every native panel."""
     axes = shapes(plan)
     if (
         set(d) != meta.keys() | axes.keys()
@@ -244,9 +249,9 @@ def read(i, plan=ORIGINAL):
     return row
 
 
-def measure(job):
+def measure(job, *, load=model):
     k, i, body, d, plan = job
-    net = model(k, i)
+    net = load(k, i)
     if body is None:
         kind = "rank" if k == "rank" else "full"
         stress = guards.trials(net, kind, d)
