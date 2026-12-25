@@ -7,9 +7,10 @@ from . import external, policy
 from .rhythm import Rhythm
 
 FIELDS = ("reward", "late", "events", "power")
+ACTIVE = ("active_ticks", "active_reward")
 PACKETS = 500
 RANDOM_TAPE = 1367
-CONTROLS = ("idle", "random", "expert")
+CONTROLS = ("idle", "random", "expert", "safe")
 MENUS = ("rank", "fit460")
 
 
@@ -66,9 +67,9 @@ class _Visit:
 
 
 def _reference(v, case):
-    if case == "expert":
+    if case in ("expert", "safe"):
         for _ in range(PACKETS):
-            v.send(v.body.expert())
+            v.send(v.body.expert() if case == "expert" else v.body.expert(goal=False))
         return
     shape = (PACKETS, v.motors)
     if case == "random":
@@ -112,10 +113,10 @@ def _loop(visits, net):
         _, feedback = driver.complete(late)
 
 
-def score(make, index, case, net, seeds, delay):
+def score(make, index, case, net, seeds, delay, *, include_active=False):
     """Return scores in input order and separate initial-reading and issued-action digests.
 
-    Supply None for idle, random and expert, a Rank controller with make_agent
+    Supply None for physical controls, a Rank controller with make_agent
     for rank, the candidate Checkpoint for fit460, and policy.Weights otherwise.
     Each physical interval lasts 40 ms including the final pending interval.
     Action digests cover all 500 issued vectors, repeating each 80 ms choice.
@@ -161,6 +162,11 @@ def score(make, index, case, net, seeds, delay):
     values = np.column_stack(
         (rewards.mean(0), rewards[len(rewards) // 2 :].mean(0), [v.events for v in visits], power.mean(0, dtype=float))
     )
+    if include_active:
+        # Privileged counters are read only after the final command.
+        values = np.column_stack(
+            (values, [v.body.active_ticks for v in visits], [v.body.active_reward for v in visits])
+        )
     initial = np.asarray([v.initial for v in visits])
     actions = np.asarray([external.fingerprint(a) for a in commands])
     return values, initial, actions
