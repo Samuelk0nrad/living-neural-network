@@ -80,6 +80,7 @@ done
 "$py" -W error -m "$r.duration_fixed" --replay --jobs 8
 "$py" -W error -m "$r.frequency_fixed" --replay --jobs 8
 "$py" -W error -m "$r.endurance" --replay --jobs 8
+"$py" -W error -m "$r.motor_strength" --replay --jobs 6
 ```
 
 Use `--part control` for the original three studies, `--part timing` for the allocation and schedule exchange tests or `--part goals` for the hidden goal study. The replay interface uses block numbers 1240–1251 throughout. For example, `--part goals --fits 1240` selects independent parent 201260. The utility program itself expects the actual parent numbers 201260–201271. Each 20-second visit has 250 intervals of 80 ms. A full-rate controller can act twice in each interval. Exact schedules, file identities and labels must agree. Floating-point comparisons use an absolute tolerance of 1e-8 with no relative tolerance. Running on another numerical stack can yield different trajectories.
@@ -247,6 +248,7 @@ The final steps below apply to the **exact** published weights. The live loader 
 "$py" -u -m "$r.duration_fixed" --evaluate --jobs 8
 "$py" -u -m "$r.frequency_fixed" --evaluate --jobs 8
 "$py" -u -m "$r.endurance" --evaluate --resume --jobs 8
+"$py" -u -m "$r.motor_strength" --evaluate --resume --jobs 6
 taskset -c 4 "$py" -u -m "$r.timing" --collect
 "$py" -m "$r.report" --write
 "$py" -m lab.continual.report

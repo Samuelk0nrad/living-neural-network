@@ -39,6 +39,7 @@ from . import (
     lifetime_eval,
     lifetime_transfer,
     motor_noise,
+    motor_strength,
     numerics,
     opportunity,
     post,
@@ -114,6 +115,7 @@ def manifest():
     identities.update(consequence.validate())
     identities.update(installed.validate())
     identities.update(endurance.validate())
+    identities.update(motor_strength.validate())
     identities.update(followthrough.validate())
     identities.update(between.validate())
     identities.update(external.validate())
@@ -759,6 +761,7 @@ def publish(*, check):
     r["breadth"] = breadth.summary()
     r["installed"] = installed.summary()
     r["endurance"] = endurance.summary()
+    r["motor_strength"] = motor_strength.summary()
     r["followthrough"] = followthrough.summary()
     r["between"] = between.summary()
     r["spare"] = opportunity.summary()
@@ -818,6 +821,7 @@ def publish(*, check):
         ("selection.md", tables.nominations(x["screen"])),
         ("installed.md", tables.installed_results(r["installed"])),
         ("endurance.md", endurance.results(r["endurance"])),
+        ("motor-strength.md", motor_strength.results(r["motor_strength"])),
         ("followthrough.md", tables.followthrough_results(r["followthrough"])),
         ("between.md", tables.between_results(r["between"])),
         ("spare.md", tables.spare_results(r["spare"])),

@@ -245,6 +245,7 @@ export function loopPage(study, filters, picker, ui) {
         '<div class="more-notes">' +
         note("endurance", "All eight rounds and paired tests") +
         note("endurance-design", "What stays the same") +
+        note("motor-strength", "What if the motors respond less?") +
         "</div>",
     );
   }

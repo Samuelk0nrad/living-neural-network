@@ -65,6 +65,8 @@ beat Rank on ordinary control and after hidden goal changes. Its advantage after
 came at a [cost in a second simulator](round-12/frequency-transfer.md) relative to Long Mixed.
 [Eight consecutive rounds](round-12/endurance-design.md)
 test whether a good start lasts, including time to first failure.
+The [motor response experiment](round-12/motor-strength-design.md) compares weaker inputs,
+zero inputs and exchanging the full set of commands between visits.
 The [warm-up](round-12/warmup-design.md)
 study tests a different question. Can delaying updates to the recurrent
 weights help the motor output use what physics training taught?
