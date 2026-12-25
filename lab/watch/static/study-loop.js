@@ -300,6 +300,7 @@ export function loopPage(study, filters, picker, ui) {
     if (study.refinement) options.skills = "Retaining skills";
     if (study.recovery) options.learning = "Learning from falls";
     if (study.batching) options.order = "Practice order";
+    if (study.batch_scale && study.device_effects && study.gradient_share) options.counts = "Sample count";
     if (study.rover_history) options.rover = "Rover commands";
     if (study.motor_memory) options.memory = "Old evidence";
     if (study.changing) options.changes = "Learning to adapt";
@@ -310,9 +311,70 @@ export function loopPage(study, filters, picker, ui) {
       Object.keys(options).length < 2
         ? ""
         : '<div class="loop-topics">' + tabs("Physical experiments", "physical", options, selected) + "</div>";
-    const render = { practice: initialPractice, skills: refinement, learning: flightLearning, order: practiceOrder,
+    const render = { practice: initialPractice, skills: refinement, learning: flightLearning, order: practiceOrder, counts: sampleCount,
       rover: roverCommands, memory: oldEvidence, changes: changeLessons, files: physicalFiles, sealed: hiddenBodies };
     return tools + render[selected]();
+  }
+
+  function sampleCount() {
+    const rows = study.batch_scale;
+    const labels = {
+      parent: "Long Changing", gpu_lag: "Lag", extended: "Extended", equal_ticks: "1,024 · equal ticks",
+      equal_scaled: "1,024 · equal ticks and scaled rate",
+      wide: "1,024 rows", high_rate: "1,024 · high rate", loose: "80 · loose bound",
+      wide_loose: "1,024 · loose bound", scaled_clip: "1,024 · scaled clip",
+      medium_clip: "320 · scaled clip", medium: "320 · lower rate", medium_scaled: "320 · scaled rate",
+    };
+    const checks = { visits: "Actual visits", gradient: "Gradient agreement", clips: "Clipping", device: "CPU and GPU" };
+    const current = valid(filters.sampleCheck, Object.keys(checks), "visits");
+    const tools = '<div class="toolbar research-tools loop-tools">' +
+      select("sampleCheck", "Measurement", checks, current) + "</div>";
+    const links = '<div class="more-notes">' + note("device-design", "What stayed fixed?") +
+      note("batch-scale", "All scores") + note("gradient-share", "Gradient estimates") +
+      note("device-effects", "All paired runs") + "</div>";
+    const print = (title, body) => group(title, tools + body + links);
+    if (current === "gradient") {
+      const points = { parent: "Parent", lag_512: "Lag after 512 updates", lag: "Lag after 1,024 updates" };
+      return print("Do different worlds give the same learning signal?",
+        caption("One run, 24 independent groups of rigs. Each group carried the same 80 lives through four windows. We compared the directions from different groups before global clipping.") +
+        table(["Fixed weights", "Training loss", "Agreement", "95% interval"],
+          Object.entries(points).flatMap(([k, title]) => ["off", "normal"].map((mode) => {
+            const v = study.gradient_share.records[k][mode];
+            return [title, mode === "off" ? "Control and cost" : "Full objective", percent(v.share),
+              percent(v.low) + " to " + percent(v.high)];
+          })), "Mean alignment of gradients relative to their squared length") +
+        footnote("A small value can reflect conflicting examples, noisy updates or a small mean gradient late in training. The visit scores show whether more examples helped."));
+    }
+    if (current === "device") {
+      const endpoints = { flight_0: "Flight · 0 ms", flight_40: "Flight · 40 ms", other: "Other ten", rover: "Rover" };
+      return print("How much changed when we moved training to the GPU?",
+        caption("The same two recipes ran on both devices. These differences combine arithmetic and implementation changes. All subsequent training comparisons have their own GPU controls.") +
+        table(["Recipe", "Score", "GPU minus CPU", "Mean absolute change"],
+          Object.entries(study.device_effects).flatMap(([k, row]) => Object.entries(endpoints).map(([field, title]) =>
+            [k === "lag" ? "Lag" : "Focus", title, delta(row[field].mean), num(row[field].mean_absolute, 4, false)])),
+          "Twelve paired training runs with eight common starts each"));
+    }
+    if (current === "clips") {
+      const layouts = Object.fromEntries(Object.keys(rows.gpu_lag.clips).map((k) => [k, k]));
+      const layout = valid(filters.clipLayout, Object.keys(layouts), "Rig");
+      return print("How much of each update reached the optimizer?",
+        caption("The local limit applies to individual derivatives. The global limit caps the norm after combining them. A larger batch can change how often that cap applies.") +
+        '<div class="toolbar research-tools loop-tools">' + select("clipLayout", "Practice layout", layouts, layout) + "</div>" +
+        table(["Schedule", "Local limit", "Global limit", "Mean norm", "Clipped", "After clipping"],
+          Object.entries(labels).filter(([k]) => k !== "parent").map(([k, title]) => {
+            const row = rows[k], v = row.clips[layout];
+            return [title, row.bound, num(row.limit, 4, false), num(v.norm, 4, false), percent(v.clipped), num(v.after, 4, false)];
+          }), "Mean gradient length before and after the global limit · " + esc(layout)));
+    }
+    return print("Does a larger batch help the same network fly?",
+      caption("One parent, 24 familiar starts. The 1,024-row schedules with 80 updates match Lag in simulated time. The 320-row schedules match Extended. The scaled rates allow a bigger update when the network sees more examples at once.") +
+      table(["Schedule", "Updates", "Flight 0 ms", "Flight 40 ms", "Clear of 24", "Other ten", "Goal change"],
+        Object.entries(labels).map(([k, title]) => {
+          const row = rows[k];
+          return [title, k === "parent" ? "—" : count(row.steps), ...row.flight.map((x) => num(x, 4)),
+            row.clear.join(" / "), num(row.other, 4), num(row.hidden, 4)];
+        }), "Clear flights at 0 / 40 ms · higher reward is better") +
+      footnote("All scores use 24 starts. The report also shows the original eight for comparison. At the same update count, a 1,024-row batch supplies 12.8 times as many examples as Lag. A single training run cannot establish a general gain."));
   }
 
   function practiceOrder() {

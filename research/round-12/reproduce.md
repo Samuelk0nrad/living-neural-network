@@ -60,6 +60,8 @@ This is much slower than checking the saved evidence. The first command is a man
 "$py" -W error -m "$r.coverage_eval" --refinement --replay --jobs 6
 "$py" -W error -m "$r.flight" --refinement --replay --jobs 4
 "$py" -W error -m "$r.coverage_curves" --replay --jobs 4
+"$py" -W error -m "$r.device_effects" --replay --jobs 2
+"$py" -W error -m "$r.batch_scale" --replay --jobs 2
 "$py" -W error -m "$r.rover_history" --replay --jobs 4
 "$py" -W error -m "$r.wiring_reset" --replay --jobs 4
 "$py" -W error -m "$r.state_distance" --replay --jobs 2
@@ -191,6 +193,10 @@ Run [physical coverage](coverage-design.md) after the frequency comparison. Its 
 
 The [six refinements](refinement-design.md) continue the same parents in separate `refinement` and `refinement-transfer` directories. Start with empty copies of these two directories when rebuilding. Train both [matched GPU controls](device-design.md) first. The follow-ups and their controls use one host thread, CPU-generated events, CUDA graphs and fused AdamW. Record the device settings and parent digest in each checkpoint. The two CPU controls remain separate. The Varied schedule changes mechanisms at life boundaries and never changes the history of the ordinary practice draws. Preserve and Varied take the frozen reference from the original parent before restoring an interrupted student.
 
+The [batch-size comparisons](device-design.md) use ten additional GPU schedules for fit 1240. Keep the training folders for GPU Lag, Extended and these schedules until `batch_scale --evaluate` has archived the norm before global clipping and multiplier for every update. The portable check compares these records to the training histories and recomputes clipping per layout. Replay reproduces the visits from the saved weights. Validating every optimizer step from its inputs requires retraining. The separate `device_effects` comparison pairs the CPU and GPU training results on the original physical starts for each of the twelve fits.
+
+The fixed-weight gradient check requires the training environment on one CPU thread. It uses the parent, original CPU Lag at step 512 and original CPU Lag at the end of training. The 512-step file is also part of `coverage_curves`. The two collectors check that any existing copy is identical. Run `"$gpu" -W error -m "$r.gradient_share" --replay` to regenerate the complete measurement. The portable report recomputes estimates from the saved dot products and energies without Torch.
+
 The [recovery comparison](recovery-design.md) uses the Lag and Focus data streams and two new training runs per fit. Keep the 1240 training checkpoints for the six original continuations, Extended and Preserve through the first run of `coverage_curves --evaluate`. It copies the required intermediate files into `coverage-curves/models` before scoring. The portable replay needs no training cache. The [order check](../../lab/continual/loop/practice_order.py) reruns the first 32 optimizer steps and paired comparison branches on CPU. The [derivative check](../../lab/continual/loop/fall_audit.py) uses a separate double-precision simulation. Both require the training environment but no GPU.
 
 The same curve replay verifies the [six intermediate mixtures](development.md) of the parent with Focus or Lag. It reconstructs the arrays in single precision from the saved endpoints and checks each visit against the `interior` array in `coverage-curves/visits.npz`. No mixed model is eligible for the formal panels.
@@ -232,6 +238,7 @@ The [independent panel](blind-design.md) is bound to the exact weights, protocol
 "$gpu" -u -m "$r.coverage" --resume --cases attached attached_focus
 "$gpu" -u -m "$r.coverage" --resume --cases reversed alternating blended split ramped matched_sum
 "$gpu" -u -m "$r.coverage" --resume --cases rewire flips both_changes quiet fixed_offset new_offset
+"$gpu" -u -m "$r.batch_scale" --train --resume
 "$gpu" -u -m "$r.volatility" --train --resume
 "$gpu" -u -m "$r.teaching" --train --resume --jobs 3
 CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --train --resume --jobs 3
@@ -277,6 +284,9 @@ done
 "$py" -u -m "$r.coverage_eval" --refinement --evaluate --resume --jobs 6
 "$py" -u -m "$r.flight" --refinement --evaluate --resume --jobs 4
 "$py" -u -m "$r.coverage_curves" --evaluate --jobs 4
+"$py" -u -m "$r.device_effects" --evaluate --jobs 2
+"$py" -u -m "$r.batch_scale" --evaluate --jobs 2
+"$gpu" -u -m "$r.gradient_share" --evaluate
 "$gpu" -u -m "$r.practice_order" --collect
 "$gpu" -u -m "$r.fall_audit" --evaluate --resume --jobs 2
 "$py" -u -m "$r.coverage_eval" --recovery --evaluate --resume --jobs 6

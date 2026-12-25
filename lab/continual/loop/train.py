@@ -117,6 +117,18 @@ def _random_state(progress):
         torch.cuda.set_rng_state(progress["cuda"])
 
 
+def _record_limits(folder, step, metrics, multipliers):
+    """Keep the per-update norms for the sample-count study outside the controller."""
+    data = torch.stack((metrics[:, -1], multipliers), dim=1).cpu().numpy()
+    path = folder / f"norms-{step}.npy"
+    if path.exists():
+        np.testing.assert_array_equal(np.load(path, allow_pickle=False), data)
+        return
+    with path.with_suffix(".tmp").open("wb") as stream:
+        np.save(stream, data, allow_pickle=False)
+    path.with_suffix(".tmp").replace(path)
+
+
 def _check_coverage_optimizer(saved, net, step, device):
     """The public weights and all four AdamW moment pairs must come from the same step."""
     groups, state = saved["param_groups"], saved["state"]
@@ -188,9 +200,18 @@ def fit(
     record_clipping=False,
     lifetime=None,
     coverage=None,
+    norm_limit=0.5,
+    record_limits=False,
 ):
     start = time.perf_counter()
     sizes = recipe.batches()
+    if (
+        not math.isfinite(norm_limit)
+        or norm_limit <= 0
+        or (norm_limit != 0.5 or record_limits)
+        and (coverage is None or not record_clipping)
+    ):
+        raise ValueError("Alternative global limits require physical practice with gradient measurements")
     if stop is not None and not 1 <= stop <= recipe.pretrain + recipe.updates:
         raise ValueError("The chosen update is outside this training schedule")
     folder.mkdir(parents=True, exist_ok=True)
@@ -253,6 +274,8 @@ def fit(
             raise ValueError("Coverage practice needs complete groups and an online continuation")
         source["coverage"] = coverage
         source["threads"] = torch.get_num_threads()
+        if norm_limit != 0.5:
+            source["norm_limit"] = norm_limit
         if device == "cuda":
             from .coverage import EXECUTION
 
@@ -355,7 +378,7 @@ def fit(
             if rate_scale is not None:
                 rate *= rate_scale[j]
             if staged is None:
-                norm = torch.nn.utils.clip_grad_norm_(net.parameters(), 0.5)
+                norm = torch.nn.utils.clip_grad_norm_(net.parameters(), norm_limit)
                 optimizer.param_groups[0]["lr"] = rate
                 optimizer.step()
             else:
@@ -368,7 +391,7 @@ def fit(
                 if record_clipping:
                     # Measure after the updates. Reconstruct the factor used
                     # by clip_grad_norm_ from each pre-clip norm, not its mean.
-                    scale = (0.5 / (batch_metrics[:, -1] + 1e-6)).clamp(max=1.0)
+                    scale = (norm_limit / (batch_metrics[:, -1] + 1e-6)).clamp(max=1.0)
                     metrics.extend(((scale < 1).float().mean().item(), scale.mean().item()))
                 if not np.all(np.isfinite(metrics)):
                     raise FloatingPointError((iteration, metrics))
@@ -381,6 +404,8 @@ def fit(
                     flush=True,
                 )
                 history.append((iteration, *metrics))
+                if record_limits:
+                    _record_limits(folder, iteration, batch_metrics, scale)
                 stats.clear()
                 path = folder / f"step-{iteration}.npz"
                 save(path, net, recipe, iteration, history, source, verify_existing=resume)

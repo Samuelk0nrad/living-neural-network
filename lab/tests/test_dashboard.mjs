@@ -2313,6 +2313,46 @@ test("Learning from falls separates numerical checks, trained comparisons, inter
   }
 });
 
+test("Sample count ties visits, gradients, clipping and training hardware to their source rows", () => {
+  const root = "#research?group=loop&topic=coverage&physical=counts";
+  const initial = view(root);
+  const percent = (v) => num(v * 100, 1, false) + "%";
+  assert.equal(initial, view(root + "&sampleCheck=constructor"));
+  assert.match(initial, /All scores use 24 starts/);
+  assert.match(initial, /equal ticks and scaled rate/);
+  assert.match(initial, /320 · scaled rate/);
+  for (const row of Object.values(data.loop.batch_scale)) {
+    for (const v of [...row.flight, row.other, row.hidden]) assert.ok(initial.includes(num(v, 4)));
+    assert.ok(initial.includes(row.clear.join(" / ")));
+  }
+  const gradient = view(root + "&sampleCheck=gradient");
+  assert.match(gradient, /Lag after 512 updates/);
+  for (const pair of Object.values(data.loop.gradient_share.records)) {
+    for (const v of [pair.off, pair.normal]) {
+      assert.ok(gradient.includes(percent(v.share)));
+      assert.ok(gradient.includes(percent(v.low) + " to " + percent(v.high)));
+    }
+  }
+  const clips = root + "&sampleCheck=clips";
+  assert.equal(view(clips), view(clips + "&clipLayout=constructor"));
+  for (const key of Object.keys(data.loop.batch_scale.gpu_lag.clips)) {
+    const page = view(clips + "&clipLayout=" + encodeURIComponent(key));
+    for (const row of Object.values(data.loop.batch_scale)) {
+      if (!row.clips) continue;
+      const v = row.clips[key];
+      for (const n of [v.norm, v.after, row.limit]) assert.ok(page.includes(num(n, 4, false)));
+      assert.ok(page.includes(percent(v.clipped)));
+    }
+  }
+  const device = view(root + "&sampleCheck=device");
+  for (const row of Object.values(data.loop.device_effects)) {
+    for (const v of Object.values(row)) {
+      assert.ok(device.includes(num(v.mean)));
+      assert.ok(device.includes(num(v.mean_absolute, 4, false)));
+    }
+  }
+});
+
 test("Wiring changes distinguish steady resets, switched drives and frozen histories", () => {
   const root = "#research?group=loop&topic=coverage&physical=memory";
   const s = data.loop.wiring_reset;

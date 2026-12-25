@@ -229,6 +229,7 @@ def fit(case, i, *, resume):
             resume=resume,
             record_clipping=True,
             coverage=spec,
+            record_limits=i == 1240 and case in ("gpu_lag", "extended"),
         )
         if gpu:
             torch.cuda.empty_cache()

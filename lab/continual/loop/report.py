@@ -7,6 +7,7 @@ from . import (
     allocation,
     archive,
     assessment,
+    batch_scale,
     batching_results,
     between,
     blind_panel,
@@ -28,6 +29,7 @@ from . import (
     depth_audit,
     depth_return,
     development,
+    device_effects,
     domain,
     duration,
     duration_fixed,
@@ -43,6 +45,7 @@ from . import (
     flight_results,
     followthrough,
     frequency_fixed,
+    gradient_share,
     history_probe,
     installed,
     interference,
@@ -140,6 +143,9 @@ def manifest():
     identities.update(coverage.validate())
     identities.update(coverage.retired_files())
     identities.update(coverage.validate(matched=True))
+    identities.update(device_effects.validate())
+    identities.update(batch_scale.validate())
+    identities.update(gradient_share.validate())
     identities.update(coverage_eval.validate())
     identities.update(coverage_transfer.validate())
     identities.update(flight.validate())
@@ -691,6 +697,9 @@ def dashboard(r, x, times, metadata):
         }
     if "blind" in r:
         report["blind"] = r["blind"]
+    for key in ("device_effects", "batch_scale", "gradient_share"):
+        if key in r:
+            report[key] = r[key]
     if "rover_history" in r:
         report["rover_history"] = r["rover_history"]
     if "motor_memory" in r:
@@ -905,6 +914,9 @@ def publish(*, check):
     r["endurance"] = endurance.summary()
     r["motor_strength"] = motor_strength.summary()
     r["coverage"] = coverage_results.summary()
+    r["device_effects"] = device_effects.summary()
+    r["batch_scale"] = batch_scale.summary()
+    r["gradient_share"] = gradient_share.summary()
     r["coverage_transfer"] = coverage_transfer.summary()
     r["flight"] = flight_results.summary(r["coverage"])
     r["refinement_transfer"] = coverage_transfer.summary(refinement=True)
@@ -983,6 +995,9 @@ def publish(*, check):
         ("endurance.md", endurance.results(r["endurance"])),
         ("motor-strength.md", motor_strength.results(r["motor_strength"])),
         ("coverage.md", coverage_results.results(r["coverage"])),
+        ("device-effects.md", device_effects.results(r["device_effects"])),
+        ("batch-scale.md", batch_scale.results(r["batch_scale"])),
+        ("gradient-share.md", gradient_share.results(r["gradient_share"])),
         ("coverage-transfer.md", coverage_transfer.results(r["coverage_transfer"])),
         ("flight.md", flight_results.results(r["flight"])),
         ("refinement.md", refinement_results.results(r["refinement"])),
