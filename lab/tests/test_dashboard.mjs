@@ -2214,3 +2214,55 @@ test("The learned horizon view distinguishes a prediction span from reward weigh
   assert.ok(Math.abs(terms.uniform.duration_ms - 660) < 1e-10);
   assert.ok(Math.abs(terms.uniform.reward_ms - 350) < 1e-10);
 });
+
+test("Physical follow-up separates delay, previous skills and longer flights", () => {
+  const panel = data.loop.refinement;
+  const root = "#research?group=loop&topic=coverage&physical=skills";
+  assert.equal(view(root), view(root + "&rigBody=constructor&airTime=bad&rigLag=20"));
+  for (const [body, scores] of Object.entries(panel.panels)) {
+    for (const delay of [0, 40]) {
+      const shown = view(root + "&rigBody=" + body + "&rigLag=" + delay + "&airTime=60");
+      const entries = shown.split("Where did performance change?")[1].split("Which changes held up?")[0];
+      assert.equal(entries.includes("Hover at launch"), body === "raw_drone");
+      assert.equal(entries.includes("Clear visits"), !!scores.parent.events);
+      assert.equal(entries.includes("Privileged expert"), !!scores.expert);
+      for (const v of Object.values(scores)) assert.ok(entries.includes(num(v.rewards[delay / 40], 4)));
+      if (body === "raw_drone") {
+        for (const records of Object.values(panel.flight)) {
+          const v = records[delay + "_60"];
+          assert.ok(entries.includes(num(v.reward, 4)));
+          assert.ok(entries.includes(v.free + " / " + v.visits));
+        }
+      }
+      assert.ok(shown.includes(num(panel.means.preserve.old, 4)));
+      assert.ok(shown.includes(num(panel.external.standard.varied, 4)));
+      assert.match(shown, /refinement-transfer\.md/);
+      assert.match(shown, /Varied − Preserve/);
+    }
+  }
+});
+
+test("Hidden bodies show all frozen entries while the four primary comparisons stay fixed", () => {
+  const root = "#research?group=loop&topic=coverage&physical=sealed";
+  const blind = data.loop.blind;
+  assert.equal(view(root), view(root + "&unseenBody=constructor&rigLag=20"));
+  assert.equal(Object.keys(blind.tests).length, 4);
+  for (const body of [0, 1]) {
+    const cases = blind.bodies[body];
+    assert.equal(Object.keys(cases).length, 19);
+    for (const d of [0, 1]) {
+      const screen = view(root + "&unseenBody=" + body + "&rigLag=" + 40 * d);
+      const [headline, details] = screen.split("Compare behavior on a hidden body");
+      for (const row of Object.values(blind.tests)) assert.ok(headline.includes(num(row.adjusted, 5, false)));
+      for (const row of Object.values(cases)) {
+        const sample = row.delay[d];
+        assert.ok(details.includes(num(sample.reward, 4)));
+        assert.ok(details.includes(num(sample.active_reward, 4)));
+        assert.ok(details.includes(sample.clear + " / " + sample.visits));
+      }
+      assert.match(details, /Safety only/);
+      assert.match(screen, /blind-design\.md/);
+      assert.match(screen, /blind\.md/);
+    }
+  }
+});

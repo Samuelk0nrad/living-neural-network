@@ -22,14 +22,14 @@ def names(k):
     )
 
 
-def panel(rows, references):
+def panel(rows, references, *, anchors=trials.ANCHORS):
     """Combine checkpoints and references only for tasks that support each measure."""
     panels = {}
     for b in archive.BODIES:
         groups = {
             k: (v[:, archive.BODIES.index(b), ..., 0], v[:, archive.BODIES.index(b), ..., 3]) for k, v in rows.items()
         }
-        for k, bodies in trials.ANCHORS.items():
+        for k, bodies in anchors.items():
             if b in bodies:
                 a = references[k][:, bodies.index(b)]
                 groups[k] = (a[..., 0], a[..., 1])

@@ -62,7 +62,7 @@ def protections(rows, zero):
     i = archive.BODIES.index(QUAD)
     references = {
         "parent": rows["parent"][:, i, ..., 0],
-        "zero": zero[:, trials.ANCHORS["zero"].index(QUAD), ..., 0],
+        "zero": zero[:, trials.REFINEMENT.anchors["zero"].index(QUAD), ..., 0],
     }
     out = {}
     for k, v in rows.items():
@@ -122,7 +122,7 @@ def summarize(data, airborne, transfer):
         "means": {k: {m: float(v.mean()) for m, v in metrics.items()} for k, metrics in scores.items()},
         "contrasts": contrasts,
         "guards": statistics.safety(rows, signals, plan.learned),
-        "panels": original.panel(rows, {k: data[k] for k in trials.ANCHORS}),
+        "panels": original.panel(rows, {k: data[k] for k in plan.anchors}, anchors=plan.anchors),
         "protections": protections(rows, data["zero"]),
         "flight": flights,
     }
@@ -180,6 +180,7 @@ def results(study):
             number(r["first"], 2),
             number(r["rate"], 2),
             number(r["air"], 2),
+            number(r["scored"], 2),
             number(r["distance"], 3),
         )
 
@@ -232,9 +233,9 @@ def results(study):
             ),
         ),
         "## How well did it fly?",
-        "Each row covers 96 starts. The 20 seconds begin the corresponding 60-second visit. First is time to first crash, capped at the visit length. Rates pool time under control and exclude downtime. Distance averages surviving airborne ticks. The hover reference ignores the target.",
+        "Each row covers 96 starts. The 20 seconds begin the corresponding 60-second visit. First is time to first crash, capped at the visit length. Rates pool time under control and exclude downtime. Scored seconds also exclude the crash ticks and give the denominator for mean target distance. The hover reference ignores the target.",
         table(
-            "Controller|Lag ms|Window s|Reward|Clear|Crashes|First s|Crashes/min|Airborne s|Distance",
+            "Controller|Lag ms|Window s|Reward|Clear|Crashes|First s|Crashes/min|Airborne s|Scored s|Distance",
             (air(k, d, w) for k, d, w in product(study["flight"], archive.DELAYS, flight.WINDOWS)),
         ),
         "## Scores at the two delays",
@@ -242,7 +243,7 @@ def results(study):
     ]
     for body, rows in study["panels"].items():
         heading = "Controller|Reward"
-        if body in trials.ANCHORS["zero"]:
+        if body in plan.anchors["zero"]:
             heading += "|Above zero"
         if body in statistics.FAILURES:
             heading += "|Events|Clear visits"

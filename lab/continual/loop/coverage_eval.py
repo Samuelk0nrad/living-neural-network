@@ -33,6 +33,10 @@ class _Plan:
         return ("rank", *self.learned)
 
     @property
+    def anchors(self):
+        return ANCHORS if self == PLAN else {**ANCHORS, "zero": archive.BODIES}
+
+    @property
     def root(self):
         if self == PLAN:
             return coverage.ROOT
@@ -63,7 +67,7 @@ def metadata(i, plan=PLAN):
         raise ValueError("Unexpected coverage cases or training blocks")
     return duration.metadata(i, plan, checkpoint=coverage.path) | {
         "study": plan.name,
-        "zero_bodies": streaming.MAIN,
+        "zero_bodies": plan.anchors["zero"],
         "expert_bodies": anchors.EXPERTS,
         "anchor_fields": anchors.FIELDS,
         "anchor_interval_ms": 40,
@@ -72,7 +76,7 @@ def metadata(i, plan=PLAN):
 
 def shapes(plan=PLAN):
     return duration.shapes(plan) | {
-        k: (len(bodies), len(archive.DELAYS), cohort.LIVES, len(anchors.FIELDS)) for k, bodies in ANCHORS.items()
+        k: (len(bodies), len(archive.DELAYS), cohort.LIVES, len(anchors.FIELDS)) for k, bodies in plan.anchors.items()
     }
 
 
@@ -101,7 +105,7 @@ def _check_anchor(data, name, bodies, shape):
 def check(i, data, plan=PLAN):
     duration.check_values(metadata(i, plan), {k: v for k, v in data.items() if k not in ANCHORS}, plan)
     dims = shapes(plan)
-    for k, bodies in ANCHORS.items():
+    for k, bodies in plan.anchors.items():
         _check_anchor(data, k, bodies, dims[k])
     for k, bodies, axis in (("values", archive.BODIES, 1), ("lag", streaming.MAIN, 3)):
         counts = np.moveaxis(data[k][..., 3], axis, 0)
@@ -123,7 +127,7 @@ def _model(case, i):
 def _references(job):
     body, delay, seeds = job
     rows = anchors.references(body, seeds, delay)
-    if set(rows) != {k for k, names in ANCHORS.items() if body in names}:
+    if set(rows) != {k for k, names in REFINEMENT.anchors.items() if body in names}:
         raise ValueError("Unexpected reference support")
     return rows
 
@@ -144,14 +148,14 @@ def collect(pool, i, *, resume, replay, plan=PLAN):
     # Queue the long stress tests first. All references run on separate
     # simulator instances and have no path to a controller or its training.
     risks = pool.map(visit, product(plan.cases, [i], [None], data["starts"], [plan]))
-    pairs = list(product(streaming.MAIN, archive.DELAYS))
+    pairs = list(product(plan.anchors["zero"], archive.DELAYS))
     references = pool.map(_references, ((body, delay, data["starts"]) for body, delay in pairs))
     native = pool.map(visit, product(plan.cases, [i], archive.BODIES, archive.DELAYS, [plan]))
     for k, x in zip(utility.RISK, zip(*risks, strict=True), strict=True):
         data[k] = np.stack(x).reshape(dims[k])
     data["values"] = np.stack(list(native)).reshape(dims["values"])
     refs = dict(zip(pairs, references, strict=True))
-    for k, bodies in ANCHORS.items():
+    for k, bodies in plan.anchors.items():
         data[k] = np.stack([refs[pair][k] for pair in product(bodies, archive.DELAYS)]).reshape(dims[k])
     check(i, data, plan)
     if replay:

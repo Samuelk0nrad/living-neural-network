@@ -59,9 +59,21 @@ def _controller(case, i):
     if case == "fit460":
         handle = MODELS["candidate"]
         digest = archive.digest(handle.path)
-        if digest != previous.HASHES[previous.DEFAULT] or handle.reward_history is not None:
+        settings = {
+            "kind": "centered",
+            "calibration": "p0.001",
+            "menu_type": "budget",
+            "sampling": "radius-square",
+            "ticks": 4,
+            "immediate": True,
+            "cautious": False,
+            "reward_history": None,
+            "research_id": None,
+            "gpu_spec": None,
+        }
+        if digest != previous.HASHES[previous.DEFAULT] or any(getattr(handle, k) != v for k, v in settings.items()):
             raise ValueError("Unrecognized Fit 460 controller")
-        return handle, {"seed": 460, "sha256": digest}
+        return handle, {"seed": 460, "sha256": digest, "settings": settings}
     return coverage.model(case, i), {"seed": i, "sha256": archive.digest(coverage.path(case, i))}
 
 
@@ -129,11 +141,19 @@ def metadata(i, seal):
 
 
 def _trial(job):
-    case, i, b, d, identity = job
+    case, i, b, d, identity, size = job
     controller, record = _controller(case, i)
     if record != identity:
         raise ValueError("A controller changed during data collection")
-    return blind.score(_factory(), b, case, controller, starts(i, b), d, include_active=True)
+    factory = _factory()
+
+    def checked(index, seed):
+        body = factory(index, seed)
+        if (len(body.observation), body.motors) != size:
+            raise ValueError("Port counts differ across starts")
+        return body
+
+    return blind.score(checked, b, case, controller, starts(i, b), d, include_active=True)
 
 
 def check(i, seal, data):
@@ -209,7 +229,7 @@ def measure(pool, i, seal, make):
     probes = [make(b, starts(i, b)[0]) for b in BODIES]
     sizes = np.asarray([[len(v.observation), v.motors] for v in probes], dtype=np.int64)
     ids = json.loads(SEAL.read_text())["controllers"][str(i)]
-    jobs = ((k, i, b, d, ids[k]) for k, b, d in product(CASES, BODIES, DELAYS))
+    jobs = ((k, i, b, d, ids[k], tuple(sizes[b])) for k, b, d in product(CASES, BODIES, DELAYS))
     trials = list(pool.map(_trial, jobs))
     data = {k: np.asarray(v) for k, v in metadata(i, seal).items()}
     data["sizes"] = sizes

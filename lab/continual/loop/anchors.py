@@ -54,8 +54,8 @@ def references(body, seeds, delay):
     through the first failing 40 ms interval, capped at 20. Use the count, not
     the capped time, to identify event-free visits on bodies that record them.
     """
-    if not isinstance(body, str) or body not in streaming.MAIN:
-        raise ValueError("Expected a main study body")
+    if not isinstance(body, str) or body not in archive.BODIES:
+        raise ValueError("Expected a registered study body")
     if isinstance(delay, bool) or not isinstance(delay, (int, np.integer)) or delay not in archive.DELAYS:
         raise ValueError("Expected a motor delay of 0 or 40 ms")
     try:

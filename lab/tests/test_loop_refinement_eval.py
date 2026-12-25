@@ -32,6 +32,8 @@ class RefinementPanelTest(unittest.TestCase):
         self.assertEqual(flight.cases(plan=p), (*learned, "zero", "expert", "hover"))
         self.assertEqual(tuple(s for i in native.FITS for s in native.starts(i, p)), tuple(range(1400000, 1400096)))
         self.assertEqual(native.shapes(plan=p)["values"], (10, 11, 2, 8, 5))
+        self.assertEqual(native.shapes(plan=p)["zero"], (11, 2, 8, 3))
+        self.assertEqual(native.shapes()["zero"], (7, 2, 8, 3))
         self.assertEqual(flight.shapes(plan=p), {"values": (12, 2, 8, 2, 6), "events": (12, 2, 8, 3000)})
         for module, folder in ((native, "trials"), (flight, "flight")):
             self.assertEqual(module.path(1240), coverage.ROOT / folder / "1240.npz")
@@ -40,6 +42,13 @@ class RefinementPanelTest(unittest.TestCase):
             flight.measure("twin", object(), [9459011], 0)
         with self.assertRaises(ValueError):
             flight.measure("continuous", object(), [9459011], 0, p)
+
+    def test_zero_on_each_additional_body(self):
+        for body in archive.BODIES[7:]:
+            runs = [anchors.references(body, [9459011], delay) for delay in (0, 40)]
+            self.assertEqual(set(runs[0]), {"zero"})
+            np.testing.assert_array_equal(runs[0]["zero"], runs[1]["zero"])
+            np.testing.assert_array_equal(runs[0]["zero"][0, 1:], [0, 20])
 
     def test_cli_dispatches_both_registrations(self):
         for module in (native, flight):

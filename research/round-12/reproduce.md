@@ -57,6 +57,9 @@ This is much slower than checking the saved evidence. The first command is a man
 "$py" -W error -m "$r.duration" --replay --jobs 6 --frequency
 "$py" -W error -m "$r.warm_eval" --replay --jobs 6
 "$py" -W error -m "$r.coverage_eval" --replay --jobs 6
+"$py" -W error -m "$r.coverage_eval" --refinement --replay --jobs 6
+"$py" -W error -m "$r.flight" --refinement --replay --jobs 4
+"$py" -W error -m "$r.blind_panel" --replay --jobs 6
 "$py" -W error -m "$r.flight" --replay --jobs 4
 "$py" -W error -m "$r.motor_noise" --replay --jobs 8
 "$py" -W error -m "$r.numerics" --replay --jobs 8
@@ -113,6 +116,7 @@ Follow the [separate simulation environment instructions](external-design.md) be
 "$bench" -m "$r.warm_transfer" --replay --jobs 6
 "$bench" -m "$r.lifetime_transfer" --replay --jobs 6
 "$bench" -m "$r.coverage_transfer" --replay --jobs 6
+"$bench" -m "$r.coverage_transfer" --refinement --replay --jobs 6
 ```
 
 ## Verify the viewer
@@ -165,6 +169,10 @@ Run the warm-up comparison after the original physics and capacity runs. Keep th
 
 Run [physical coverage](coverage-design.md) after the frequency comparison. Its six continuations use CPU training with four PyTorch threads and denormal flushing in the same environment as the GPU jobs. One block can be selected with `--fits 1240` on `coverage`, `coverage_eval` and `coverage_transfer`. The two independent training groups used `--cases continuous lag fresh` and `--cases focus familiar clear`. A serial execution draws the same sequence of exogenous events. Checkpoints coincide with completed four-window lives and include the thread count so changing it cannot silently resume a job. The exploratory external pilot motivated this design and is outside the registered archive.
 
+The [six refinements](refinement-design.md) continue the same parents in separate `refinement` and `refinement-transfer` directories. Start with empty copies of these two directories when rebuilding. The order of the four CPU workers does not define the curriculum. The Varied schedule changes mechanisms at life boundaries and never changes the history of the ordinary practice draws. Preserve and Varied take the frozen reference from the original parent before restoring an interrupted student.
+
+The [independent panel](blind-design.md) is bound to the exact weights, protocol, and held-out source code. Replaying a released panel requires no key. The command above verifies the commitment before running either body. The original blind procedure requires `blind_panel --freeze` before the evaluator receives the body source, followed by a public commit of the list and only then release of the source. Never replace that list for a new model. A subsequent run on the same bodies is an open evaluation.
+
 ```sh
 "$gpu" -u -m "$r.replicate" --train
 "$gpu" -u -m "$r.allocation" --train --resume
@@ -183,6 +191,7 @@ Run [physical coverage](coverage-design.md) after the frequency comparison. Its 
 "$gpu" -u -m "$r.duration" --train --resume
 "$gpu" -u -m "$r.duration" --train --resume --frequency
 "$gpu" -u -m "$r.coverage" --resume
+"$gpu" -u -m "$r.coverage" --resume --cases twin swing gentle extended preserve varied
 "$gpu" -u -m "$r.volatility" --train --resume
 "$gpu" -u -m "$r.teaching" --train --resume --jobs 3
 CUDA_VISIBLE_DEVICES="" "$gpu" -u -m "$r.temporal" --train --resume --jobs 3
@@ -225,6 +234,8 @@ done
 "$py" -u -m "$r.warm_eval" --evaluate --resume --jobs 6
 "$py" -u -m "$r.coverage_eval" --evaluate --resume --jobs 6
 "$py" -u -m "$r.flight" --evaluate --resume --jobs 4
+"$py" -u -m "$r.coverage_eval" --refinement --evaluate --resume --jobs 6
+"$py" -u -m "$r.flight" --refinement --evaluate --resume --jobs 4
 for group in $series; do
   "$gpu" -u -m "$r.consequence" --series "$group" --evaluate --resume --jobs 6
 done
@@ -248,6 +259,7 @@ export MUJOCO_GL=egl
 "$bench" -u -m "$r.warm_transfer" --evaluate --resume --jobs 6
 "$bench" -u -m "$r.lifetime_transfer" --evaluate --resume --jobs 6
 "$bench" -u -m "$r.coverage_transfer" --evaluate --resume --jobs 6
+"$bench" -u -m "$r.coverage_transfer" --refinement --evaluate --resume --jobs 6
 ```
 
 The final steps below apply to the **exact** published weights. The live loader checks fingerprints. If a training runtime changes a file, keep it as a new experiment and use its separate trial measurements. A different checkpoint cannot represent the installed viewer file. For a report on a fresh checkout with the original published arrays, skip collection and run only the three report commands. Time collection assumes Linux with logical CPU 4 available. Select an available CPU on your machine.
@@ -258,6 +270,7 @@ The final steps below apply to the **exact** published weights. The live loader 
 "$py" -u -m "$r.frequency_fixed" --evaluate --jobs 8
 "$py" -u -m "$r.endurance" --evaluate --resume --jobs 8
 "$py" -u -m "$r.motor_strength" --evaluate --resume --jobs 6
+"$py" -u -m "$r.blind_panel" --evaluate --resume --jobs 6
 taskset -c 4 "$py" -u -m "$r.timing" --collect
 "$py" -m "$r.report" --write
 "$py" -m lab.continual.report

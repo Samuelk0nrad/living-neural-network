@@ -296,6 +296,207 @@ export function loopPage(study, filters, picker, ui) {
   }
 
   function coverage() {
+    const options = { practice: "Flight practice" };
+    if (study.refinement) options.skills = "Retaining skills";
+    if (study.blind) options.sealed = "Hidden bodies";
+    const selected = valid(filters.physical, Object.keys(options), "practice");
+    const tools =
+      Object.keys(options).length < 2
+        ? ""
+        : '<div class="loop-topics">' + tabs("Physical experiments", "physical", options, selected) + "</div>";
+    return tools + { practice: initialPractice, skills: refinement, sealed: hiddenBodies }[selected]();
+  }
+
+  function refinement() {
+    const s = study.refinement;
+    const methods = ["parent", "lag", "focus", "twin", "swing", "gentle", "extended", "preserve", "varied"];
+    const labels = {
+      tilt: "Lag − Twin · flight",
+      swing: "Swing − Twin · flight",
+      coupled: "Lag − Twin · crane and cartpole",
+      gentle: "Gentle − Lag · ten previous bodies",
+      duration: "Extended − Gentle · flight",
+      retention: "Preserve − Extended · ten previous bodies",
+      variety: "Varied − Preserve · ten previous bodies",
+      outside: "Varied − Preserve · 14 outside tasks",
+    };
+    const choices = Object.fromEntries(Object.keys(s.panels).map((b) => [b, name(b)]));
+    const body = valid(filters.rigBody, Object.keys(choices), "raw_drone");
+    const lag = valid(filters.rigLag, ["0", "40"], "0");
+    const d = lag === "40" ? 1 : 0;
+    const rows = s.panels[body];
+    const list = ["zero", "expert", "rank", ...methods].filter((k) => Object.hasOwn(rows, k));
+    const duration = valid(filters.airTime, ["20", "60"], "20");
+    const kept = methods.filter((k) => s.retained[k]).map((k) => esc(s.labels[k]));
+    return (
+      group(
+        "Can it gain one skill without losing the others?",
+        caption(
+          "Gentle lowers the learning rate. Extended uses four times as much practice. Preserve also rehearses the parent’s commands on familiar worlds. Varied replaces some flight practice with two other mechanisms. Each controller still runs as one network.",
+        ) +
+          table(
+            ["Practice", "Planar flight", "Ten previous bodies", "Goal reversal", "14 outside tasks", "6 larger tasks"],
+            methods.map((k) => [
+              esc(s.labels[k]),
+              ...["planar", "old", "reversal"].map((m) => num(s.means[k][m], 4)),
+              num(s.external.standard[k], 4),
+              num(s.external.large[k], 4),
+            ]),
+            "Mean reward on matched tasks at both delays",
+          ) +
+          footnote(
+            (kept.length ? "The following met" : "No continuation met") +
+              " the retention criterion on all ten previous bodies" +
+              (kept.length ? " (" + kept.join(", ") + ")." : ".") +
+              " Each body’s lower confidence limit must stay above −0.05 relative to Long Changing. The same test can fail on one body even when the average improves.",
+          ),
+      ) +
+      group(
+        "Where did performance change?",
+        '<div class="toolbar research-tools loop-tools">' +
+          select("rigBody", "Test body", choices, body) +
+          select("rigLag", "Motor delay", { 0: "0 ms", 40: "40 ms" }, lag) +
+          "</div>" +
+          bars(
+            list.map((k) => ({ title: s.labels[k], value: rows[k].rewards[d] })),
+            {
+              label: "Mean reward on " + name(body) + " at " + lag + " ms",
+            },
+          ) +
+          table(
+            ["Controller", "Reward", "Change from parent", ...(rows.parent.events ? ["Events", "Clear visits"] : [])],
+            list.map((k) => [
+              esc(s.labels[k]),
+              num(rows[k].rewards[d], 4),
+              k === "parent" ? "—" : delta(rows[k].rewards[d] - rows.parent.rewards[d]),
+              ...(rows[k].events ? [count(rows[k].events[d]), rows[k].clear[d] + " / " + s.visits] : []),
+            ]),
+            "Matched starts over 20 seconds on " + name(body),
+          ) +
+          footnote(
+            "The parent is Long Changing. Twin can move sideways without tilting. Swing carries a hanging load. Both use the same anonymous inputs and outputs as the practice aircraft.",
+          ),
+      ) +
+      (body !== "raw_drone"
+        ? ""
+        : group(
+            "How long did it stay airborne?",
+            '<div class="toolbar research-tools loop-tools">' +
+              select("airTime", "Time in flight test", { 20: "First 20 seconds", 60: "Full minute" }, duration) +
+              "</div>" +
+              table(
+                ["Control", "Reward", "Clear visits", "First crash", "Crashes / air min", "Target miss"],
+                ["zero", "hover", "expert", ...methods].map((k) => {
+                  const v = s.flight[k][lag + "_" + duration];
+                  return [
+                    k === "hover" ? "Hover at launch" : esc(s.labels[k]),
+                    num(v.reward, 4),
+                    v.free + " / " + v.visits,
+                    num(v.first, 2, false) + " s",
+                    num(v.rate, 2, false),
+                    v.distance == null ? "—" : num(v.distance, 3, false),
+                  ];
+                }),
+                "Flight at " + lag + " ms motor delay over " + duration + " seconds",
+              ) +
+              footnote(
+                "Crashes per minute use time under control. Target miss is measured while airborne. Hover and expert have access to the true state. They provide no instructions to the network.",
+              ),
+          )) +
+      group(
+        "Which changes held up?",
+        caption(
+          "Each of eight comparisons has twelve pairs of independent training runs. The tests average both delays and adjust for all eight comparisons.",
+        ) +
+          differences(labels, s.tests) +
+          '<div class="more-notes">' +
+          note("refinement", "All retained skills") +
+          note("refinement-design", "What changed in training?") +
+          note("refinement-transfer", "Outside tasks") +
+          "</div>",
+      )
+    );
+  }
+
+  function hiddenBodies() {
+    const b = study.blind;
+    const targets = { 0: "Body 0", 1: "Body 1" };
+    const body = valid(filters.unseenBody, ["0", "1"], "0");
+    const delay = valid(filters.rigLag, ["0", "40"], "0");
+    const data = b.bodies[Number(body)];
+    const primary = ["idle", "parent", "lag", "safe", "expert"];
+    const title = (k) =>
+      ({
+        idle: "Zero command",
+        random: "Random",
+        safe: "Safety only",
+        expert: "Privileged expert",
+        parent: "Long Changing",
+        fit460: "Fit 460",
+        rank: "Rank",
+      })[k] ?? k[0].toUpperCase() + k.slice(1);
+    const row = (k) => data[k].delay[delay === "40" ? 1 : 0];
+    const labels = Object.fromEntries(
+      Object.keys(b.tests).map((id) => {
+        const [index, ref] = id.split("-");
+        return [id, targets[index] + " · Lag − " + title(ref)];
+      }),
+    );
+    return (
+      group(
+        "How did it handle two bodies hidden during training?",
+        caption(
+          "An independent collaborator sealed the tasks first. We recorded every model’s file hash before receiving the tasks. We selected Lag in advance and asked whether it beat both its parent and zero input on each body.",
+        ) +
+          stats([
+            ["Registered checks passed", Object.values(b.tests).filter((t) => t.passed).length + " / 4"],
+            ["Training runs", "12"],
+            ["Starts per body and delay", "96"],
+          ]) +
+          differences(labels, b.tests) +
+          footnote(
+            (b.passed ? "Lag passed all four checks." : "Lag did not pass all four checks.") +
+              " The decision uses the full 20 seconds at both delays. The other controllers are exploratory. Future versions will need new hidden tasks.",
+          ),
+      ) +
+      group(
+        "Compare behavior on a hidden body",
+        '<div class="toolbar research-tools loop-tools">' +
+          select("unseenBody", "Test body", targets, body) +
+          select("rigLag", "Motor delay", { 0: "0 ms", 40: "40 ms" }, delay) +
+          "</div>" +
+          bars(
+            primary.map((k) => ({ title: title(k), value: row(k).reward })),
+            { label: "Full reward on " + targets[body] + " at " + delay + " ms" },
+          ) +
+          table(
+            ["Controller", "Reward", "Last 10 s", "Events", "Clear visits", "Events / active min", "Active reward"],
+            [...primary, ...Object.keys(data).filter((k) => !primary.includes(k))].map((k) => {
+              const v = row(k);
+              return [
+                esc(title(k)),
+                num(v.reward, 4),
+                num(v.late, 4),
+                count(v.events),
+                v.clear + " / " + v.visits,
+                num(v.events_per_minute, 2, false),
+                num(v.active_reward, 4),
+              ];
+            }),
+            targets[body] + " with " + delay + " ms motor delay",
+          ) +
+          footnote(
+            "An event-free visit counts as clear. Active measures exclude recovery after a failure. The expert and safety references have privileged information. Safety ignores the target. Neither script runs inside a learned controller.",
+          ) +
+          '<div class="more-notes">' +
+          note("blind-design", "The sealed protocol") +
+          note("blind", "All hidden results") +
+          "</div>",
+      )
+    );
+  }
+
+  function initialPractice() {
     const c = study.coverage;
     const choices = Object.fromEntries(Object.keys(c.panels).map((b) => [b, name(b)]));
     const body = valid(filters.rigBody, Object.keys(choices), "raw_drone");

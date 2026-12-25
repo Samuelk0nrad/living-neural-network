@@ -60,6 +60,7 @@ class MechanicsResults(TestCase):
             self.assertEqual(entry["passed"], v > 0)
         self.assertAlmostEqual(result["goals"]["twin"]["actual"], 0.34)
         self.assertAlmostEqual(result["goals"]["twin"]["previous"], -0.41)
+        self.assertTrue(all("zero" in values for values in result["panels"].values()))
         self.assertEqual(result["flight"]["twin"]["40_60"]["air"], 96 * 60)
         text = r.results(result)
         self.assertIn("0.3000", text)

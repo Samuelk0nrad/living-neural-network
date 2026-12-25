@@ -1,6 +1,7 @@
 """Protocol tests with temporary files and unregistered toy-world starts only."""
 
 from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -60,6 +61,16 @@ class Registration(TestCase):
         with patch.object(p, "BUNDLE", Path(__file__)), self.assertRaisesRegex(ValueError, "implementation"):
             p._factory()
 
+    def test_preset_settings_are_frozen_even_when_the_file_is_unchanged(self):
+        preset, row = p._controller("fit460", 1240)
+        for field in row["settings"]:
+            with (
+                self.subTest(field=field),
+                patch.dict(p.MODELS, {"candidate": replace(preset, **{field: "changed"})}),
+                self.assertRaisesRegex(ValueError, "Fit 460"),
+            ):
+                p._controller("fit460", 1240)
+
     def setUp(self):
         stack = ExitStack()
         self.addCleanup(stack.close)
@@ -100,6 +111,19 @@ class Registration(TestCase):
         p.BUNDLE.write_text("test")
         with self.assertRaisesRegex(ValueError, "before receipt"):
             p.freeze()
+
+    def test_each_start_has_the_same_number_of_sensors(self):
+        self.temporary()
+
+        def irregular(index, seed):
+            body = Toy(index, seed)
+            if seed == 104:
+                body.observation = np.append(body.observation, 1)
+            return body
+
+        job = ("idle", 1240, 0, 40, {"control": "idle"}, (3, 1))
+        with patch.object(p, "_factory", return_value=irregular), self.assertRaisesRegex(ValueError, "Port counts"):
+            p._trial(job)
 
     def test_toy_panel_counters_hashes_and_replay(self):
         seal = self.temporary()
