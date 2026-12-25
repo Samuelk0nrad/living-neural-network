@@ -21,14 +21,14 @@ class PhysicalDevices(TestCase):
         model(torch.ones(1, 2)).sum().backward()
         opt.step()
         data = opt.state_dict()
-        train._check_coverage_optimizer(data, model, 1, "cpu")
+        train._check_optimizer(data, model, 1, "cpu")
         with self.assertRaisesRegex(ValueError, "optimizer"):
-            train._check_coverage_optimizer(data, model, 1, "cuda")
+            train._check_optimizer(data, model, 1, "cuda")
         with self.assertRaisesRegex(ValueError, "step"):
-            train._check_coverage_optimizer(data, model, 2, "cpu")
+            train._check_optimizer(data, model, 2, "cpu")
         data["state"][0]["exp_avg"].fill_(float("nan"))
         with self.assertRaisesRegex(ValueError, "moments"):
-            train._check_coverage_optimizer(data, model, 1, "cpu")
+            train._check_optimizer(data, model, 1, "cpu")
 
     def test_only_followup_controls_are_redirected(self):
         for i in coverage.FITS:

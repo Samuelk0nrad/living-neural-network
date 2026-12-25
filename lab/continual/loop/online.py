@@ -20,7 +20,7 @@ from .config import (
     SENSITIVITY,
     SPARE,
 )
-from .learning import supervise
+from .learning import batch_mean, supervise
 
 
 def memory_tape(clock, rng):
@@ -165,7 +165,7 @@ def begin(net, env):
     return Boundary(world, net.start(previous, env.u), previous, env.u, zero, zero, env.elapsed)
 
 
-def trajectory(net, env, recipe, *, price=None, draws=None, entry=None, record=None, mimic=None):
+def trajectory(net, env, recipe, *, price=None, draws=None, entry=None, record=None, mimic=None, groups=1):
     """The first command always reaches the body. Any later update may change it.
 
     A physical visit consists of pairs of 40 ms intervals. One opportunity at
@@ -177,6 +177,8 @@ def trajectory(net, env, recipe, *, price=None, draws=None, entry=None, record=N
     if (entry is not None or record is not None) and recipe.clock != "online":
         raise ValueError("Only ordinary online training can continue across chunks")
     world, h, previous, u, last, r, dt = begin(net, env) if entry is None else entry
+    if groups != 1 and (groups < 1 or recipe.clock != "online" or len(r) != recipe.batch * groups or mimic is not None):
+        raise ValueError("Independent fits require a full batch per ordinary online controller")
     history = h.detach() if recipe.clock in HISTORY else None
     if price is None:
         price = torch.rand_like(env.elapsed)
@@ -289,6 +291,7 @@ def trajectory(net, env, recipe, *, price=None, draws=None, entry=None, record=N
                         judged,
                         score,
                         compare=bool(recipe.compare),
+                        groups=groups,
                     )
                 )
 
@@ -364,11 +367,13 @@ def trajectory(net, env, recipe, *, price=None, draws=None, entry=None, record=N
     if record is not None:
         record(Boundary(world, h, previous, u, last, r, dt))
     returns = torch.stack(terms)
-    gain = returns.mean()
-    aux = torch.stack(losses).mean() if losses else gain.new_zeros(())
+    # Each time slice contains consecutive batches of independent lives.
+    # The local derivative bound above still uses one fit's original batch.
+    gain = batch_mean(returns, groups, 1)
+    aux = batch_mean(torch.stack(losses), groups, 1) if losses else torch.zeros_like(gain)
     spent = torch.stack(updates)
     fees = quotes if quotes is not None else price
-    loss = recipe.auxiliary * aux - gain + recipe.cost * (fees * spent).mean()
+    loss = recipe.auxiliary * aux - gain + recipe.cost * batch_mean(fees * spent, groups, 1)
     if decisions:
         loss = loss + torch.stack(decisions).mean()
     if credit is not None:
@@ -376,10 +381,10 @@ def trajectory(net, env, recipe, *, price=None, draws=None, entry=None, record=N
     stats = torch.stack(
         (
             gain.detach(),
-            returns[-8:].mean().detach(),
-            torch.stack(powers).square().mean(),
+            batch_mean(returns[-8:], groups, 1).detach(),
+            batch_mean(torch.stack(powers).square(), groups, 1),
             aux.detach(),
-            spent.detach().mean(),
+            batch_mean(spent.detach(), groups, 1),
         )
     )
     return loss, stats, returns.detach(), spent.detach()

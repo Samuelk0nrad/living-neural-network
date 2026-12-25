@@ -28,6 +28,9 @@ class Loop(nn.Module):
     def start(self, x, u):
         return x.new_zeros((len(x), x.shape[1], u.shape[1], self.width))
 
+    def _attention_logits(self, h):
+        return torch.nn.functional.linear(h, self.read.weight[7:8])
+
     def forward(self, h, x, dx, reward, dr, u, noise, elapsed, price, *, motor_pool=None):
         # The second and third summaries communicate along each wire. All
         # permutations commute with the cell when the noise follows its wire.
@@ -46,12 +49,13 @@ class Loop(nn.Module):
         if self.time_feature:
             shared = torch.cat((shared, (shared[..., 2:3] == 0).to(h.dtype)), -1)
         shape = h.shape[:3]
-        over_sensors = h.mean(1, keepdim=True)
         if self.attention:
             # One coordinate in the same readout lets the state determine
             # relative influence. It has no sensory or motor labels.
-            logits = torch.nn.functional.linear(h, self.read.weight[7:8])
+            logits = self._attention_logits(h)
             over_sensors = (h * logits.softmax(1)).sum(1, keepdim=True)
+        else:
+            over_sensors = h.mean(1, keepdim=True)
         packet = torch.cat(
             (
                 h,

@@ -31,7 +31,16 @@ def deliberate(net, h, out, x, r, noise, price, budget, *, fixed=None):
     return h, out, u, spent, masks
 
 
-def prediction(out, dx, dr, *, motion_weight=None):
+def batch_mean(x, groups, axis=0):
+    """Reduce only within a fit, preserving the original contiguous reduction shape."""
+    if groups == 1:
+        return x.mean()
+    if groups < 1 or x.shape[axis] % groups:
+        raise ValueError("Expected equally sized independent batches")
+    return torch.stack([part.contiguous().mean() for part in x.chunk(groups, dim=axis)])
+
+
+def prediction(out, dx, dr, *, motion_weight=None, groups=1):
     ds = out[..., 1].mean(2)
     feedback = out[..., 2:4].mean((1, 2))
     error = feedback[:, :1] - dr * 5
@@ -42,16 +51,18 @@ def prediction(out, dx, dr, *, motion_weight=None):
         if motion_weight.shape != motion.shape or motion_weight.requires_grad:
             raise ValueError("A detached importance weight is required for every predicted reading")
         motion = motion * motion_weight
-    return motion.mean() + error.square().mean() + 0.3 * uncertainty.square().mean()
+    return (
+        batch_mean(motion, groups) + batch_mean(error.square(), groups) + 0.3 * batch_mean(uncertainty.square(), groups)
+    )
 
 
-def supervise(net, env, world, t, h, out, x, r, u, price, noise, next_world, after, *, compare, wait=None):
+def supervise(net, env, world, t, h, out, x, r, u, price, noise, next_world, after, *, compare, wait=None, groups=1):
     """Only training uses forked outcomes. The command has already been chosen."""
     zero = torch.zeros_like(r)
     _, forecast = net(h, x, torch.zeros_like(x), r, zero, u.detach(), noise, zero, price)
     dx = (env.observe(next_world, t + 1, clean=env.variety == 6) - x).detach()
     dr = (after - r).detach()
-    loss = prediction(forecast, dx, dr)
+    loss = prediction(forecast, dx, dr, groups=groups)
     if not compare:
         return loss
     # Compare against an independently sampled command on identical physics.
@@ -64,14 +75,14 @@ def supervise(net, env, world, t, h, out, x, r, u, price, noise, next_world, aft
         alt_dr = other - r
         difference = after - other
         win = 0.5 + 0.5 * difference.sign()
-    alt_loss = prediction(alternative, alt_dx, alt_dr)
+    alt_loss = prediction(alternative, alt_dx, alt_dr, groups=groups)
     effect = (forecast[..., 2] - alternative[..., 2]).mean((1, 2))[:, None]
     point, chance = out[..., 5:7].mean((1, 2)).chunk(2, 1)
     return (
         0.5 * (loss + alt_loss)
-        + (effect - 5 * difference).square().mean()
-        + (point - 5 * dr).square().mean()
-        + (chance.sigmoid() - win).square().mean()
+        + batch_mean((effect - 5 * difference).square(), groups)
+        + batch_mean((point - 5 * dr).square(), groups)
+        + batch_mean((chance.sigmoid() - win).square(), groups)
     )
 
 

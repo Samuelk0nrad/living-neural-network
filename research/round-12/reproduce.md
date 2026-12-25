@@ -175,6 +175,17 @@ To verify the [warm-up](warmup-design.md) on a CUDA device, use the published ch
 
 The [lifetime protocol](lifetime-design.md) uses a separate stream for the hardware check. It compares every gradient, the carried state and training statistics from captured and eager GPU operations, then trains through an interruption and checks the final file byte for byte. It leaves no new model in the archive. For a smaller simulator replay select one existing file with `"$py" -m "$r.lifetime_eval" --replay --fits 1240 --cases varied --jobs 6`. Each visit in this study lasts 655.36 seconds of simulated time. Reducing the number of cases leaves the length intact.
 
+On one GPU the [parallel runner](../../lab/continual/loop/lifetime_parallel.py) can process several independent fits of the same treatment together. It replaces the corresponding single-fit training commands. Give each training folder to one process at a time. The first check below uses temporary folders, including a restart where one fit has advanced farther than its neighbor. The second requires the first serial training snapshots for fits 1240–1242 in the local cache. It reads them without changing them. The third command trains the remaining five fits. Use the same command after an interruption.
+
+```sh
+"$gpu" -u -m "$r.lifetime_check" --cases exchange --group 1240 1241
+"$gpu" -u -m "$r.lifetime_check" --cases s64 --existing --group 1240 1241 1242
+"$gpu" -u -m "$r.lifetime_parallel" --resume --fits 1243 1244 1245 1246 1247 \
+  --cases s64 s256 s1024 s4096 varied hold clear exchange
+```
+
+Batching changes how the card schedules work. Each controller keeps its own parameters, starting file, random stream, loss reductions, gradient limits and optimizer. State exchanges stay inside the original set of lives for one fit. All layouts replay one at a time and reuse temporary storage. See the [verification results](review.md#can-independent-training-runs-share-a-gpu-batch).
+
 The lifetime trainer includes both the original five practice lengths and the three [continuity treatments](continuity-design.md). To split them use `--cases s64 s256 s1024 s4096 varied` and `--cases hold clear exchange`. All start from the final wider, longer-trained controller. The native evaluation also includes the two original controls, `--cases longer expanded`. The external simulator runs all ten together to check identical initial states. Run the [memory intervention](history-design.md) after the two original native control files are available. It verifies the original uninterrupted trace before saving each result.
 
 The [gradient comparison](interference.md) has its own measurement file, `development/interference.npz`. The portable report verifies its inputs and checks the derivatives against numerical changes. The two optional CPU runs in the training environment isolate the shared recurrent weights and repeat the full perturbation experiment.

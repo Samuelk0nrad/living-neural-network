@@ -153,7 +153,7 @@ def _check_limits(folder, history, enabled, limit):
         previous = step
 
 
-def _check_coverage_optimizer(saved, net, step, device):
+def _check_optimizer(saved, net, step, device):
     """The public weights and all four AdamW moment pairs must come from the same step."""
     groups, state = saved["param_groups"], saved["state"]
     params = list(net.parameters())
@@ -164,14 +164,14 @@ def _check_coverage_optimizer(saved, net, step, device):
         or groups[0].get("params") != indices
         or set(state) != set(indices)
     ):
-        raise ValueError("Unexpected coverage optimizer or parameter inventory")
+        raise ValueError("Unexpected optimizer or parameter inventory")
     for i, p in enumerate(params):
         record = state[i]
         if float(record["step"]) != step or any(
             record[k].shape != p.shape or record[k].dtype != p.dtype or not torch.isfinite(record[k]).all()
             for k in ("exp_avg", "exp_avg_sq")
         ):
-            raise ValueError("Coverage optimizer step or moments do not match the checkpoint")
+            raise ValueError("Optimizer step or moments do not match the checkpoint")
 
 
 def _resume(folder, net, recipe, source, device, graph, report):
@@ -204,10 +204,68 @@ def _resume(folder, net, recipe, source, device, graph, report):
         ):
             raise ValueError("Incompatible training history")
         net.load_state_dict({k: torch.from_numpy(data[k]) for k in net.state_dict()})
-    if progress is not None and source is not None and "coverage" in source:
-        _check_coverage_optimizer(progress["optimizer"], net, step, device)
+    if progress is not None and source is not None and ("coverage" in source or "lifetime" in source):
+        _check_optimizer(progress["optimizer"], net, step, device)
     print("Continuing", path, flush=True)
     return step, [tuple(r) for r in meta["history"]], progress
+
+
+def _initialize(recipe, initial, device):
+    """Load the same starting weights for a single run or a member of a concurrent group."""
+    torch.manual_seed(recipe.seed)
+    if device == "cuda":
+        torch.backends.cuda.matmul.allow_tf32 = True
+    net = Loop(
+        recipe.width, attention=bool(recipe.attention), change=recipe.change, time_feature=recipe.clock in TIME_FEATURE
+    ).to(device)
+    if recipe.clock in STAMP:
+        with torch.no_grad():
+            net.mix.weight[:, -1].zero_()
+    source = None
+    if initial is not None:
+        with np.load(initial, allow_pickle=False) as data:
+            meta = json.loads(str(data["meta"]))
+            inherited = Recipe(**meta["recipe"])
+            if (inherited.width, inherited.attention, inherited.change) != (
+                recipe.width,
+                recipe.attention,
+                recipe.change,
+            ):
+                raise ValueError("Initial checkpoint uses a different architecture")
+            state = {k: torch.from_numpy(data[k]) for k in net.state_dict()}
+            if net.time_feature and inherited.clock not in TIME_FEATURE:
+                extra = net.mix.weight.detach().cpu()[:, -1:]
+                state["mix.weight"] = torch.cat((state["mix.weight"], extra), dim=1)
+            net.load_state_dict(state)
+            source = {
+                "sha256": hashlib.sha256(initial.read_bytes()).hexdigest(),
+                "seed": inherited.seed,
+                "step": meta["step"],
+            }
+    return net, source
+
+
+def _summarize(stats, record_clipping, norm_limit):
+    batch_metrics = torch.stack(stats)
+    metrics = batch_metrics.mean(0).tolist()
+    scale = None
+    if record_clipping:
+        # Measure after the updates. Reconstruct the factor used
+        # by clip_grad_norm_ from each pre-clip norm, not its mean.
+        scale = (norm_limit / (batch_metrics[:, -1] + 1e-6)).clamp(max=1.0)
+        metrics.extend(((scale < 1).float().mean().item(), scale.mean().item()))
+    return batch_metrics, metrics, scale
+
+
+def _rate(start, j, count):
+    return start * (0.55 + 0.45 * math.cos(math.pi * (j / count)))
+
+
+def _step(net, optimizer, rate, norm_limit):
+    norm = torch.nn.utils.clip_grad_norm_(net.parameters(), norm_limit)
+    optimizer.param_groups[0]["lr"] = rate
+    optimizer.step()
+    return norm
 
 
 def fit(
@@ -239,36 +297,7 @@ def fit(
     if stop is not None and not 1 <= stop <= recipe.pretrain + recipe.updates:
         raise ValueError("The chosen update is outside this training schedule")
     folder.mkdir(parents=True, exist_ok=True)
-    torch.manual_seed(recipe.seed)
-    if device == "cuda":
-        torch.backends.cuda.matmul.allow_tf32 = True
-    net = Loop(
-        recipe.width, attention=bool(recipe.attention), change=recipe.change, time_feature=recipe.clock in TIME_FEATURE
-    ).to(device)
-    if recipe.clock in STAMP:
-        with torch.no_grad():
-            net.mix.weight[:, -1].zero_()
-    source = None
-    if initial is not None:
-        with np.load(initial, allow_pickle=False) as data:
-            meta = json.loads(str(data["meta"]))
-            inherited = Recipe(**meta["recipe"])
-            if (inherited.width, inherited.attention, inherited.change) != (
-                recipe.width,
-                recipe.attention,
-                recipe.change,
-            ):
-                raise ValueError("Initial checkpoint uses a different architecture")
-            state = {k: torch.from_numpy(data[k]) for k in net.state_dict()}
-            if net.time_feature and inherited.clock not in TIME_FEATURE:
-                extra = net.mix.weight.detach().cpu()[:, -1:]
-                state["mix.weight"] = torch.cat((state["mix.weight"], extra), dim=1)
-            net.load_state_dict(state)
-            source = {
-                "sha256": hashlib.sha256(initial.read_bytes()).hexdigest(),
-                "seed": inherited.seed,
-                "step": meta["step"],
-            }
+    net, source = _initialize(recipe, initial, device)
     if lesson is not None:
         if source is None or recipe.pretrain:
             raise ValueError("Motor warm-up needs a separate pretrained checkpoint")
@@ -399,26 +428,17 @@ def fit(
                 staged.prepare(j)
             batch = batches[sizes[j % len(sizes)]]
             values = batch() if lifetime is None and coverage is None else batch(j)
-            progress = j / count
-            rate = recipe.lr * (0.55 + 0.45 * math.cos(math.pi * progress))
+            rate = _rate(recipe.lr, j, count)
             if rate_scale is not None:
                 rate *= rate_scale[j]
             if staged is None:
-                norm = torch.nn.utils.clip_grad_norm_(net.parameters(), norm_limit)
-                optimizer.param_groups[0]["lr"] = rate
-                optimizer.step()
+                norm = _step(net, optimizer, rate, norm_limit)
             else:
                 norm = staged.step(j, rate)
             stats.append(torch.cat((values, norm[None])))
             iteration += 1
             if (j + 1) % report == 0 or j + 1 == count or iteration == stop:
-                batch_metrics = torch.stack(stats)
-                metrics = batch_metrics.mean(0).tolist()
-                if record_clipping:
-                    # Measure after the updates. Reconstruct the factor used
-                    # by clip_grad_norm_ from each pre-clip norm, not its mean.
-                    scale = (norm_limit / (batch_metrics[:, -1] + 1e-6)).clamp(max=1.0)
-                    metrics.extend(((scale < 1).float().mean().item(), scale.mean().item()))
+                batch_metrics, metrics, scale = _summarize(stats, record_clipping, norm_limit)
                 if not np.all(np.isfinite(metrics)):
                     raise FloatingPointError((iteration, metrics))
                 print(
