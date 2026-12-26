@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import time
+from copy import copy
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from . import pulse, train
 from .config import Recipe
 from .dense_lesson import apply_dense, validate_readings
 from .pulse import LESSONS, Lesson, LessonBatch, Packed, Shape
+from .screen_archive import course
 
 BASIC = Shape("base", 6, 2)
 FLIGHT = Shape("flight", 8, 2)
@@ -133,6 +135,22 @@ class Study:
     teacher_horizon: int = 16
     teacher_stride: int = 8
     teacher_iterations: int = 1
+    # Positive window counts extend a visit while keeping the gradient horizon fixed.
+    windows: tuple[int, ...] = ()
+    coached: tuple[bool, ...] = ()
+
+    def layout(self):
+        shapes = self.goal_shapes or self.shapes
+        order = course(
+            [s.family for s in shapes],
+            self.windows,
+            self.coached,
+            steps=self.steps,
+            goals=self.goals,
+            augmented=self.event != "none" or any(self.extra_readings),
+            unrelated=any(lesson.wrong_history for lesson in self.lessons),
+        )
+        return tuple((shapes[i], size, coach) for i, size, coach in order for _ in range(size))
 
     def __post_init__(self):
         if type(self.attention) is not int or self.attention not in (1, 2):
@@ -166,6 +184,7 @@ class Study:
             not self.goals or self.teacher_horizon + self.teacher_stride - 1 > self.steps
         ):
             raise ValueError("Local teachers need a complete held question in goal practice")
+        self.layout()
         if self.held_ticks:
             if pulse._hold_limit(self.held_ticks, self.horizon) > self.tape_extra + 1 or self.refresh_horizon > 1:
                 raise ValueError("Reserve the entire held interval for both stages and choose a single duration scheme")
@@ -187,6 +206,9 @@ class Study:
             data["extra_readings"] = tuple(data["extra_readings"])
         if "held_ticks" in data:
             data["held_ticks"] = tuple(data["held_ticks"])
+        for k in ("windows", "coached"):
+            if k in data:
+                data[k] = tuple(data[k])
         for k in ("shapes", "goal_shapes"):
             if k in data:
                 data[k] = tuple(Shape(**s) for s in data[k])
@@ -233,14 +255,28 @@ def training_world(study, shape, length, device):
 class Update:
     """Capture only the world, recurrent history, learning objective, and backward pass."""
 
-    def __init__(self, models, study, spec, shape, physics, graph, *, wiring=None):
+    def __init__(self, models, study, spec, shape, physics, graph, *, wiring=None, windows=1, coached=True):
         device = models.mix_weight.device
         self.graph = None
+        length = windows * study.steps + (
+            study.tape_extra if physics or study.refresh_horizon or study.held_ticks else 0
+        )
+        if not coached:
+            # This copy still shares the optimizer schedule and every other loss weight.
+            spec = copy(spec)
+            spec.teacher = None
+        visit = None
+        if windows > 1:
+            from .practice_stream import Visit
+
+            template = training_world(study, shape, length, device)
+            visit = Visit(template, models, study.steps, windows)
 
         def backward():
             models.zero_grad(set_to_none=False)
-            length = study.steps + (study.tape_extra if physics or study.refresh_horizon or study.held_ticks else 0)
             source = training_world(study, shape, length, device)
+            if visit is not None:
+                source = visit.window(source)
             source = apply_dense(source, study.extra_readings, generator=wiring, paired=study.event != "none")
             if physics:
                 loss, stats = pulse.pretrain(
@@ -266,6 +302,7 @@ class Update:
                     teacher_horizon=study.teacher_horizon,
                     teacher_stride=study.teacher_stride,
                     teacher_iterations=study.teacher_iterations,
+                    visit=visit,
                 )
             loss.backward()
             return stats
@@ -283,6 +320,8 @@ class Update:
                 self.graph.register_generator_state(wiring)
             with torch.cuda.graph(self.graph, stream=stream):
                 self.stats = backward()
+            if visit is not None:
+                visit.reset()
 
     def __call__(self):
         if self.graph is None:
@@ -326,20 +365,27 @@ def phase(net, cfg, physics, graph, report):
     taper = None
     if not physics and any(s.fade_teacher for s in cfg.lessons):
         taper = spec.teacher.new_tensor([coaching(cfg, j) for j in range(cfg.goals)])
-    shapes = cfg.shapes if physics or not cfg.goal_shapes else cfg.goal_shapes
+    order = tuple((s, 1, True) for s in cfg.shapes) if physics else cfg.layout()
     rate = cfg.pre_rate if physics else cfg.goal_rate
     count = cfg.pre if physics else cfg.goals
     stage = "physics" if physics else "control"
     opt = torch.optim.AdamW(net.parameters(), lr=rate, weight_decay=0.0, fused=device.type == "cuda")
     wiring_seed = cfg.seed + (30_000_000 if physics else 40_000_000)
     wiring = torch.Generator(device=device).manual_seed(wiring_seed) if any(cfg.extra_readings) else None
+
     # Keep whole cycles of the layout list intact. Alternating on the raw
     # step index can give all extra readings to just one kind of body.
-    work = {s: Update(net, cfg, spec, s, physics, graph, wiring=wiring) for s in dict.fromkeys(shapes)}
+    def capture(settings):
+        return {
+            (s, n, coach): Update(net, settings, spec, s, physics, graph, wiring=wiring, windows=n, coached=coach)
+            for s, n, coach in dict.fromkeys(order)
+        }
+
+    work = capture(cfg)
     clean = work
     if wiring is not None and cfg.extra_period > 1:
         plain = replace(cfg, extra_readings=(0, 0, 0))
-        clean = {s: Update(net, plain, spec, s, physics, graph) for s in dict.fromkeys(shapes)}
+        clean = capture(plain)
     if wiring is not None:
         wiring.manual_seed(wiring_seed)
     torch.manual_seed(cfg.seed + (10_000_000 if physics else 20_000_000))
@@ -354,8 +400,8 @@ def phase(net, cfg, physics, graph, report):
             torch.mul(jitter, max(0.0, 1 - 2 * j / (cfg.schedule or cfg.goals)), out=spec.jitter)
         if taper is not None:
             spec.teacher.copy_(taper[j])
-        programs = work if (j // len(shapes)) % cfg.extra_period == 0 else clean
-        result = programs[shapes[j % len(shapes)]]()
+        programs = work if (j // len(order)) % cfg.extra_period == 0 else clean
+        result = programs[order[j % len(order)]]()
         norm = net.limit(cfg.clip)
         opt.param_groups[0]["lr"] = train._rate(rate, j, count) if physics else goal_rate(cfg, j)
         opt.step()

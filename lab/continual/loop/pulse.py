@@ -590,6 +590,7 @@ def control(
     teacher_horizon=16,
     teacher_stride=8,
     teacher_iterations=1,
+    visit=None,
 ):
     """Fixed-rate goal practice with the same anonymous packets as the 40 ms controller."""
     spec.check(net, source)
@@ -605,12 +606,20 @@ def control(
     r = torch.zeros_like(env.elapsed)
     last_x, last_r, u = x, r, env.u
     h = net.start(x, u)
+    first_elapsed = env.elapsed
+    if visit is not None:
+        if spec.wrong_history is not None:
+            raise ValueError("An unrelated starting memory would interrupt a continuous visit")
+        world, x, r, last_x, last_r, u, h = visit.begin(world, x, r, last_x, last_r, u, h)
+        first_elapsed = torch.where(visit.age == 0, env.elapsed, 0.5)
     prefix = None
     if spec.prefix is not None and steps > 1:
         # Odd noise rows never enter packets. A sum modulo one gives a uniform
         # draw per life, shared by twins and fits, without selecting a motor.
         draw = ((env.noise[1] + 1) * 0.5).sum(-1, keepdim=True).frac()
         prefix = (draw * steps * spec.prefix.repeat_interleave(spec.batch)[:, None]).floor()
+        if visit is not None:
+            prefix = torch.where(visit.age == 0, prefix, 0.0)
     if spec.wrong_history is not None:
         h[::4] = _donor_memory(net, env, spec, steps, prefix)
     fee = torch.full_like(r, 0.25)
@@ -645,7 +654,7 @@ def control(
         raise ValueError("Reserve at least one full command teaching interval")
     for t in range(steps):
         noise = env.noise[t - t % 2]
-        packet = x, x - last_x, r, r - last_r, u, noise, half if t else env.elapsed, fee
+        packet = x, x - last_x, r, r - last_r, u, noise, half if t else first_elapsed, fee
         h, out = net(h, *packet)
         command = _noisy_command(net.motor(out), env, t, magnitude)
         if prefix is not None:
@@ -696,6 +705,8 @@ def control(
         last_x, last_r, u = x, r, command
         x, r, world = observation, env.feedback(result, t + 1), nxt
         outcomes.append(grouped(result, g))
+    if visit is not None:
+        visit.finish(world, x, r, last_x, last_r, u, h)
     returns = torch.stack(outcomes)
     mean, late = returns.mean(0), returns[steps // 2 :].mean(0)
     power, variation = torch.stack(movement).mean(0), torch.stack(roughness).mean(0)

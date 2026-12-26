@@ -46,6 +46,29 @@ CONTROL = {
 }
 
 
+def course(families, windows, coaching, *, steps, goals, augmented, unrelated):
+    """Check the visit schedule without importing training code or allocating one entry per step."""
+    n = len(families)
+    if not all(isinstance(v, (list, tuple)) and (not v or len(v) == n) for v in (windows, coaching)):
+        raise ValueError("Provide one visit length and teaching flag per goal training shape")
+    if any(type(x) is not int or x < 1 or x > goals for x in windows):
+        raise ValueError("Invalid number of training windows")
+    if any(type(x) is not bool for x in coaching):
+        raise ValueError("The teaching mask must contain booleans")
+    layout = zip(families, windows or (1,) * n, coaching or (True,) * n, strict=True)
+    pattern = []
+    for i, (family, size, coach) in enumerate(layout):
+        if size > 1:
+            if family not in ("flight", "cold", "cold_clutter", "arm"):
+                raise ValueError("This simulator does not support continuing an interrupted visit")
+            if steps % 2 or augmented or unrelated:
+                raise ValueError(
+                    "Continued visits require even windows and uninterrupted sensor, motor and state history"
+                )
+        pattern.append((i, size, coach))
+    return tuple(pattern)
+
+
 def _require(ok, label):
     if not ok:
         raise ValueError(f"Invalid screen {label}")
@@ -191,6 +214,15 @@ def _study(manifest):
         _require(isinstance(probe, bool) and (not probe or lesson["refresh"]), "read control")
         _require(_number(compression) and compression >= 0 and (not compression or lesson["effect"]), "compression")
         readout[name] = "joint" if lesson["couple"] else "single"
+    course(
+        [s["family"] for s in cfg.get("goal_shapes") or cfg["shapes"]],
+        cfg.get("windows", []),
+        cfg.get("coached", []),
+        steps=cfg["steps"],
+        goals=cfg["goals"],
+        augmented=event != "none" or any(extras),
+        unrelated=any(lesson.get("wrong_history", 0) for lesson in cfg["lessons"]),
+    )
     stages = [s for s, n in (("physics", cfg["pre"]), ("control", cfg["goals"])) if n]
     _require(stages and readout, "empty study")
     _require(_integer(manifest["report"], 1) and isinstance(manifest["graph"], bool), "training schedule")
