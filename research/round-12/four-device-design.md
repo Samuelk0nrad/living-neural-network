@@ -43,3 +43,18 @@ python -B lab/continual/loop/four_device/check_bundle.py /tmp/round12-four
 ```
 
 The second command is a local CPU test with shortened runs. Neither command starts an external job.
+
+## Import and analysis checks specified before reading the outcomes
+
+[Archive reader](../../lab/continual/loop/four_archive.py) · [Main comparisons](../../lab/continual/loop/four_primary.py) · [Physics](../../lab/continual/loop/four_physics.py) · [Selection](../../lab/continual/loop/four_selection.py)
+
+The reader rebuilds the exact plan from its source and 24 parent files. Its JSON has SHA-256 `f27d2cf529cede0e36e0a23bc0fa1196987b334c2d85d27e9ef11058ef7426f8`. Match parents by weight digest. For example, the joint assignments 1241–1244 start from joint files numbered 1240–1243. A filename match would pair them incorrectly. Each import checks both bundle inventories, treatment settings, final checkpoints, training and scoring lineage, simulated physical target counts and energies by family, no-action returns, and launch wiring. Physical target summaries are checks of agreement. They cannot reconstruct full target trajectories.
+
+Keep the training receipts, transfer measurements and per-launch values with the decision. For repeated controls, compare parameters at import while all training files are present. The compact release keeps that comparison and the original digests. It omits unselected weight files, so validating it later does not repeat the parameter comparison itself.
+
+The ranking above still uses the registered recipe names. A named repeat can win on the alphabetical tie break or if two nominally identical optimizations disagree. Show the first eligible recipe after excluding those repeat names as a sensitivity check. The first-block intervals for the selected recipe do not account for having chosen it from a large set. Also distinguish changing the physics budget from carrying on training after an earlier endpoint. Increasing the budget changes the entire learning-rate schedule.
+
+```bash
+python -m lab.continual.loop.four_archive --ingest /path/to/returned/run --parents /path/to/verified/parents --out /tmp/round12-four-results
+python -m lab.continual.loop.four_archive --out /tmp/round12-four-results
+```
