@@ -19,6 +19,10 @@ class ColdLesson(RangeLesson):
     omits all ray readings, including occlusion, without changing the world.
     """
 
+    # After construction step() uses only the supplied state and command.
+    # Training can score clones from different instants in a single batch.
+    stationary_steps = True
+
     def __init__(
         self,
         batch,

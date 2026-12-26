@@ -15,6 +15,9 @@ from .thrust_world import ThrustWorld
 class _Transmission:
     """Only new signals change. The simulator still owns the queue and all lag."""
 
+    # A query after a switch cannot share the clock of the initial state.
+    stationary_steps = False
+
     def transmit(self, u, t):
         changed = self._switch_at <= t
         if self._swap is not None:

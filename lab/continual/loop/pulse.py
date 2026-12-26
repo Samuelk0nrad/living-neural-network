@@ -246,12 +246,24 @@ class Lesson:
     prefix: float = 0.0
     # Goal practice only. Multiply centered command gradients by 1+d and divide their mean by it.
     differential: float = 0.0
+    # Supervise the same motor outputs with local optima on the current controller's visits.
+    teacher: float = 0.0
+    rotate_teacher: bool = False
+    center_teacher: bool = False
+    # Temporary excitation of the delivered training commands, faded during practice.
+    jitter: float = 0.0
 
     def __post_init__(self):
         if not self.name or not self.name.replace("_", "").isalnum():
             raise ValueError("Provide a short experiment name")
         if not all(0 <= v <= 1 for v in (self.twin, self.relative, self.late, self.wrong_history, self.prefix)):
             raise ValueError("Mixture weights must be in [0,1]")
+        if any(type(x) is not bool for x in (self.rotate_teacher, self.center_teacher)):
+            raise ValueError("Teacher controls must be boolean")
+        if (self.rotate_teacher or self.center_teacher) and not self.teacher:
+            raise ValueError("Teacher controls require a positive teaching weight")
+        if self.jitter > 1:
+            raise ValueError("Command jitter must be in [0,1]")
         if not isinstance(self.read_only, bool) or self.read_only and self.refresh <= 0:
             raise ValueError("The readout control requires an auxiliary learning signal")
         if self.compress and not self.effect:
@@ -363,10 +375,16 @@ class LessonBatch:
         for key in vars(lessons[0]):
             if key != "name":
                 values = [getattr(x, key) for x in lessons]
-                if key in ("packet", "wrong_history", "prefix", "differential") and not any(values):
+                if key in ("packet", "wrong_history", "prefix", "differential", "teacher", "jitter") and not any(
+                    values
+                ):
                     setattr(self, key, None)
                     continue
-                dtype = torch.bool if key in ("exchange", "couple", "read_only") else torch.float32
+                dtype = (
+                    torch.bool
+                    if key in ("exchange", "couple", "read_only", "rotate_teacher", "center_teacher")
+                    else torch.float32
+                )
                 setattr(self, key, torch.tensor(values, device=device, dtype=dtype))
         self.detached = self.read_only.repeat_interleave(2 * batch) if any(x.read_only for x in lessons) else None
         self.curve = self.compress.repeat_interleave(batch)[:, None] if any(x.compress for x in lessons) else None
@@ -489,10 +507,12 @@ def _donor_memory(net, packed, spec, steps, prefix=None):
     r = torch.zeros_like(env.elapsed)
     last_x, last_r, h = x, r, net.start(x, u)
     fee, half = torch.full_like(r, 0.25), torch.full_like(r, 0.5)
+    magnitude = None if spec.jitter is None else spec.jitter.repeat_interleave(spec.batch // 4)[:, None]
     for t in range(steps):
         h, out = net(h, x, x - last_x, r, r - last_r, u, env.noise[t - t % 2], half if t else env.elapsed, fee)
         if t + 1 < steps:
             last_x, last_r, u = x, r, net.motor(out)
+            u = _noisy_command(u, env, t, magnitude)
             if prefix is not None:
                 u = torch.where(t < prefix[1::4], env.commands[t], u)
             world, score = env.step(world, u, t)
@@ -515,7 +535,48 @@ def _packet_change(packets, active, groups):
     return cost.sum((0, 2)) / count.clamp_min(1)
 
 
-def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_ticks=()):
+def _noisy_command(u, env, t, magnitude):
+    """Use only the training tape. Replay the command that actually reached the queue."""
+    if magnitude is None:
+        return u
+    perturbed = (u + magnitude * env.commands[t - t % 2]).clamp(-1, 1)
+    return torch.where(magnitude > 0, perturbed, u)
+
+
+def _teach_commands(env, queries, spec, horizon):
+    """Imitate successful local actions at visited states, with no path through the label."""
+    from .teacher import target
+
+    # A stationary simulator has all time dependence in its explicit state.
+    # Joining the query times avoids capturing many copies of a simulator graph.
+    if getattr(env, "stationary_steps", False):
+        batch = replicate(env, len(queries))
+        starts = tuple(torch.cat(parts) for parts in zip(*(q[1] for q in queries), strict=True))
+        labels = target(batch, starts, 0, horizon=horizon).view(len(queries), *env.u.shape)
+    else:
+        labels = torch.stack([target(env, w, t, horizon=horizon) for t, w, _ in queries])
+
+    predictions = torch.stack([p for _, _, p in queries])
+    # Rolling within a life keeps the command distribution identical. It breaks
+    # which actuator should get each label, never mixing lives or packed fits.
+    swap = spec.rotate_teacher.repeat_interleave(spec.batch)[None, :, None]
+    labels = torch.where(swap, labels.roll(1, dims=-1), labels)
+    error = predictions - labels
+    centered = spec.center_teacher.repeat_interleave(spec.batch)[None, :, None]
+    error = torch.where(centered, error - error.mean(-1, keepdim=True), error)
+    losses = error.square().mean(-1)
+    active = getattr(env, "packet_active", None)
+    if active is None:
+        return losses.reshape(len(queries), spec.g, spec.batch).mean((0, 2))
+    valid = torch.stack([active(w) for _, w, _ in queries]).reshape_as(losses)
+    count = valid.reshape(len(queries), spec.g, spec.batch).sum((0, 2))
+    total = torch.where(valid, losses, 0).reshape(len(queries), spec.g, spec.batch).sum((0, 2))
+    return total / count.clamp_min(1)
+
+
+def control(
+    net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_ticks=(), teacher_horizon=16, teacher_stride=8
+):
     """Fixed-rate goal practice with the same anonymous packets as the 40 ms controller."""
     spec.check(net, source)
     longest = _hold_limit(held_ticks, refresh_horizon)
@@ -561,11 +622,18 @@ def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_tick
         return torch.where(scale > 1, common / scale + (grad - common) * scale, grad)
 
     memory = h
+    queries = []
+    magnitude = None if spec.jitter is None else spec.jitter.repeat_interleave(spec.batch)[:, None]
+    if spec.teacher is not None and (
+        any(type(x) is not int or x < 1 for x in (teacher_stride, teacher_horizon))
+        or teacher_stride + teacher_horizon - 1 > steps
+    ):
+        raise ValueError("Reserve at least one full command teaching interval")
     for t in range(steps):
         noise = env.noise[t - t % 2]
         packet = x, x - last_x, r, r - last_r, u, noise, half if t else env.elapsed, fee
         h, out = net(h, *packet)
-        command = net.motor(out)
+        command = _noisy_command(net.motor(out), env, t, magnitude)
         if prefix is not None:
             forced = t < prefix
             command = torch.where(forced, env.commands[t], command)
@@ -582,11 +650,14 @@ def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_tick
             packets.append(observation)
             if is_active:
                 active.append(is_active(nxt))
-        if spec.rehearse:
-            # Stop the auxiliary loss changing commands to make physics easier to predict.
+        if spec.rehearse or spec.teacher is not None:
+            # A second pass sees exactly the realized history. No auxiliary loss
+            # can improve by steering the physical world toward easier examples.
             detached = tuple(v.detach() for v in packet)
-            memory, _ = net(memory, *detached)
-            if (t + 1) % 4 == 0:
+            memory, votes = net(memory, *detached)
+            if spec.teacher is not None and (t + 1) % teacher_stride == 0 and t + teacher_horizon <= steps:
+                queries.append((t, tuple(s.detach() for s in world), net.motor(votes)))
+            if spec.rehearse and (t + 1) % 4 == 0:
                 a, b = command.detach(), env.commands[t]
                 if prefix is not None:
                     # The normal alternative is already executing on forced ticks.
@@ -617,6 +688,8 @@ def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_tick
     loss = -torch.lerp(mean, late, spec.late.to(mean)) + spec.power * power + spec.smooth * variation
     if auxiliary:
         loss = loss + spec.refresh * torch.stack(auxiliary).mean(0)
+    if queries:
+        loss = loss + spec.teacher * _teach_commands(env, queries, spec, teacher_horizon)
     if spec.packet is not None:
         loss = loss + spec.packet * _packet_change(packets, active, g)
     return loss.sum(), torch.stack((mean, late, power, variation), 1).detach()

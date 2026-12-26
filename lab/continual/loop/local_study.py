@@ -130,6 +130,8 @@ class Study:
     attention: int = 1
     extra_readings: tuple[int, ...] = (0, 0, 0)
     extra_period: int = 1
+    teacher_horizon: int = 16
+    teacher_stride: int = 8
 
     def __post_init__(self):
         if type(self.attention) is not int or self.attention not in (1, 2):
@@ -155,6 +157,12 @@ class Study:
             raise ValueError("Invalid training shape or query interval")
         if self.batch % 4 and any(lesson.wrong_history for lesson in self.lessons):
             raise ValueError("Mixing histories requires complete groups of four lives")
+        if any(type(x) is not int or x < 1 for x in (self.teacher_horizon, self.teacher_stride)):
+            raise ValueError("Invalid teaching horizon or stride")
+        if any(lesson.teacher for lesson in self.lessons) and (
+            not self.goals or self.teacher_horizon + self.teacher_stride - 1 > self.steps
+        ):
+            raise ValueError("Local teachers need a complete held question in goal practice")
         if self.held_ticks:
             if pulse._hold_limit(self.held_ticks, self.horizon) > self.tape_extra + 1 or self.refresh_horizon > 1:
                 raise ValueError("Reserve the entire held interval for both stages and choose a single duration scheme")
@@ -252,6 +260,8 @@ class Update:
                     bound=study.bound,
                     refresh_horizon=study.refresh_horizon or 1,
                     held_ticks=study.held_ticks,
+                    teacher_horizon=study.teacher_horizon,
+                    teacher_stride=study.teacher_stride,
                 )
             loss.backward()
             return stats
@@ -299,6 +309,7 @@ def phase(net, cfg, physics, graph, report):
     device = net.mix_weight.device
     spec = LessonBatch(cfg.lessons, cfg.batch, device)
     prefix = spec.prefix.clone() if not physics and spec.prefix is not None else None
+    jitter = spec.jitter.clone() if not physics and spec.jitter is not None else None
     shapes = cfg.shapes if physics or not cfg.goal_shapes else cfg.goal_shapes
     rate = cfg.pre_rate if physics else cfg.goal_rate
     count = cfg.pre if physics else cfg.goals
@@ -323,6 +334,8 @@ def phase(net, cfg, physics, graph, report):
         if prefix is not None:
             # Keep the captured address stable and leave the latter half fully on policy.
             torch.mul(prefix, max(0.0, 1 - 2 * j / (cfg.schedule or cfg.goals)), out=spec.prefix)
+        if jitter is not None:
+            torch.mul(jitter, max(0.0, 1 - 2 * j / (cfg.schedule or cfg.goals)), out=spec.jitter)
         programs = work if (j // len(shapes)) % cfg.extra_period == 0 else clean
         result = programs[shapes[j % len(shapes)]]()
         norm = net.limit(cfg.clip)

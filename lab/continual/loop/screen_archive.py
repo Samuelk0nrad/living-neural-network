@@ -128,6 +128,8 @@ def _study(manifest):
         and _integer(cfg.get("extra_period", 1), 1),
         "extra readings",
     )
+    teacher_horizon, teacher_stride = cfg.get("teacher_horizon", 16), cfg.get("teacher_stride", 8)
+    _require(_integer(teacher_horizon, 1) and _integer(teacher_stride, 1), "teaching times")
     refresh = cfg.get("refresh_horizon", 0)
     ticks = cfg.get("held_ticks", [])
     _require(
@@ -174,6 +176,15 @@ def _study(manifest):
         _require(_number(packet) and packet >= 0, "packet cost")
         differential = lesson.get("differential", 0)
         _require(_number(differential) and differential >= 0, "differential weight")
+        weight, jitter = lesson.get("teacher", 0), lesson.get("jitter", 0)
+        _require(_number(jitter) and 0 <= jitter <= 1, "training command jitter")
+        _require(_number(weight) and weight >= 0, "teaching weight")
+        _require(
+            not weight or (cfg["goals"] and teacher_horizon + teacher_stride - 1 <= cfg["steps"]), "teaching window"
+        )
+        for control in ("rotate_teacher", "center_teacher"):
+            flag = lesson.get(control, False)
+            _require(isinstance(flag, bool) and (not flag or weight), "teacher control")
         _require(isinstance(probe, bool) and (not probe or lesson["refresh"]), "read control")
         _require(_number(compression) and compression >= 0 and (not compression or lesson["effect"]), "compression")
         readout[name] = "joint" if lesson["couple"] else "single"
