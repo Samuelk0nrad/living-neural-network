@@ -1,0 +1,412 @@
+"""Contrast command interventions in simulated bodies using the very same recurrent cell.
+
+The extra axis in Packed is an experiment axis only. Each row has its own weights.
+All rows see the same exogenous draws. Only actual packets advance a body's memory.
+"""
+
+from copy import copy
+from dataclasses import dataclass
+
+import torch
+from torch import nn
+
+from .cell import Loop
+from .link_world import LinkWorld
+from .mechanics import Mechanism
+from .practice import Practice
+from .rigs import Rig
+
+
+class Packed(Loop):
+    """Same model as Loop, using one batched matrix multiply for many small experiments."""
+
+    def __init__(self, models):
+        nn.Module.__init__(self)
+        if not models or any(type(m) is not Loop for m in models):
+            raise ValueError("A nonempty group of ordinary Loop networks is required")
+        keys = {(m.width, m.attention, m.change, m.time_feature) for m in models}
+        if len(keys) != 1:
+            raise ValueError("Only pack equally shaped networks")
+        self.width, self.attention, self.change, self.time_feature = keys.pop()
+        self.groups = len(models)
+        for key in ("mix", "read"):
+            layers = [getattr(m, key) for m in models]
+            for part in ("weight", "bias"):
+                self.register_parameter(f"{key}_{part}", nn.Parameter(torch.stack([getattr(m, part) for m in layers])))
+
+    @torch.no_grad()
+    def unpack(self, i):
+        if not 0 <= i < self.groups:
+            raise IndexError(i)
+        # Reconstruct the public format without advancing the training generator.
+        with torch.device("meta"):
+            net = Loop(self.width, attention=self.attention, change=self.change, time_feature=self.time_feature)
+        net.load_state_dict(
+            {k.replace("_", "."): v[i].detach().cpu().clone() for k, v in self.named_parameters()}, assign=True
+        )
+        return net
+
+    def _project(self, x, weight, bias=None):
+        if x.shape[0] % self.groups:
+            raise ValueError("Each network needs the same number of examples")
+        part = x.reshape(self.groups, -1, x.shape[-1])
+        out = torch.bmm(part, weight.transpose(1, 2))
+        if bias is not None:
+            out = out + bias[:, None]
+        return out.reshape(*x.shape[:-1], weight.shape[1])
+
+    def mix(self, x):
+        return self._project(x, self.mix_weight, self.mix_bias)
+
+    def read(self, x):
+        return self._project(x, self.read_weight, self.read_bias)
+
+    def _attention_logits(self, h):
+        return self._project(h, self.read_weight[:, 7:8])
+
+    @torch.no_grad()
+    def limit(self, maximum):
+        """One norm per controller. A bad gradient cannot shrink another trial's step."""
+        gradients = [p.grad for p in self.parameters()]
+        squares = sum(g.flatten(1).square().sum(1) for g in gradients)
+        norm = squares.sqrt()
+        scale = (maximum / (norm + 1e-6)).clamp(max=1)
+        for g in gradients:
+            g.mul_(scale.reshape(self.groups, *([1] * (g.ndim - 1))))
+        return norm
+
+
+@dataclass(frozen=True)
+class Shape:
+    family: str
+    sensors: int
+    motors: int
+
+    def __post_init__(self):
+        if self.family not in ("base", "hidden", "mechanism", "arm", "flight", "thrust"):
+            raise ValueError(f"Unknown physical family {self.family!r}")
+        if min(self.sensors, self.motors) < 1:
+            raise ValueError("A physical body needs observations and motors")
+        if self.family == "flight" and (self.sensors, self.motors) != (8, 2):
+            raise ValueError("Planar coupled drives yield eight readings and two inputs")
+        if self.family in ("base", "hidden") and self.sensors > 12:
+            raise ValueError("The planar mixture has twelve distinct channels")
+
+
+def generate(shape, batch, steps, device):
+    a = (batch, steps, shape.sensors, shape.motors, device)
+    if shape.family == "flight":
+        # Rig normally samples on CPU and copies its parameters to the GPU.
+        # Here all exogenous draws, including the wiring, stay inside the graph.
+        with torch.device(device):
+            env = Rig(batch, steps, lag=True)
+            env.window()
+        return env
+    if shape.family == "arm":
+        return LinkWorld(*a)
+    if shape.family == "thrust":
+        from .thrust_world import ThrustWorld
+
+        return ThrustWorld(*a)
+    if shape.family == "mechanism":
+        return Mechanism(*a, variety=8, fast=1.0)
+    return Practice(*a, variety=12 if shape.family == "hidden" else 4, fast=1.0)
+
+
+def copies(x, groups, axis=0):
+    return torch.cat([x] * groups, axis) if groups > 1 else x
+
+
+def replicate(env, groups):
+    """Copy the physical draws only. Keep an independent trajectory for each policy."""
+    result = copy(env)
+    batch = len(env.u)
+    timed = {"commands", "noise", "draws", "periods", "responses", "retention", "impulse", "utility"}
+    for k, v in vars(env).items():
+        if isinstance(v, torch.Tensor):
+            axis = int(k in timed)
+            if v.ndim <= axis or v.shape[axis] != batch:
+                raise ValueError(f"Unknown life axis for {k} with shape {tuple(v.shape)}")
+            setattr(result, k, copies(v, groups, axis))
+    if hasattr(env, "batch"):
+        result.batch = batch * groups
+    return result
+
+
+def signals(commands, kind):
+    """Action distributions for the observed history. No replay rule is used to act."""
+    if kind == "white":
+        return commands
+    n, b, m = commands.shape
+    if kind == "hold":
+        return commands[::4].repeat_interleave(4, dim=0)[:n]
+    if kind == "smooth":
+        previous = torch.zeros_like(commands[0])
+        trajectory = []
+        for u in commands.unbind(0):
+            previous = torch.lerp(previous, u, 0.30)
+            trajectory.append(previous)
+        return torch.stack(trajectory)
+    if kind not in ("balanced", "mixed", "renew"):
+        raise ValueError("Unknown exploration distribution")
+    # Randomly signed and permuted non-constant Walsh columns. Within one
+    # period all channels have zero mean and their dot products vanish.
+    period = 1 << m.bit_length()
+    if kind == "renew":
+        # Match the repeating control through the first period. Redraw
+        # subsequent patterns independently while keeping each life's gain.
+        first = signals(commands[:period], "balanced")
+        if n <= period:
+            return first
+        scale = first[0, :, :1].abs()
+        blocks = [first]
+        for start in range(period, n, period):
+            fresh = signals(commands[start : start + period], "balanced")
+            blocks.append(fresh.sign() * scale)
+        return torch.cat(blocks)
+    times = torch.arange(n, device=commands.device)[:, None, None] % period
+    order = torch.rand(b, period - 1, device=commands.device).argsort(1)[:, :m] + 1
+    phase = torch.randint(period, (b, 1), device=commands.device)
+    bits = ((times + phase) % period) & order
+    mask = torch.zeros_like(bits)
+    for i in range(m.bit_length()):
+        mask = mask ^ ((bits >> i) & 1)
+    polarity = torch.where(torch.rand((b, m), device=commands.device) < 0.5, 1.0, -1.0)
+    scale = 0.35 + 0.55 * torch.rand(b, 1, device=commands.device)
+    x = (1 - 2 * mask) * polarity * scale
+    if kind == "mixed":
+        x = torch.where(torch.rand(b, 1, device=commands.device) < 0.5, commands, x)
+    return x
+
+
+@dataclass(frozen=True)
+class Lesson:
+    """One intervention on how the network is trained. No switches in the live controller."""
+
+    name: str
+    scale: float = 1.0
+    twin: float = 0.0
+    effect: float = 0.0
+    relative: float = 0.0
+    feedback: float = 1.0
+    couple: bool = False
+    exchange: bool = False
+    power: float = 0.0
+    smooth: float = 0.0
+    late: float = 0.0
+    # Improve the same controller on ambient observations under its own actions.
+    refresh: float = 0.0
+
+    def __post_init__(self):
+        import math
+
+        if not self.name or not self.name.replace("_", "").isalnum():
+            raise ValueError("Provide a short experiment name")
+        if not (0 <= self.twin <= 1 and 0 <= self.relative <= 1 and 0 <= self.late <= 1):
+            raise ValueError("Mixture weights must be in [0,1]")
+        if any(not math.isfinite(v) or v < 0 for k, v in vars(self).items() if k != "name"):
+            raise ValueError("Weights must be finite and nonnegative")
+
+
+LESSONS = (
+    Lesson("cold", scale=0),
+    Lesson("single"),
+    Lesson("matched", twin=0.5),
+    Lesson("effect", twin=0.5, effect=1),
+    Lesson("relative", twin=0.5, effect=1, relative=1),
+    Lesson("shuffled", twin=0.5, effect=1, relative=1, exchange=True),
+    Lesson("together", twin=0.5, effect=1, relative=1, couple=True),
+    Lesson("sensory", twin=0.5, effect=1, relative=1, feedback=0),
+)
+
+
+def grouped(x, groups):
+    return x.reshape(groups, -1).mean(1)
+
+
+def shared_queries(net, state, x, reward, noise, price, a, b, joint):
+    """Two private calls have the same past. Their states never reach the actuator."""
+    g = net.groups
+
+    def pair(u, v):
+        return torch.cat((u.unflatten(0, (g, -1)), v.unflatten(0, (g, -1))), 1).flatten(0, 1)
+
+    p, q = pair(x, x), pair(reward, reward)
+    packet = (
+        p,
+        torch.zeros_like(p),
+        q,
+        torch.zeros_like(q),
+        pair(a, b),
+        pair(noise, noise),
+        torch.zeros_like(q),
+        pair(price, price),
+    )
+    temp, y = net(pair(state, state), *packet)
+    if joint is not None:
+        _, z = net(temp, *packet)
+        y = torch.where(joint[:, None, None, None], z, y)
+    y = y.reshape(g, 2, -1, *y.shape[1:])
+
+    def extract(v):
+        v = v.flatten(0, 1)
+        return v[..., 1].mean(2), v[..., 2].mean((1, 2))[:, None], v[..., 3].mean((1, 2))[:, None]
+
+    return extract(y[:, 0]), extract(y[:, 1])
+
+
+def consequence(env, state, command, t, horizon):
+    """A fixed test pulse. Every branch starts with its actual queued motor command."""
+    with torch.no_grad():
+        for k in range(t, t + horizon):
+            state, reward = env.step(state, command, k)
+        return env.observe(state, t + horizon), reward
+
+
+def single_error(predicted, measured, x, reward, feedback, g):
+    a, b, c = predicted
+    dx, dr = 5 * (measured[0] - x), 5 * (measured[1] - reward)
+    surprise = torch.nn.functional.softplus(c) - (b - dr).detach().abs()
+    return grouped((a - dx).square(), g) + feedback * grouped((b - dr).square() + 0.3 * surprise.square(), g)
+
+
+def signed_error(a, b, left, right, exchange, relative, g):
+    """Remove common motion. Normalize over paired lives, never using a future input."""
+    observed = (5 * (left - right)).unflatten(0, (g, -1))
+    # The shuffled control preserves the response scale and histogram in each fit.
+    target = torch.where(exchange[:, None, None], observed.roll(1, 1), observed).flatten(0, 1)
+    error = grouped((a - b - target).square(), g)
+    energy = grouped(target.square(), g)
+    # A finite floor limits how much a tiny or fully queued response can matter.
+    weight = torch.lerp(torch.ones_like(energy), 0.10 / (0.01 + energy), relative)
+    return error * weight
+
+
+class LessonBatch:
+    def __init__(self, lessons, batch, device):
+        if not lessons or batch < 2:
+            raise ValueError("Expected distinct lives")
+        self.g = len(lessons)
+        self.batch = batch
+        self.joint = self.effect = None
+        self.rehearse = any(x.refresh for x in lessons)
+        for key in vars(lessons[0]):
+            if key != "name":
+                values = [getattr(x, key) for x in lessons]
+                dtype = torch.bool if key in ("exchange", "couple") else torch.float32
+                setattr(self, key, torch.tensor(values, device=device, dtype=dtype))
+        if any(item.couple for item in lessons):
+            self.joint = self.couple.repeat_interleave(2 * batch)
+        self.active = self.scale > 0
+
+    def check(self, net, source):
+        if net.groups != self.g or len(source.u) != self.batch:
+            raise ValueError("The number of packed models and lives must match the lesson batch")
+
+    def terms(self, pred, targets, x, reward):
+        left, right = targets
+        a, b = pred
+        g = self.g
+        first = single_error(a, left, x, reward, self.feedback, g)
+        second = single_error(b, right, x, reward, self.feedback, g)
+        motion = signed_error(a[0], b[0], left[0], right[0], self.exchange, self.relative, g)
+        gain = signed_error(a[1], b[1], left[1], right[1], self.exchange, self.relative, g)
+        both = torch.lerp(first, second, self.twin)
+        return both + self.effect * (motion + self.feedback * gain), first, motion, gain
+
+
+def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white"):
+    """Read an open-loop life. At intervals ask two questions about the same physical state."""
+    spec.check(net, source)
+    if steps < stride or stride < 1 or horizon < 1 or steps + horizon - 1 > len(source.commands):
+        raise ValueError("A full history and space for every query are required")
+    g = spec.g
+    actions = signals(source.commands, pattern)
+    # Either one wire changes alone, or all change together. Keep the same past and noise.
+    random_one = torch.rand_like(actions).argmax(-1, keepdim=True)
+    mask = torch.arange(actions.shape[-1], device=actions.device) == random_one
+    shuffled = torch.rand_like(actions[..., :1]) < 0.5
+    alternate = torch.where(mask | shuffled, -actions, actions)
+    world = source.start()
+    x = source.observe(world)
+    reward = torch.zeros_like(source.elapsed)
+    last_x, last_r, u = x, reward, source.u
+    h = net.start(copies(x, g), copies(u, g))
+    price = torch.full_like(reward, 0.25)
+    half = torch.full_like(price, 0.5)
+    logs = []
+    for t in range(steps):
+        noise = source.noise[t - t % 2]
+        packet = tuple(
+            copies(v, g)
+            for v in (x, x - last_x, reward, reward - last_r, u, noise, half if t else source.elapsed, price)
+        )
+        h, _ = net(h, *packet)
+        u = actions[t]
+        if (t + 1) % stride == 0:
+            b = alternate[t]
+            pred = shared_queries(
+                net, h, packet[0], packet[2], packet[5], packet[-1], copies(u, g), copies(b, g), spec.joint
+            )
+            targets = tuple(
+                tuple(copies(v, g) for v in consequence(source, world, branch, t, horizon)) for branch in (u, b)
+            )
+            logs.append(torch.stack(spec.terms(pred, targets, packet[0], packet[2]), 1))
+        last_x, last_r = x, reward
+        world, next_r = source.step(world, u, t)
+        x, reward = source.observe(world, t + 1), source.feedback(next_r, t + 1)
+    metrics = torch.stack(logs).mean(0)
+    # A "cold" network receives exactly zero gradient. SGD/AdamW decay is also disabled for it.
+    return (metrics[:, 0] * spec.scale).sum(), metrics.detach()
+
+
+def control(net, source, spec, *, steps, bound=4.0):
+    """Fixed-rate goal practice with the same anonymous packets as the 40 ms controller."""
+    spec.check(net, source)
+    g = spec.g
+    env = replicate(source, g)
+    world = env.start()
+    x = env.observe(world)
+    r = torch.zeros_like(env.elapsed)
+    last_x, last_r, u = x, r, env.u
+    h = net.start(x, u)
+    fee = torch.full_like(r, 0.25)
+    half = torch.full_like(r, 0.5)
+    outcomes, movement, roughness, auxiliary = [], [], [], []
+    limit = bound / (steps * spec.batch)
+
+    def bounded(grad):
+        return grad.clamp(-limit, limit)
+
+    memory = h
+    for t in range(steps):
+        noise = env.noise[t - t % 2]
+        packet = x, x - last_x, r, r - last_r, u, noise, half if t else env.elapsed, fee
+        h, out = net(h, *packet)
+        command = net.motor(out)
+        if bound > 0 and torch.is_grad_enabled():
+            h.register_hook(bounded)
+            command.register_hook(bounded)
+        movement.append(grouped(command.square(), g))
+        roughness.append(grouped((command - u).square(), g))
+        nxt, result = env.step(world, command, t)
+        observation = env.observe(nxt, t + 1)
+        if spec.rehearse:
+            # Stop the auxiliary loss changing commands to make physics easier to predict.
+            detached = tuple(v.detach() for v in packet)
+            memory, _ = net(memory, *detached)
+            if (t + 1) % 4 == 0:
+                a, b = command.detach(), env.commands[t]
+                pred = shared_queries(net, memory, detached[0], detached[2], noise, fee, a, b, spec.joint)
+                truth = (observation.detach(), result.detach()), consequence(env, world, b, t, 1)
+                auxiliary.append(spec.terms(pred, truth, detached[0], detached[2])[0])
+        last_x, last_r, u = x, r, command
+        x, r, world = observation, env.feedback(result, t + 1), nxt
+        outcomes.append(grouped(result, g))
+    returns = torch.stack(outcomes)
+    mean, late = returns.mean(0), returns[steps // 2 :].mean(0)
+    power, variation = torch.stack(movement).mean(0), torch.stack(roughness).mean(0)
+    loss = -torch.lerp(mean, late, spec.late) + spec.power * power + spec.smooth * variation
+    if auxiliary:
+        loss = loss + spec.refresh * torch.stack(auxiliary).mean(0)
+    return loss.sum(), torch.stack((mean, late, power, variation), 1).detach()
