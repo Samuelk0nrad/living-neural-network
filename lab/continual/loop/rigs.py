@@ -78,6 +78,10 @@ class Rig:
     def start(self):
         return self.position, self.velocity, self.angle, self.spin, torch.zeros_like(self.angle), self.goal, self.u
 
+    @staticmethod
+    def packet_active(state):
+        return state[4][:, 0] == 0  # No remaining downtime.
+
     def observe(self, state, t=0, *, clean=False):
         pos, velocity, angle, spin, _, goal, _ = state
         measurements = torch.cat(

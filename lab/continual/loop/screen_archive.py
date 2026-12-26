@@ -116,6 +116,8 @@ def _study(manifest):
         ),
         "physical change",
     )
+    refresh = cfg.get("refresh_horizon", 0)
+    _require(_integer(refresh) and refresh <= cfg["tape_extra"] + 1, "refresh horizon")
     _require(cfg["horizon"] <= cfg["tape_extra"] + 1 and cfg["stride"] <= cfg["steps"], "training horizon or stride")
     _require(cfg["pattern"] in ("white", "balanced", "mixed", "smooth", "hold", "renew"), "training pattern")
     for key in ("pre_rate", "goal_rate", "clip", "bound"):
@@ -123,7 +125,7 @@ def _study(manifest):
     _require(isinstance(cfg["shapes"], list) and cfg["shapes"], "training shapes")
     for shape in cfg["shapes"] + cfg.get("goal_shapes", []):
         _require(
-            shape["family"] in (*FAMILIES, "hidden", "rotor", "ranges")
+            shape["family"] in (*FAMILIES, "hidden", "rotor", "ranges", "station")
             and all(_integer(shape[k], 1) for k in ("sensors", "motors")),
             "training shape",
         )
@@ -131,8 +133,8 @@ def _study(manifest):
             _require((shape["sensors"], shape["motors"]) == (8, 2), "flight shape")
         if shape["family"] in ("base", "hidden"):
             _require(shape["sensors"] <= 12, "planar sensor count")
-        if shape["family"] in ("rotor", "ranges"):
-            low = 14 if shape["family"] == "ranges" else 12
+        if shape["family"] in ("rotor", "ranges", "station"):
+            low = 14 if shape["family"] in ("ranges", "station") else 12
             _require(low <= shape["sensors"] <= 38 and 4 <= shape["motors"] <= 6, "rotor shape")
     readout = {}
     for lesson in cfg["lessons"]:
@@ -144,6 +146,8 @@ def _study(manifest):
         _require(max(lesson[k] for k in ("twin", "relative", "late")) <= 1, "lesson mixture")
         probe = lesson.get("read_only", False)
         compression = lesson.get("compress", 0)
+        packet = lesson.get("packet", 0)
+        _require(_number(packet) and packet >= 0, "packet cost")
         _require(isinstance(probe, bool) and (not probe or lesson["refresh"]), "read control")
         _require(_number(compression) and compression >= 0 and (not compression or lesson["effect"]), "compression")
         readout[name] = "joint" if lesson["couple"] else "single"
@@ -318,7 +322,15 @@ def _pulse(data, names, batch, targets):
                     _score(score, count)
                     # All stages, lessons and history controls saw the same physical labels.
                     target = score["nonzero"], score["actual_rms"]
-                    _require(target == targets.setdefault((test, i), target), "paired pulse targets")
+                    previous = targets.setdefault((test, i), target)
+                    # The pooled reduction can differ by one rounding step across SIMD lanes.
+                    # Never relax the exact physical label checks for the component families.
+                    pooled = (
+                        i == len(families)
+                        and target[0] == previous[0]
+                        and abs(target[1] - previous[1]) <= 2 * math.ulp(previous[1])
+                    )
+                    _require(target == previous or pooled, "paired pulse targets")
                 _pooled(scores[-1], scores[:-1])
 
 
@@ -339,8 +351,9 @@ def _validate(doc, folder=None):
     _require(_integer(seed) and _integer(batch, 1) and _integer(steps, 4) and _integer(history), "evaluation settings")
     _require(replay["raw"] is True and re.fullmatch(r"cpu|cuda(:[0-9]+)?", replay["device"]), "replay device or raw")
     common = {"device": replay["device"], "dtype": "torch.float32", "batch": batch, "shapes": SHAPES}
-    longest = report["study"]["horizon"]
-    targets = {h: {} for h in (1, longest)}
+    horizons = (1, report["study"]["horizon"], report["study"].get("refresh_horizon") or 1)
+    longest = max(horizons)
+    targets = {h: {} for h in horizons}
     for stage in stages:
         results = report[stage]
         expected = {f"pulse{h}" for h in targets}

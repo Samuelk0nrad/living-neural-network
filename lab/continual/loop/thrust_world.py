@@ -131,6 +131,10 @@ class ThrustWorld:
             self.u,
         )
 
+    @staticmethod
+    def packet_active(state):
+        return state[4][:, 0] == 0  # No remaining downtime.
+
     def observe(self, state, t=0, *, clean=False):
         p, v, q, rates, _, goal, _, _ = state
         vectors = torch.stack((self.up, v / 3, (goal - p) / 2), 1)

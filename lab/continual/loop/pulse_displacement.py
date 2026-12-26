@@ -35,7 +35,7 @@ def _totals(predicted, actual):
     return torch.cat((raw, pairs, zero.sum().expand_as(pairs)), 1)
 
 
-def _measure(net, env, history, joint, family):
+def _measure(net, env, history, joint, family, horizon=1):
     state, h, x, reward, noise, price = pulse_eval._history(net, env, env.commands, history)
     inputs = tuple(pulse_eval._input(net, v) for v in (x, reward, noise, price))
     batch, motors = env.u.shape
@@ -51,8 +51,8 @@ def _measure(net, env, history, joint, family):
     predicted = torch.stack(forecasts, 1).unflatten(0, (net.groups, batch)) / 5
     effects = []
     for command in commands:
-        high, _ = pulse.consequence(env, state, command, history, 1)
-        low, _ = pulse.consequence(env, state, -command, history, 1)
+        high, _ = pulse.consequence(env, state, command, history, horizon)
+        low, _ = pulse.consequence(env, state, -command, history, horizon)
         effects.append(high - low)
     actual = torch.stack(effects, 1)
     start, stop = _TARGET[family]
@@ -91,10 +91,11 @@ def evaluate(
     batch=16,
     history=16,
     tape_steps=112,
+    horizon=1,
 ) -> dict:
     """Pool white histories from consecutive seeds, starting at seed, on CPU.
 
-    Each life contributes one +/-0.7 pair per motor at 40 ms. Direction is
+    Each life contributes one +/-0.7 pair per motor held for horizon × 40 ms. Direction is
     correct / weight (absolute true effect, half credit on ties), skill is
     1 - error_sq / actual_sq, gain is predicted RMS / true RMS. Power is the
     mean squared effect per scalar. Fractions of energy and absolute weight
@@ -102,14 +103,15 @@ def evaluate(
     scalars or entire motor pairs. Undefined ratios are JSON null.
     """
     seed, batches, batch, history, tape_steps = map(index, (seed, batches, batch, history, tape_steps))
+    horizon = index(horizon)
     if shape.family not in _TARGET or next(net.parameters()).device.type != "cpu":
         raise ValueError("Expected a CPU model and an arm, flight or thrust layout")
     if not isinstance(net, Packed):
         net = Packed([net])
     if not isinstance(fit, (int, str)) or fit == "":
         raise ValueError("Provide the fixed fit identifier")
-    if min(batch, batches) < 1 or history < 0 or tape_steps <= history:
-        raise ValueError("Expected positive batches and a tape covering the history and one step")
+    if min(batch, batches) < 1 or history < 0 or horizon < 1 or tape_steps < history + horizon:
+        raise ValueError("Expected positive batches and a tape covering the history and held command")
     if len(lessons) != net.groups or len({lesson.name for lesson in lessons}) != net.groups:
         raise ValueError("Each packed network needs a uniquely named lesson")
     joint = None
@@ -120,7 +122,7 @@ def evaluate(
         for i in range(batches):
             torch.random.default_generator.manual_seed(seed + i)
             env = pulse.generate(shape, batch, tape_steps, "cpu")
-            totals += _measure(net, env, history, joint, shape.family)
+            totals += _measure(net, env, history, joint, shape.family, horizon)
     return {
         "protocol": {
             "fit": fit,
@@ -131,7 +133,7 @@ def evaluate(
             "history": history,
             "tape_steps": tape_steps,
             "pattern": "white",
-            "horizon": 1,
+            "horizon": horizon,
             "step_ms": 40,
             "amplitude": pulse_eval.AMPLITUDE,
             "device": "cpu",

@@ -13,14 +13,14 @@ DISPLACEMENT = (local_study.LINKS, local_study.FLIGHT, pulse.Shape("thrust", 14,
 SHIFTS = local_study.VALIDATION[:4]
 
 
-def measure(folder, kind, *, seed, batch=16, batches=6, parent=None, stage="control"):
+def measure(folder, kind, *, seed, batch=16, batches=6, parent=None, stage="control", horizon=1):
     """Match histories across all runs. Sensor identities are available only to the scorer."""
     if kind not in {"displacement", "shift"} or stage not in {"physics", "control"}:
         raise ValueError("Unknown measure or training endpoint")
     if seed < 0 or batch < 2 or not 1 <= batches <= 100:
         raise ValueError("Expected distinct lives and disjoint body seed blocks")
-    if kind == "shift" and batches != 1:
-        raise ValueError("Shift outcomes are collected in a single batch per body")
+    if kind == "shift" and (batches != 1 or horizon != 1):
+        raise ValueError("Shift outcomes are collected in a single batch per body at the native step")
     folder = Path(folder)
     net, cfg = local_study.load(folder, stage, "cpu")
     manifest = json.loads((folder / "manifest.json").read_text())
@@ -46,7 +46,14 @@ def measure(folder, kind, *, seed, batch=16, batches=6, parent=None, stage="cont
     if kind == "displacement":
         result["results"] = {
             shape.family: pulse_displacement.evaluate(
-                net, lessons, fit=cfg.seed, shape=shape, seed=seed + 100 * i, batch=batch, batches=batches
+                net,
+                lessons,
+                fit=cfg.seed,
+                shape=shape,
+                seed=seed + 100 * i,
+                batch=batch,
+                batches=batches,
+                horizon=horizon,
             )
             for i, shape in enumerate(DISPLACEMENT)
         }
@@ -79,6 +86,7 @@ def main():
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--batch", type=int, default=16)
     parser.add_argument("--batches", type=int)
+    parser.add_argument("--horizon", type=int, default=1)
     parser.add_argument("--stage", choices=("physics", "control"), default="control")
     parser.add_argument("--parents", type=Path, nargs="+")
     parser.add_argument("--replay", action="store_true")
@@ -90,11 +98,19 @@ def main():
         args.batches = 1 if args.kind == "shift" else 6
     torch.set_num_threads(1)
     for folder, parent in zip(args.folders, parents, strict=True):
-        target = args.out / args.kind / f"{folder.name}-{args.stage}.json.gz"
+        label = args.kind if args.horizon == 1 else f"{args.kind}-{40 * args.horizon}ms"
+        target = args.out / label / f"{folder.name}-{args.stage}.json.gz"
         if target.exists() != args.replay:
             raise ValueError(f"Use a fresh output for measurement and an existing file for replay, got {target}")
         data = measure(
-            folder, args.kind, seed=args.seed, batch=args.batch, parent=parent, stage=args.stage, batches=args.batches
+            folder,
+            args.kind,
+            seed=args.seed,
+            batch=args.batch,
+            parent=parent,
+            stage=args.stage,
+            batches=args.batches,
+            horizon=args.horizon,
         )
         save(target, data, replay=args.replay)
         print("Replayed" if args.replay else "Measured", target.name, flush=True)

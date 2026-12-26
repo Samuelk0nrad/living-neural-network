@@ -28,7 +28,12 @@ ROTOR = Shape("thrust", 12, 4)
 DEFAULT = (BASIC, FLIGHT, LINKS)
 FAMILIES = {s.family: s for s in (*DEFAULT, MECHANISM, HIDDEN, ROTOR, Shape("rotor", 12, 4), Shape("ranges", 20, 4))}
 # Extra CLI shapes retain their true family in every experiment manifest.
-FAMILIES.update(room=Shape("ranges", 38, 4), poles=Shape("ranges", 14, 4), oscillators=Shape("rotor", 38, 4))
+FAMILIES.update(
+    room=Shape("ranges", 38, 4),
+    poles=Shape("ranges", 14, 4),
+    oscillators=Shape("rotor", 38, 4),
+    station=Shape("station", 38, 4),
+)
 VALIDATION = (Shape("base", 7, 3), Shape("mechanism", 5, 2), Shape("arm", 9, 3), FLIGHT, Shape("thrust", 14, 4))
 
 # A reference with no additional gradient, a single prediction, paired examples,
@@ -102,6 +107,9 @@ class Study:
     stride: int = 4
     horizon: int = 1
     tape_extra: int = 3
+    # Zero preserves the original one-step goal training and original random stream.
+    # A positive setting reserves the same extra draws for every comparison.
+    refresh_horizon: int = 0
     pattern: str = "white"
     pre_rate: float = 0.003
     goal_rate: float = 0.003
@@ -130,6 +138,8 @@ class Study:
             raise ValueError("Provide a seed and at least one update")
         if self.batch < 2 or self.width < 1 or self.steps < 4 or not 1 <= self.stride <= self.steps:
             raise ValueError("Invalid training shape or query interval")
+        if type(self.refresh_horizon) is not int or not 0 <= self.refresh_horizon <= self.tape_extra + 1:
+            raise ValueError("Reserve enough steps for the refresh horizon")
         if not 1 <= self.horizon <= self.tape_extra + 1:
             raise ValueError("The fixed generation length must cover every measurement")
         if self.pattern not in {"white", "balanced", "mixed", "smooth", "hold", "renew"}:
@@ -192,7 +202,7 @@ class Update:
 
         def backward():
             models.zero_grad(set_to_none=False)
-            length = study.steps + (study.tape_extra if physics else 0)
+            length = study.steps + (study.tape_extra if physics or study.refresh_horizon else 0)
             source = training_world(study, shape, length, device)
             if physics:
                 loss, stats = pulse.pretrain(
@@ -206,7 +216,14 @@ class Update:
                     twins=study.event != "none",
                 )
             else:
-                loss, stats = pulse.control(models, source, spec, steps=study.steps, bound=study.bound)
+                loss, stats = pulse.control(
+                    models,
+                    source,
+                    spec,
+                    steps=study.steps,
+                    bound=study.bound,
+                    refresh_horizon=study.refresh_horizon or 1,
+                )
             loss.backward()
             return stats
 
@@ -408,6 +425,7 @@ def main():
         "goals",
         "stride",
         "horizon",
+        "refresh_horizon",
         "tape_extra",
         "ramp",
         "schedule",

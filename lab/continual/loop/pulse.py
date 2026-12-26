@@ -83,7 +83,7 @@ class Shape:
     motors: int
 
     def __post_init__(self):
-        if self.family not in ("base", "hidden", "mechanism", "arm", "flight", "thrust", "rotor", "ranges"):
+        if self.family not in ("base", "hidden", "mechanism", "arm", "flight", "thrust", "rotor", "ranges", "station"):
             raise ValueError(f"Unknown physical family {self.family!r}")
         if min(self.sensors, self.motors) < 1:
             raise ValueError("A physical body needs observations and motors")
@@ -91,8 +91,8 @@ class Shape:
             raise ValueError("Planar coupled drives yield eight readings and two inputs")
         if self.family in ("base", "hidden") and self.sensors > 12:
             raise ValueError("The planar mixture has twelve distinct channels")
-        if self.family in ("rotor", "ranges"):
-            low = 14 if self.family == "ranges" else 12
+        if self.family in ("rotor", "ranges", "station"):
+            low = 12 if self.family == "rotor" else 14
             if not (low <= self.sensors <= 38 and 4 <= self.motors <= 6):
                 raise ValueError("Invalid motor or sensor count for a rotor lesson")
 
@@ -120,6 +120,10 @@ def generate(shape, batch, steps, device):
         from .range_lesson import RangeLesson
 
         return RangeLesson(*a)
+    if shape.family == "station":
+        from .station_lesson import StationLesson
+
+        return StationLesson(*a)
     if shape.family == "mechanism":
         return Mechanism(*a, variety=8, fast=1.0)
     return Practice(*a, variety=12 if shape.family == "hidden" else 4, fast=1.0)
@@ -212,6 +216,8 @@ class Lesson:
     compress: float = 0.0
     # A probe for distinguishing what is in memory from what prediction training adds to it.
     read_only: bool = False
+    # Closed-loop practice only. Penalize the squared displacement of the whole observation.
+    packet: float = 0.0
 
     def __post_init__(self):
         import math
@@ -326,6 +332,9 @@ class LessonBatch:
         for key in vars(lessons[0]):
             if key != "name":
                 values = [getattr(x, key) for x in lessons]
+                if key == "packet" and not any(values):
+                    self.packet = None
+                    continue
                 dtype = torch.bool if key in ("exchange", "couple", "read_only") else torch.float32
                 setattr(self, key, torch.tensor(values, device=device, dtype=dtype))
         self.detached = self.read_only.repeat_interleave(2 * batch) if any(x.read_only for x in lessons) else None
@@ -402,9 +411,25 @@ def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white", 
     return (metrics[:, 0] * spec.scale).sum(), metrics.detach()
 
 
-def control(net, source, spec, *, steps, bound=4.0):
+def _packet_change(packets, active, groups):
+    """Mean squared Euclidean displacement per valid transition in each packed group."""
+    delta = torch.stack(packets).diff(dim=0)
+    if active:
+        live = torch.stack(active)
+        valid = live[:-1] & live[1:]
+        delta = torch.where(valid[..., None], delta, 0.0)
+    cost = delta.square().sum(-1).unflatten(1, (groups, -1))
+    if not active:
+        return cost.mean((0, 2))
+    count = valid.unflatten(1, (groups, -1)).sum((0, 2))
+    return cost.sum((0, 2)) / count.clamp_min(1)
+
+
+def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1):
     """Fixed-rate goal practice with the same anonymous packets as the 40 ms controller."""
     spec.check(net, source)
+    if type(refresh_horizon) is not int or refresh_horizon < 1 or steps + refresh_horizon - 1 > len(source.commands):
+        raise ValueError("The training tape must cover the last held-command question")
     g = spec.g
     env = replicate(source, g)
     world = env.start()
@@ -415,6 +440,10 @@ def control(net, source, spec, *, steps, bound=4.0):
     fee = torch.full_like(r, 0.25)
     half = torch.full_like(r, 0.5)
     outcomes, movement, roughness, auxiliary = [], [], [], []
+    if spec.packet is not None:
+        # A world can flag discontinuities for the loss. No flag enters the recurrent cell.
+        is_active = getattr(env, "packet_active", None)
+        packets, active = [x], [is_active(world)] if is_active else []
     limit = bound / (steps * spec.batch)
 
     def bounded(grad):
@@ -433,6 +462,10 @@ def control(net, source, spec, *, steps, bound=4.0):
         roughness.append(grouped((command - u).square(), g))
         nxt, result = env.step(world, command, t)
         observation = env.observe(nxt, t + 1)
+        if spec.packet is not None:
+            packets.append(observation)
+            if is_active:
+                active.append(is_active(nxt))
         if spec.rehearse:
             # Stop the auxiliary loss changing commands to make physics easier to predict.
             detached = tuple(v.detach() for v in packet)
@@ -442,7 +475,14 @@ def control(net, source, spec, *, steps, bound=4.0):
                 pred = shared_queries(
                     net, memory, detached[0], detached[2], noise, fee, a, b, spec.joint, read_only=spec.detached
                 )
-                truth = (observation.detach(), result.detach()), consequence(env, world, b, t, 1)
+                # Only one command enters the live trajectory. Both held-command
+                # labels come from the same pre-action state and cannot backpropagate.
+                left = (
+                    (observation.detach(), result.detach())
+                    if refresh_horizon == 1
+                    else consequence(env, world, a, t, refresh_horizon)
+                )
+                truth = left, consequence(env, world, b, t, refresh_horizon)
                 auxiliary.append(spec.terms(pred, truth, detached[0], detached[2])[0])
         last_x, last_r, u = x, r, command
         x, r, world = observation, env.feedback(result, t + 1), nxt
@@ -453,4 +493,6 @@ def control(net, source, spec, *, steps, bound=4.0):
     loss = -torch.lerp(mean, late, spec.late.to(mean)) + spec.power * power + spec.smooth * variation
     if auxiliary:
         loss = loss + spec.refresh * torch.stack(auxiliary).mean(0)
+    if spec.packet is not None:
+        loss = loss + spec.packet * _packet_change(packets, active, g)
     return loss.sum(), torch.stack((mean, late, power, variation), 1).detach()
