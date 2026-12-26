@@ -111,6 +111,98 @@ def _parse(data):
     return json.loads(data, object_pairs_hook=_pairs)
 
 
+def replay_boundary(goals, windows):
+    """Stop only between complete visits. The selection used the full visit score."""
+    remaining = goals % sum(windows)
+    for n in windows:
+        if remaining == 0:
+            return True
+        remaining -= n
+    return False
+
+
+def replay_receipt(seed, shape, steps, returns, tape_sha256):
+    left, right = returns
+    selected = [int(a < b or (a == b and i % 2)) for i, (a, b) in enumerate(zip(left, right, strict=True))]
+    record = {
+        "seed": seed,
+        "shape": shape,
+        "steps": steps,
+        "returns": returns,
+        "source_means": [math.fsum(row) / len(row) for row in returns],
+        "older": selected.count(0),
+        "ties": sum(a == b for a, b in zip(left, right, strict=True)),
+        "tape_sha256": tape_sha256,
+    }
+    # The digest covers all packet bytes through their own digest and also the
+    # last return, which is not part of any packet, and the actual selection.
+    return record | {"sha256": _sha(_original(record) + bytes(selected))}
+
+
+def _replay(manifest, cfg):
+    count = cfg.get("replay_count", 0)
+    _require(_integer(count) and bool(count) == any(lesson.get("replay") for lesson in cfg["lessons"]), "replay count")
+    for lesson in cfg["lessons"]:
+        weight = lesson.get("replay", 0)
+        _require(
+            _number(weight)
+            and weight >= 0
+            and lesson.get("replay_source", "better") in ("better", "older", "recent", "either"),
+            "history replay lesson",
+        )
+    if not count:
+        _require("replay" not in manifest, "unexpected replay receipt")
+        return
+    _require(
+        not (
+            count % 2
+            or count % cfg["batch"]
+            or cfg["pre"]
+            or cfg.get("restart_windows")
+            or any(cfg.get("extra_readings", []))
+        )
+        and cfg["goals"]
+        and manifest["parent"] is not None,
+        "replay schedule",
+    )
+    info = manifest.get("replay")
+    _require(isinstance(info, dict), "replay receipt")
+    _keys(info, ("previous", "records"), "replay receipt")
+    older = info["previous"]
+    _keys(older, ("sha256", "seed", "step"), "previous checkpoint")
+    _require(
+        _integer(older["seed"])
+        and _integer(older["step"])
+        and re.fullmatch("[0-9a-f]{64}", older["sha256"])
+        and older["sha256"] != manifest["parent"]["sha256"],
+        "previous checkpoint",
+    )
+    shapes = cfg.get("goal_shapes") or cfg["shapes"]
+    windows = cfg.get("windows") or [1] * len(shapes)
+    _require(replay_boundary(cfg["goals"], windows), "complete replay visits")
+    unique = dict.fromkeys((s["family"], s["sensors"], s["motors"], n) for s, n in zip(shapes, windows, strict=True))
+    _require(isinstance(info["records"], list) and len(info["records"]) == len(unique), "replay inventory")
+    for i, ((family, sensors, motors, windows), row) in enumerate(zip(unique, info["records"], strict=True)):
+        _keys(
+            row,
+            ("seed", "shape", "steps", "source_means", "returns", "older", "ties", "tape_sha256", "sha256"),
+            "replay record",
+        )
+        values = row["returns"]
+        _require(
+            isinstance(values, list)
+            and len(values) == 2
+            and all(isinstance(v, list) and len(v) == count and all(_number(x) for x in v) for v in values)
+            and isinstance(row["tape_sha256"], str)
+            and re.fullmatch("[0-9a-f]{64}", row["tape_sha256"]),
+            "replay values",
+        )
+        expected = replay_receipt(
+            cfg["seed"] + 50_000_000 + i, [family, sensors, motors], cfg["steps"] * windows, values, row["tape_sha256"]
+        )
+        _require(_original(row) == _original(expected), "replay record")
+
+
 def _study(manifest):
     cfg = manifest["study"]
     # Check shared invariants while retaining the exact fields recorded in each run.
@@ -256,6 +348,7 @@ def _study(manifest):
             _integer(parent["seed"]) and _integer(parent["step"]) and re.fullmatch("[0-9a-f]{64}", parent["sha256"]),
             "parent identity",
         )
+    _replay(manifest, cfg)
     files = manifest["files"]
     _keys(files, (f"{s}-{name}.npz" for s in stages for name in readout), "endpoint inventory")
     _require(all(re.fullmatch("[0-9a-f]{64}", h) for h in files.values()), "endpoint digest")

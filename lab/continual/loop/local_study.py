@@ -20,7 +20,7 @@ from . import pulse, train
 from .config import Recipe
 from .dense_lesson import apply_dense, validate_readings
 from .pulse import LESSONS, Lesson, LessonBatch, Packed, Shape
-from .screen_archive import course
+from .screen_archive import course, replay_boundary
 
 BASIC = Shape("base", 6, 2)
 FLIGHT = Shape("flight", 8, 2)
@@ -139,6 +139,7 @@ class Study:
     windows: tuple[int, ...] = ()
     coached: tuple[bool, ...] = ()
     restart_windows: bool = False
+    replay_count: int = 0
 
     def layout(self):
         shapes = self.goal_shapes or self.shapes
@@ -165,6 +166,20 @@ class Study:
             raise TypeError("Choose dense or factored training arithmetic")
         if not self.shapes or not self.lessons or len({v.name for v in self.lessons}) != len(self.lessons):
             raise ValueError("Provide physical training shapes and unique lesson names")
+        if (
+            type(self.replay_count) is not int
+            or self.replay_count < 0
+            or bool(self.replay_count) != any(x.replay for x in self.lessons)
+        ):
+            raise ValueError("Provide both a replay count and a replay weight")
+        if self.replay_count and (
+            self.pre
+            or not self.goals
+            or self.replay_count % (math.lcm(2, self.batch) if self.batch > 0 else 1)
+            or self.restart_windows
+            or any(self.extra_readings)
+        ):
+            raise ValueError("Replay needs whole paired batches, a fixed sensor interface and continuous goal practice")
         if self.event not in EVENTS or (self.event != "none" and self.batch % 2):
             raise ValueError("Choose a known hidden change with an even number of lives for matched twins")
         if any(lesson.imitate or lesson.recovery for lesson in self.lessons) and (
@@ -194,6 +209,8 @@ class Study:
         ):
             raise ValueError("Local teachers need a complete held question in goal practice")
         self.layout()
+        if self.replay_count and self.windows and not replay_boundary(self.goals, self.windows):
+            raise ValueError("Replay requires complete visits")
         if self.held_ticks:
             if pulse._hold_limit(self.held_ticks, self.horizon) > self.tape_extra + 1 or self.refresh_horizon > 1:
                 raise ValueError("Reserve the entire held interval for both stages and choose a single duration scheme")
@@ -265,7 +282,19 @@ class Update:
     """Capture only the world, recurrent history, learning objective, and backward pass."""
 
     def __init__(
-        self, models, study, spec, shape, physics, graph, *, wiring=None, windows=1, coached=True, frozen=None
+        self,
+        models,
+        study,
+        spec,
+        shape,
+        physics,
+        graph,
+        *,
+        wiring=None,
+        windows=1,
+        coached=True,
+        frozen=None,
+        examples=None,
     ):
         device = models.mix_weight.device
         self.graph = None
@@ -287,6 +316,12 @@ class Update:
 
             template = training_world(study, shape, length, device, windows=windows)
             visit = Visit(template, models, study.steps, windows, restart=study.restart_windows)
+
+        replay = None
+        if examples is not None:
+            from .practice_replay import Replay
+
+            replay = Replay(models, study, shape, windows, examples)
 
         def backward():
             models.zero_grad(set_to_none=False)
@@ -322,6 +357,9 @@ class Update:
                     reference=reference,
                 )
             loss.backward()
+            # Accumulate at the same parameters, then clip and take just one optimizer step.
+            if replay is not None:
+                replay.loss(models).backward()
             return stats
 
         self.run = backward
@@ -339,6 +377,8 @@ class Update:
                 self.stats = backward()
             if visit is not None:
                 visit.reset()
+            if replay is not None:
+                replay.reset()
 
     def __call__(self):
         if self.graph is None:
@@ -373,9 +413,11 @@ def coaching(cfg, j):
     )
 
 
-def phase(net, cfg, physics, graph, report):
+def phase(net, cfg, physics, graph, report, *, histories=None):
     """Start a fresh adaptive optimizer and random stream for each training phase."""
     device = net.mix_weight.device
+    if bool(cfg.replay_count) != (histories is not None) or (physics and histories is not None):
+        raise ValueError("Missing or unexpected replay trajectories")
     spec = LessonBatch(cfg.lessons, cfg.batch, device)
     prefix = spec.prefix.clone() if not physics and spec.prefix is not None else None
     jitter = spec.jitter.clone() if not physics and spec.jitter is not None else None
@@ -401,7 +443,17 @@ def phase(net, cfg, physics, graph, report):
     def capture(settings):
         return {
             (s, n, coach): Update(
-                net, settings, spec, s, physics, graph, wiring=wiring, windows=n, coached=coach, frozen=frozen
+                net,
+                settings,
+                spec,
+                s,
+                physics,
+                graph,
+                wiring=wiring,
+                windows=n,
+                coached=coach,
+                frozen=frozen,
+                examples=None if histories is None else histories[s, n],
             )
             for s, n, coach in dict.fromkeys(order)
         }
@@ -444,7 +496,7 @@ def phase(net, cfg, physics, graph, report):
     return records
 
 
-def run(cfg, folder, *, device="cpu", graph=False, report=128, initial=None):
+def run(cfg, folder, *, device="cpu", graph=False, report=128, initial=None, previous=None):
     """Save both phase endpoints and enough information to replay the paired experiment."""
     if graph and device != "cuda" or report < 1:
         raise ValueError("CUDA is required for graphs, and reporting intervals must be positive")
@@ -465,6 +517,23 @@ def run(cfg, folder, *, device="cpu", graph=False, report=128, initial=None):
             "control": ["reward", "late_reward", "power", "variation", "gradient_norm"],
         },
     }
+    histories = None
+    if bool(cfg.replay_count) != (previous is not None):
+        raise ValueError("Provide the earlier snapshot exactly when replaying")
+    if previous is not None:
+        if initial is None or digest(previous) == source["sha256"]:
+            raise ValueError("Replay needs distinct earlier and recent checkpoints")
+        from .practice_replay import examples
+
+        older, origin = train._initialize(recipe, previous, device)
+        snapshots = Packed([older, first]).eval().requires_grad_(False)
+        histories = {}
+        receipts = []
+        for i, (shape, windows) in enumerate(dict.fromkeys((s, n) for s, n, _ in cfg.layout())):
+            data, receipt = examples(snapshots, shape, cfg.replay_count, cfg.steps * windows, cfg.seed + 50_000_000 + i)
+            histories[shape, windows] = data
+            receipts.append(receipt)
+        manifest["replay"] = {"previous": origin, "records": receipts}
     folder.mkdir(exist_ok=False, parents=True)
     write(folder / "plan.json", manifest)
     if cfg.factored:
@@ -477,7 +546,7 @@ def run(cfg, folder, *, device="cpu", graph=False, report=128, initial=None):
     for name, count, offset in (("physics", cfg.pre, 0), ("control", cfg.goals, cfg.pre)):
         if not count:
             continue
-        records = phase(net, cfg, name == "physics", graph, report)
+        records = phase(net, cfg, name == "physics", graph, report, histories=histories)
         if device == "cuda":
             train.release_graphs()
             print("peak MiB reserved", torch.cuda.max_memory_reserved() // 2**20, flush=True)
@@ -558,6 +627,7 @@ def main():
     parser.add_argument("--eager", action="store_true")
     parser.add_argument("--fraction", type=float)
     parser.add_argument("--initial", type=Path)
+    parser.add_argument("--previous", type=Path)
     parser.add_argument("--panel", choices=PANELS)
     parser.add_argument("--event", choices=EVENTS)
     parser.add_argument("--attention", type=int, choices=(1, 2))
@@ -613,6 +683,7 @@ def main():
         graph=args.device == "cuda" and not args.eager,
         report=args.report,
         initial=args.initial,
+        previous=args.previous,
     )
 
 

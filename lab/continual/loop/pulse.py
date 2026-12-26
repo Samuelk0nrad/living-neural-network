@@ -257,6 +257,9 @@ class Lesson:
     # Training only. Match the frozen incoming policy in the original motor coordinates.
     imitate: float = 0.0
     recovery: float = 0.0
+    # Training only. Replay an entire recorded visit, with no source flag in the policy.
+    replay: float = 0.0
+    replay_source: str = "better"
 
     def __post_init__(self):
         if not self.name or not self.name.replace("_", "").isalnum():
@@ -273,11 +276,13 @@ class Lesson:
             raise ValueError("Command jitter must be in [0,1]")
         if any(type(x) not in (float, int) for x in (self.imitate, self.recovery)):
             raise ValueError("Command imitation weights must be numbers")
+        if type(self.replay) not in (int, float) or self.replay_source not in ("better", "recent", "older", "either"):
+            raise ValueError("Invalid history replay setting")
         if not isinstance(self.read_only, bool) or self.read_only and self.refresh <= 0:
             raise ValueError("The readout control requires an auxiliary learning signal")
         if self.compress and not self.effect:
             raise ValueError("Compression applies only to differences between commands")
-        if any(not math.isfinite(v) or v < 0 for k, v in vars(self).items() if k != "name"):
+        if any(not math.isfinite(v) or v < 0 for k, v in vars(self).items() if k not in ("name", "replay_source")):
             raise ValueError("Weights must be finite and nonnegative")
 
 
@@ -383,7 +388,7 @@ class LessonBatch:
         self.rehearse = any(x.refresh for x in lessons)
         self.copy_commands = any(x.imitate or x.recovery for x in lessons)
         for key in vars(lessons[0]):
-            if key != "name":
+            if key not in ("name", "replay_source", "replay"):
                 values = [getattr(x, key) for x in lessons]
                 if key in ("packet", "wrong_history", "prefix", "differential", "teacher", "jitter") and not any(
                     values

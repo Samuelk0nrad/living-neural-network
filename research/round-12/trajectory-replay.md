@@ -1,0 +1,30 @@
+# Can past visits help one model retain several skills?
+
+[Starting checkpoint](practice.md) · [Implementation](../../lab/continual/loop/practice_replay.py) · [Tests](../../lab/tests/test_loop_practice_replay.py)
+
+The arm score fell from 57 to two holds in the first stage of flight training. By the end of mixed flight training it was one. Reward practice on both arms and aircraft then recovered 40 holds in one preliminary run. The next question is whether successful visits from earlier checkpoints can help more than additional reward practice by itself.
+
+## Motivation
+
+[CLEAR](https://arxiv.org/abs/1811.11682) combines current experience, earlier trajectories and a loss for changing earlier behavior. [Kickstarting](https://arxiv.org/abs/1803.03835) uses teaching to accelerate a student's reinforcement learning on multiple tasks. These experiments motivate replay and teacher controls. They do not demonstrate that a single network can infer our anonymous motor and sensor mappings. We also have a local reason to distinguish recorded visits from a live teacher following a student. A frozen parent taking over after 64 student decisions held 17 of 80 public arm targets. Clearing the parent's memory at takeover increased this to 27. The parent acting from launch held 30. A teacher following the student can itself accumulate a poor estimate of the body.
+
+## Protocol
+
+We use two snapshots of the same model family. The older one is `long_run-1241` from the planar study. The recent one is `follow-mixed-a-practice`. Each acts from launch on the same simulated worlds. Both see their own observations, feedback, queued commands and consequences. Neither has a hand-written control law. A visit stays intact from first packet to last. The training code keeps both trajectories, including the actual commands and a mask for inactive periods where supported. It records the packet digest and the return of each visit.
+
+The student starts from the recent snapshot. It acts in new worlds on each update and receives the ordinary differentiable reward objective. Separately, it can read a recorded trajectory and learn to issue the recorded actions from the corresponding histories. A demonstration uses its own recurrent state. Carry that state across the windows of the same visit and reset at the next launch. Combine gradients before clipping. At deployment the student receives no source, return, body identifier, switching signal, additional model or replay memory.
+
+We compare four rows on the same on-policy training draws. All rows use eight lives per 48-packet window, 3,584 updates and a fresh optimizer, with 512 paired starts per shape available for replay. A cycle includes four windows apiece of 12-sensor flight, 38-sensor flight and planar flight, then two windows of arm practice. The loss coefficient on recorded commands is 0.5 when enabled.
+
+| Row | Source of recorded visits |
+|---|---|
+| Plain | No replay gradient |
+| Older | Earlier checkpoint throughout |
+| Either | Alternate checkpoints by start index, independent of return |
+| Better | Choose the higher average reward for each paired start, alternating on exact ties |
+
+The last comparison changes both visit quality and the fraction drawn from each checkpoint. It cannot isolate those two effects. The recorded input lacks the final return, which is why the receipt also binds both return vectors and the selected indices. Using return to choose examples is training supervision. No future measurements enter the live policy.
+
+## Checks before scoring
+
+An independent review identified two problems with the first receipt format. Two different return assignments could have the same digest, and a short schedule could end halfway through a chosen visit. The current validator recomputes the selection using the individual returns and rejects a cut visit. CPU tests check the timing of the previous command, behavior on both sensor widths, zero-weight equality to ordinary practice, replay boundaries, absence of teacher gradients and archive checks. A 28-update CUDA run exercised the full four-shape cycle twice before the longer comparison. These checks cover implementation, not policy quality.
