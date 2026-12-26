@@ -169,6 +169,41 @@ class Pulse(TestCase):
                             self.assertGreater(sum(float(g[i].abs().sum()) for g in gradients), 0)
                     torch.testing.assert_close(total, torch.stack(losses).sum())
 
+    def test_wrong_history_uses_detached_terminal_states_within_each_fit(self):
+        from lab.continual.loop.local_study import FAMILIES
+
+        lessons = (pulse.Lesson("zero"), pulse.Lesson("full", wrong_history=1), pulse.Lesson("half", wrong_history=0.5))
+        spec = pulse.LessonBatch(lessons, 8, "cpu")
+        model = Loop(5, attention=True, change=40)
+        net = pulse.Packed([model, model, Loop(5, attention=True, change=40)])
+        with self.assertRaisesRegex(ValueError, "four lives"):
+            source = pulse.generate(FAMILIES["base"], 6, 4, "cpu")
+            pulse.control(net, source, pulse.LessonBatch(lessons, 6, "cpu"), steps=4)
+        for shape in FAMILIES.values():
+            source = pulse.generate(shape, 8, 4, "cpu")
+            rng, calls = torch.get_rng_state(), []
+            with (
+                self.subTest(shape=shape),
+                net.register_forward_hook(lambda _, a, y, calls=calls: calls.append((a[0], *y))),
+            ):
+                loss, _ = pulse.control(net, source, spec, steps=4)
+                self.assertTrue(torch.equal(rng, torch.get_rng_state()))
+                start, first, out = calls[-4]
+                self.assertFalse(start.requires_grad)
+                expected = torch.zeros_like(start)
+                # Compare to actual full-length, cold-started donors in the scored batch.
+                expected[8:16:4] = calls[-1][1].detach()[9:16:4]
+                expected[16::4] = calls[-1][1].detach()[17::4] * 0.5
+                torch.testing.assert_close(start, expected)
+                action = net.motor(out)
+                changed = (action[:8] != action[8:16]).any(1)
+                self.assertEqual(changed.nonzero().flatten().tolist(), [0, 4])
+                grad = torch.autograd.grad(net.motor(calls[-1][2])[8].sum(), first, retain_graph=True)[0]
+                self.assertEqual(grad.flatten(1).any(1).nonzero().flatten().tolist(), [8])
+                net.zero_grad()
+                loss.backward()
+                self.assertTrue(all(torch.isfinite(p.grad).all() for p in net.parameters()))
+
     def test_control_normalizes_per_life_and_refresh_cannot_train_through_selected_commands(self):
         source = pulse.generate(pulse.Shape("arm", 10, 4), 4, 9, "cpu")
         model = Loop(6, attention=True)

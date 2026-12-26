@@ -134,7 +134,7 @@ def copies(x, groups, axis=0):
     return torch.cat([x] * groups, axis) if groups > 1 else x
 
 
-def replicate(env, groups):
+def replicate(env, groups, *, lives=None):
     """Copy the physical draws only. Keep an independent trajectory for each policy."""
     result = copy(env)
     batch = len(env.u)
@@ -144,9 +144,11 @@ def replicate(env, groups):
             axis = int(k in timed)
             if v.ndim <= axis or v.shape[axis] != batch:
                 raise ValueError(f"Unknown life axis for {k} with shape {tuple(v.shape)}")
+            if lives is not None:
+                v = v[:, lives] if axis else v[lives]
             setattr(result, k, copies(v, groups, axis))
     if hasattr(env, "batch"):
-        result.batch = batch * groups
+        result.batch = len(result.u)
     return result
 
 
@@ -219,11 +221,13 @@ class Lesson:
     read_only: bool = False
     # Closed-loop practice only. Penalize the squared displacement of the whole observation.
     packet: float = 0.0
+    # Goal practice only. Scale an unrelated terminal memory for one start in four.
+    wrong_history: float = 0.0
 
     def __post_init__(self):
         if not self.name or not self.name.replace("_", "").isalnum():
             raise ValueError("Provide a short experiment name")
-        if not (0 <= self.twin <= 1 and 0 <= self.relative <= 1 and 0 <= self.late <= 1):
+        if not all(0 <= v <= 1 for v in (self.twin, self.relative, self.late, self.wrong_history)):
             raise ValueError("Mixture weights must be in [0,1]")
         if not isinstance(self.read_only, bool) or self.read_only and self.refresh <= 0:
             raise ValueError("The readout control requires an auxiliary learning signal")
@@ -336,8 +340,8 @@ class LessonBatch:
         for key in vars(lessons[0]):
             if key != "name":
                 values = [getattr(x, key) for x in lessons]
-                if key == "packet" and not any(values):
-                    self.packet = None
+                if key in ("packet", "wrong_history") and not any(values):
+                    setattr(self, key, None)
                     continue
                 dtype = torch.bool if key in ("exchange", "couple", "read_only") else torch.float32
                 setattr(self, key, torch.tensor(values, device=device, dtype=dtype))
@@ -451,6 +455,27 @@ def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white", 
     return (metrics[:, 0] * spec.scale).sum(), metrics.detach()
 
 
+@torch.no_grad()
+def _donor_memory(net, packed, spec, steps):
+    """Replay only the second life of each quartet, in its own fit, with no new draws."""
+    if spec.batch % 4:
+        raise ValueError("Wrong history requires complete groups of four lives per fit")
+    env = replicate(packed, 1, lives=slice(1, None, 4))
+    world = env.start()
+    x, u = env.observe(world), env.u
+    r = torch.zeros_like(env.elapsed)
+    last_x, last_r, h = x, r, net.start(x, u)
+    fee, half = torch.full_like(r, 0.25), torch.full_like(r, 0.5)
+    for t in range(steps):
+        h, out = net(h, x, x - last_x, r, r - last_r, u, env.noise[t - t % 2], half if t else env.elapsed, fee)
+        if t + 1 < steps:
+            last_x, last_r, u = x, r, net.motor(out)
+            world, score = env.step(world, u, t)
+            x, r = env.observe(world, t + 1), env.feedback(score, t + 1)
+    strength = spec.wrong_history.repeat_interleave(spec.batch // 4)[:, None, None, None]
+    return torch.where(strength > 0, h * strength, 0.0)
+
+
 def _packet_change(packets, active, groups):
     """Mean squared Euclidean displacement per valid transition in each packed group."""
     delta = torch.stack(packets).diff(dim=0)
@@ -480,6 +505,8 @@ def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_tick
     r = torch.zeros_like(env.elapsed)
     last_x, last_r, u = x, r, env.u
     h = net.start(x, u)
+    if spec.wrong_history is not None:
+        h[::4] = _donor_memory(net, env, spec, steps)
     fee = torch.full_like(r, 0.25)
     half = torch.full_like(r, 0.5)
     outcomes, movement, roughness, auxiliary = [], [], [], []

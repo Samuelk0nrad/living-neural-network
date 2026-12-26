@@ -140,6 +140,8 @@ class Study:
             raise ValueError("Provide a seed and at least one update")
         if self.batch < 2 or self.width < 1 or self.steps < 4 or not 1 <= self.stride <= self.steps:
             raise ValueError("Invalid training shape or query interval")
+        if self.batch % 4 and any(lesson.wrong_history for lesson in self.lessons):
+            raise ValueError("Mixing histories requires complete groups of four lives")
         if self.held_ticks:
             if pulse._hold_limit(self.held_ticks, self.horizon) > self.tape_extra + 1 or self.refresh_horizon > 1:
                 raise ValueError("Reserve the entire held interval for both stages and choose a single duration scheme")

@@ -152,6 +152,8 @@ def _study(manifest):
         _require(max(lesson[k] for k in ("twin", "relative", "late")) <= 1, "lesson mixture")
         probe = lesson.get("read_only", False)
         compression = lesson.get("compress", 0)
+        wrong = lesson.get("wrong_history", 0)
+        _require(_number(wrong) and 0 <= wrong <= 1 and (not wrong or cfg["batch"] % 4 == 0), "history mixture")
         packet = lesson.get("packet", 0)
         _require(_number(packet) and packet >= 0, "packet cost")
         _require(isinstance(probe, bool) and (not probe or lesson["refresh"]), "read control")
