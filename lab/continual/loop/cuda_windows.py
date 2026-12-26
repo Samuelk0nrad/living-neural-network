@@ -124,15 +124,19 @@ class _Update:
         loss.backward()
         self.stats.copy_(stats)
 
-    def capture(self, args, pool, stream):
+    def capture(self, args, pool, stream, *, warmup):
         # Warm-up only writes the independent exit and gradient buffers. The
         # incoming boundary, CPU random stream and optimizer never advance here.
         caller = torch.cuda.current_stream()
         stream.wait_stream(caller)
-        with torch.cuda.stream(stream):
-            for _ in range(2):
-                self.backward(*args)
-        caller.wait_stream(stream)
+        if warmup:
+            # One warm-up per trainer initializes the kernels. A second eager
+            # backward after capture would need a separate activation arena
+            # alongside the shared graph pool (over 5 GiB at batch 1024).
+            with torch.cuda.stream(stream):
+                for _ in range(2):
+                    self.backward(*args)
+            caller.wait_stream(stream)
         self.graph = torch.cuda.CUDAGraph()
         with torch.cuda.graph(self.graph, pool=pool, stream=stream):
             self.backward(*args)
@@ -232,7 +236,7 @@ class CudaWindows:
                 if p.grad is not grad:
                     p.grad = grad
             if program.graph is None:
-                program.capture(self.args, self.pool, self.stream)
+                program.capture(self.args, self.pool, self.stream, warmup=len(self.programs) == 1)
             program.graph.replay()
 
     def __call__(self, j):
