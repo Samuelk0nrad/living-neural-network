@@ -154,23 +154,69 @@ def _check_limits(folder, history, enabled, limit):
         previous = step
 
 
-def _check_optimizer(saved, net, step, device):
-    """The public weights and all four AdamW moment pairs must come from the same step."""
-    groups, state = saved["param_groups"], saved["state"]
-    params = list(net.parameters())
-    indices = list(range(len(params)))
+def _optimizer_groups(net, recipe, source, step):
+    """Reconstruct the last update of each group, including groups still frozen."""
+    # Each phase starts a fresh AdamW. The boundary file still belongs to pretraining.
+    if step <= recipe.pretrain:
+        count = recipe.pretrain
+    else:
+        step -= recipe.pretrain
+        count = recipe.updates
+    rate = _rate(recipe.lr, step - 1, count)
+    coverage = source.get("coverage", {})
+    if coverage.get("restart"):
+        from .coverage import restart_multipliers
+
+        rate *= restart_multipliers(coverage["case"], count)[step - 1]
+    if "lesson" not in source:
+        return [(list(net.parameters()), step, rate)]
+
+    from .warm_learning import Updates, release_scale
+
+    staged = Updates(net, recipe, source["lesson"])
+    # No gradients or moments accrue while the release scale is zero.
+    updates = sum(release_scale(staged.release, j, staged.prefix) > 0 for j in range(step))
+    scale = release_scale(staged.release, step - 1, staged.prefix)
+    return [(staged.motor, step, rate), (staged.protected, updates, rate * scale)]
+
+
+def _check_optimizer(saved, net, step, device, *, recipe=None, source=None):
+    """Validate AdamW before loading it or accepting an already completed run."""
+    if not isinstance(saved, dict) or not isinstance(saved.get("state"), dict):
+        raise TypeError("Unexpected optimizer or parameter inventory")
+    groups, state = saved.get("param_groups"), saved["state"]
     if (
-        len(groups) != 1
-        or groups[0].get("fused") is not (device == "cuda")
-        or groups[0].get("params") != indices
-        or set(state) != set(indices)
+        not isinstance(groups, list)
+        or not groups
+        or any(not isinstance(group, dict) or group.get("fused") is not (device == "cuda") for group in groups)
     ):
-        raise ValueError("Unexpected optimizer or parameter inventory")
-    for i, p in enumerate(params):
-        record = state[i]
-        if float(record["step"]) != step or any(
-            record[k].shape != p.shape or record[k].dtype != p.dtype or not torch.isfinite(record[k]).all()
-            for k in ("exp_avg", "exp_avg_sq")
+        raise ValueError("Unexpected optimizer groups")
+    if recipe is None:
+        expected = [(list(net.parameters()), step, groups[0].get("lr"))]
+    else:
+        expected = _optimizer_groups(net, recipe, source or {}, step)
+    reference = torch.optim.AdamW(
+        [{"params": params, "lr": rate} for params, _, rate in expected], fused=device == "cuda"
+    )
+    if groups != reference.state_dict()["param_groups"]:
+        raise ValueError("Unexpected optimizer settings, learning rate or parameter inventory")
+    slots = [(p, updates) for params, updates, _ in expected for p in params]
+    if set(state) != {i for i, (_, updates) in enumerate(slots) if updates}:
+        raise ValueError("Unexpected optimizer state inventory")
+    for i, record in state.items():
+        p, updates = slots[i]
+        if (
+            not isinstance(record, dict)
+            or set(record) != {"step", "exp_avg", "exp_avg_sq"}
+            or not torch.is_tensor(record["step"])
+            or record["step"].ndim != 0
+            or record["step"].dtype not in (torch.float32, torch.float64)
+            or float(record["step"]) != updates
+            or any(
+                not torch.is_tensor(m) or m.shape != p.shape or m.dtype != p.dtype or not torch.isfinite(m).all()
+                for m in (record["exp_avg"], record["exp_avg_sq"])
+            )
+            or (record["exp_avg_sq"] < 0).any()
         ):
             raise ValueError("Optimizer step or moments do not match the checkpoint")
 
@@ -205,8 +251,8 @@ def _resume(folder, net, recipe, source, device, graph, report):
         ):
             raise ValueError("Incompatible training history")
         net.load_state_dict({k: torch.from_numpy(data[k]) for k in net.state_dict()})
-    if progress is not None and source is not None and ("coverage" in source or "lifetime" in source):
-        _check_optimizer(progress["optimizer"], net, step, device)
+    if progress is not None:
+        _check_optimizer(progress.get("optimizer"), net, step, device, recipe=recipe, source=source)
     print("Continuing", path, flush=True)
     return step, [tuple(r) for r in meta["history"]], progress
 
