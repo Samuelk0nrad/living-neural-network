@@ -103,6 +103,7 @@ def _study(manifest):
     ):
         _require(_integer(cfg[key], lower), f"training {key}")
     schedule, ramp = cfg.get("schedule", 0), cfg.get("ramp", 0)
+    _require(isinstance(cfg.get("factored", False), bool), "training arithmetic")
     _require(_integer(schedule) and _integer(ramp), "goal schedule")
     _require(not schedule or 0 < cfg["goals"] <= schedule, "goal prefix")
     _require(not ramp or 2 <= ramp <= (schedule or cfg["goals"]), "rate ramp")
@@ -122,13 +123,17 @@ def _study(manifest):
     _require(isinstance(cfg["shapes"], list) and cfg["shapes"], "training shapes")
     for shape in cfg["shapes"] + cfg.get("goal_shapes", []):
         _require(
-            shape["family"] in (*FAMILIES, "hidden") and all(_integer(shape[k], 1) for k in ("sensors", "motors")),
+            shape["family"] in (*FAMILIES, "hidden", "rotor", "ranges")
+            and all(_integer(shape[k], 1) for k in ("sensors", "motors")),
             "training shape",
         )
         if shape["family"] == "flight":
             _require((shape["sensors"], shape["motors"]) == (8, 2), "flight shape")
         if shape["family"] in ("base", "hidden"):
             _require(shape["sensors"] <= 12, "planar sensor count")
+        if shape["family"] in ("rotor", "ranges"):
+            low = 14 if shape["family"] == "ranges" else 12
+            _require(low <= shape["sensors"] <= 38 and 4 <= shape["motors"] <= 6, "rotor shape")
     readout = {}
     for lesson in cfg["lessons"]:
         name = lesson["name"]

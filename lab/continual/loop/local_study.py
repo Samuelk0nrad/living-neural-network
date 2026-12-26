@@ -26,7 +26,9 @@ MECHANISM = Shape("mechanism", 8, 3)
 HIDDEN = Shape("hidden", 6, 2)
 ROTOR = Shape("thrust", 12, 4)
 DEFAULT = (BASIC, FLIGHT, LINKS)
-FAMILIES = {s.family: s for s in (*DEFAULT, MECHANISM, HIDDEN, ROTOR)}
+FAMILIES = {s.family: s for s in (*DEFAULT, MECHANISM, HIDDEN, ROTOR, Shape("rotor", 12, 4), Shape("ranges", 20, 4))}
+# Extra CLI shapes retain their true family in every experiment manifest.
+FAMILIES.update(room=Shape("ranges", 38, 4), poles=Shape("ranges", 14, 4), oscillators=Shape("rotor", 38, 4))
 VALIDATION = (Shape("base", 7, 3), Shape("mechanism", 5, 2), Shape("arm", 9, 3), FLIGHT, Shape("thrust", 14, 4))
 
 # A reference with no additional gradient, a single prediction, paired examples,
@@ -109,8 +111,11 @@ class Study:
     event: str = "none"
     ramp: int = 0
     schedule: int = 0
+    factored: bool = False
 
     def __post_init__(self):
+        if not isinstance(self.factored, bool):
+            raise TypeError("Choose dense or factored training arithmetic")
         if not self.shapes or not self.lessons or len({v.name for v in self.lessons}) != len(self.lessons):
             raise ValueError("Provide physical training shapes and unique lesson names")
         if self.event not in EVENTS or (self.event != "none" and self.batch % 2):
@@ -297,7 +302,12 @@ def run(cfg, folder, *, device="cpu", graph=False, report=128, initial=None):
     }
     folder.mkdir(exist_ok=False, parents=True)
     write(folder / "plan.json", manifest)
-    net = Packed([first] * len(cfg.lessons))
+    if cfg.factored:
+        from .factor_training import Factored
+
+        net = Factored([first] * len(cfg.lessons))
+    else:
+        net = Packed([first] * len(cfg.lessons))
     history = [[] for _ in cfg.lessons]
     for name, count, offset in (("physics", cfg.pre, 0), ("control", cfg.goals, cfg.pre)):
         if not count:
@@ -385,6 +395,7 @@ def main():
     parser.add_argument("--initial", type=Path)
     parser.add_argument("--panel", choices=PANELS)
     parser.add_argument("--event", choices=EVENTS)
+    parser.add_argument("--factored", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--shapes", choices=FAMILIES, nargs="+")
     parser.add_argument("--goal-shapes", choices=FAMILIES, nargs="+")
     parser.add_argument("--report", type=int, default=128)

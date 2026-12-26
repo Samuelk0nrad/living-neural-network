@@ -6,6 +6,8 @@ from operator import index
 import torch
 
 from . import pulse
+from .range_lesson import RangeLesson
+from .rotor_lesson import RotorLesson
 from .thrust_world import ThrustWorld
 
 
@@ -40,12 +42,22 @@ class _Thrust(_Readings, ThrustWorld):
     pass
 
 
+class _Rotor(_Readings, RotorLesson):
+    pass
+
+
+class _Ranges(_Readings, RangeLesson):
+    pass
+
+
 _WRAPPERS = {
     pulse.Practice: _Practice,
     pulse.Mechanism: _Mechanism,
     pulse.LinkWorld: _Arm,
     pulse.Rig: _Flight,
     ThrustWorld: _Thrust,
+    RotorLesson: _Rotor,
+    RangeLesson: _Ranges,
 }
 
 

@@ -83,7 +83,7 @@ class Shape:
     motors: int
 
     def __post_init__(self):
-        if self.family not in ("base", "hidden", "mechanism", "arm", "flight", "thrust"):
+        if self.family not in ("base", "hidden", "mechanism", "arm", "flight", "thrust", "rotor", "ranges"):
             raise ValueError(f"Unknown physical family {self.family!r}")
         if min(self.sensors, self.motors) < 1:
             raise ValueError("A physical body needs observations and motors")
@@ -91,6 +91,10 @@ class Shape:
             raise ValueError("Planar coupled drives yield eight readings and two inputs")
         if self.family in ("base", "hidden") and self.sensors > 12:
             raise ValueError("The planar mixture has twelve distinct channels")
+        if self.family in ("rotor", "ranges"):
+            low = 14 if self.family == "ranges" else 12
+            if not (low <= self.sensors <= 38 and 4 <= self.motors <= 6):
+                raise ValueError("Invalid motor or sensor count for a rotor lesson")
 
 
 def generate(shape, batch, steps, device):
@@ -108,6 +112,14 @@ def generate(shape, batch, steps, device):
         from .thrust_world import ThrustWorld
 
         return ThrustWorld(*a)
+    if shape.family == "rotor":
+        from .rotor_lesson import RotorLesson
+
+        return RotorLesson(*a)
+    if shape.family == "ranges":
+        from .range_lesson import RangeLesson
+
+        return RangeLesson(*a)
     if shape.family == "mechanism":
         return Mechanism(*a, variety=8, fast=1.0)
     return Practice(*a, variety=12 if shape.family == "hidden" else 4, fast=1.0)
