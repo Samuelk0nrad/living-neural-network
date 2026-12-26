@@ -262,6 +262,10 @@ class Lesson:
     replay_source: str = "better"
     # Optional weighting of the training reward, without adding any policy inputs.
     priority: str = ""
+    # Optional sensor-only pretraining on four simultaneous motor interventions.
+    corners: bool = False
+    balanced: bool = False
+    interaction: float = 1.0
 
     def __post_init__(self):
         if not self.name or not self.name.replace("_", "").isalnum():
@@ -287,6 +291,14 @@ class Lesson:
             "pooled",
         ):
             raise ValueError("Invalid history replay setting")
+        if type(self.corners) is not bool or type(self.balanced) is not bool:
+            raise ValueError("Choose boolean four-command controls")
+        if type(self.interaction) not in (int, float) or (
+            not self.corners and (self.balanced or self.interaction != 1)
+        ):
+            raise ValueError("Mixed effects require four commands")
+        if self.corners and (self.exchange or self.twin or self.feedback or self.compress or self.read_only):
+            raise ValueError("Four-command pretraining uses raw sensor targets and all four branches")
         if self.priority not in ("", "delay", "shifted_delay", "difficulty", "shifted_difficulty"):
             raise ValueError("Unknown training priority")
         if not isinstance(self.read_only, bool) or self.read_only and self.refresh <= 0:
@@ -401,6 +413,9 @@ class LessonBatch:
         self.batch = batch
         self.joint = self.effect = None
         self.rehearse = any(x.refresh for x in lessons)
+        self.four = any(x.corners for x in lessons)
+        if self.four and not all(x.corners for x in lessons):
+            raise ValueError("Use the same number of physical branches in all packed fits")
         self.priority = tuple(x.priority for x in lessons) if any(x.priority for x in lessons) else ()
         self.copy_commands = any(x.imitate or x.recovery for x in lessons)
         for key in vars(lessons[0]):
@@ -413,7 +428,8 @@ class LessonBatch:
                     continue
                 dtype = (
                     torch.bool
-                    if key in ("exchange", "couple", "read_only", "rotate_teacher", "center_teacher")
+                    if key
+                    in ("exchange", "couple", "read_only", "rotate_teacher", "center_teacher", "corners", "balanced")
                     else torch.float32
                 )
                 setattr(self, key, torch.tensor(values, device=device, dtype=dtype))
@@ -472,8 +488,46 @@ def _held_terms(net, spec, memory, inputs, env, world, t, a, b, ticks, *, repeat
     return torch.stack(terms).mean(0)
 
 
+def _corner_terms(net, spec, memory, inputs, env, world, t, corners, ticks):
+    """Treat the four queries as private. Only the original command advances the life."""
+    from .motor_forks import terms
+
+    x = inputs[0]
+    commands = tuple(copies(u, spec.g) for u in corners)
+
+    @torch.no_grad()
+    def outcomes(command):
+        state = world
+        labels = []
+        for k in range(1, ticks[-1] + 1):
+            state, _ = env.step(state, command, t + k - 1)
+            if k in ticks:
+                labels.append(copies(env.observe(state, t + k), spec.g))
+        return labels
+
+    logs = []
+    for k, labels in zip(ticks, zip(*(outcomes(u) for u in corners), strict=True), strict=True):
+        pred = tuple(
+            answer[0]
+            for a, b in (commands[:2], commands[2:])
+            for answer in shared_queries(net, memory, *inputs, a, b, spec.joint, held_ticks=k)
+        )
+        value = terms(
+            pred,
+            labels,
+            x,
+            mixed=spec.interaction,
+            null=spec.balanced,
+            relative=spec.relative,
+            effect=spec.effect,
+            pulse_relative=spec.relative,
+        )
+        logs.append(torch.stack(value, 1))
+    return torch.stack(logs).mean(0)
+
+
 def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white", twins=False, held_ticks=()):
-    """Read an open-loop life. At intervals ask two questions about the same physical state."""
+    """Read an open-loop life. Compare private commands from identical physical states."""
     spec.check(net, source)
     limit = _hold_limit(held_ticks, horizon)
     if steps < stride or stride < 1 or horizon < 1 or steps + limit - 1 > len(source.commands):
@@ -483,15 +537,26 @@ def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white", 
     # Either one wire changes alone, or all change together. Keep the same past and noise.
     random_one = torch.rand_like(actions).argmax(-1, keepdim=True)
     mask = torch.arange(actions.shape[-1], device=actions.device) == random_one
-    shuffled = torch.rand_like(actions[..., :1]) < 0.5
-    alternate = torch.where(mask | shuffled, -actions, actions)
+    choice = torch.rand_like(actions[..., :1])
+    if spec.four:
+        from .motor_forks import commands
+
+        if not held_ticks or actions.shape[-1] < 2:
+            raise ValueError("Four commands require timed queries and at least two motors")
+        # Reuse the two ordinary intervention draws. Skip the selected motor
+        # when ranking the remaining ports. Even a twin has exactly this tape.
+        other = (choice * (actions.shape[-1] - 1)).long()
+        pairs = torch.cat((random_one, other + (other >= random_one)), -1)
+    else:
+        alternate = torch.where(mask | (choice < 0.5), -actions, actions)
     if twins:
         # Keep history and interventions paired even when the exploration pattern
         # draws its own random phases, amplitudes or choice of changed wire.
         if spec.batch % 2:
             raise ValueError("A paired history requires two equal halves")
         actions = copies(actions[:, : spec.batch // 2], 2, axis=1)
-        alternate = copies(alternate[:, : spec.batch // 2], 2, axis=1)
+        if not spec.four:
+            alternate = copies(alternate[:, : spec.batch // 2], 2, axis=1)
     world = source.start()
     x = source.observe(world)
     reward = torch.zeros_like(source.elapsed)
@@ -509,11 +574,14 @@ def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white", 
         h, _ = net(h, *packet)
         u = actions[t]
         if (t + 1) % stride == 0:
-            b = alternate[t]
             inputs = packet[0], packet[2], packet[5], packet[-1]
-            if held_ticks:
-                logs.append(_held_terms(net, spec, h, inputs, source, world, t, u, b, held_ticks, repeats=g))
+            if spec.four:
+                corners = commands(u, pair=pairs[t], twins=twins)
+                logs.append(_corner_terms(net, spec, h, inputs, source, world, t, corners, held_ticks))
+            elif held_ticks:
+                logs.append(_held_terms(net, spec, h, inputs, source, world, t, u, alternate[t], held_ticks, repeats=g))
             else:
+                b = alternate[t]
                 pred = shared_queries(net, h, *inputs, copies(u, g), copies(b, g), spec.joint)
                 targets = tuple(
                     tuple(copies(v, g) for v in consequence(source, world, branch, t, horizon)) for branch in (u, b)

@@ -277,6 +277,16 @@ def _study(manifest):
             low = 14 if shape["family"] in ("ranges", "station") else 12
             _require(low <= shape["sensors"] <= 38 and 4 <= shape["motors"] <= 6, "rotor shape")
     readout = {}
+    four = any(lesson.get("corners", False) for lesson in cfg["lessons"])
+    if four:
+        _require(
+            cfg["pre"]
+            and cfg.get("held_ticks")
+            and all(s["motors"] >= 2 for s in cfg["shapes"])
+            and manifest["metrics"]["physics"]
+            == ["loss", "mean_error", "main_error", "mixed_objective", "gradient_norm"],
+            "four-command schedule",
+        )
     for lesson in cfg["lessons"]:
         name = lesson["name"]
         _require(name.replace("_", "").isalnum() and name not in readout, "lesson name")
@@ -292,6 +302,17 @@ def _study(manifest):
                     "command copying requires paired reversible motor coordinates",
                 )
         _require(max(lesson[k] for k in ("twin", "relative", "late")) <= 1, "lesson mixture")
+        mixed = lesson.get("interaction", 1.0)
+        balanced = lesson.get("balanced", False)
+        _require(
+            lesson.get("corners", False) is four
+            and type(balanced) is bool
+            and _number(mixed)
+            and mixed >= 0
+            and (four or (not balanced and mixed == 1))
+            and (not four or not any(lesson.get(k) for k in ("exchange", "twin", "feedback", "compress", "read_only"))),
+            "four-command loss",
+        )
         probe = lesson.get("read_only", False)
         compression = lesson.get("compress", 0)
         wrong = lesson.get("wrong_history", 0)

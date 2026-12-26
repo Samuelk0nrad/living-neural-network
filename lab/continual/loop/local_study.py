@@ -166,6 +166,13 @@ class Study:
             raise TypeError("Choose dense or factored training arithmetic")
         if not self.shapes or not self.lessons or len({v.name for v in self.lessons}) != len(self.lessons):
             raise ValueError("Provide physical training shapes and unique lesson names")
+        if any(lesson.corners for lesson in self.lessons) and (
+            not all(lesson.corners for lesson in self.lessons)
+            or not self.pre
+            or not self.held_ticks
+            or any(shape.motors < 2 for shape in self.shapes)
+        ):
+            raise ValueError("Four-command pretraining requires timed questions about at least two motors in every fit")
         if (
             type(self.replay_count) is not int
             or self.replay_count < 0
@@ -298,9 +305,10 @@ class Update:
     ):
         device = models.mix_weight.device
         self.graph = None
-        length = windows * study.steps + (
-            study.tape_extra if physics or study.refresh_horizon or study.held_ticks else 0
-        )
+        # Timed physics questions do not require a separate forecasting loss
+        # on the goal rollouts. Preserve the ordinary goal tape in that case.
+        holds = study.held_ticks if physics or spec.rehearse else ()
+        length = windows * study.steps + (study.tape_extra if physics or study.refresh_horizon or holds else 0)
         if not coached:
             # This copy still shares the optimizer schedule and every other loss weight.
             spec = copy(spec)
@@ -339,7 +347,7 @@ class Update:
                     stride=study.stride,
                     pattern=study.pattern,
                     twins=study.event != "none",
-                    held_ticks=study.held_ticks,
+                    held_ticks=holds,
                 )
             else:
                 loss, stats = pulse.control(
@@ -349,7 +357,7 @@ class Update:
                     steps=study.steps,
                     bound=study.bound,
                     refresh_horizon=study.refresh_horizon or 1,
-                    held_ticks=study.held_ticks,
+                    held_ticks=holds,
                     teacher_horizon=study.teacher_horizon,
                     teacher_stride=study.teacher_stride,
                     teacher_iterations=study.teacher_iterations,
@@ -513,7 +521,9 @@ def run(cfg, folder, *, device="cpu", graph=False, report=128, initial=None, pre
         "files": {},
         "optimizer": "AdamW, zero weight decay, fresh per phase",
         "metrics": {
-            "physics": ["loss", "forecast", "sensor_effect", "reward_effect", "gradient_norm"],
+            "physics": ["loss", "mean_error", "main_error", "mixed_objective", "gradient_norm"]
+            if cfg.lessons[0].corners
+            else ["loss", "forecast", "sensor_effect", "reward_effect", "gradient_norm"],
             "control": ["reward", "late_reward", "power", "variation", "gradient_norm"],
         },
     }
