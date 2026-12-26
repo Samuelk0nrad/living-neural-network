@@ -35,7 +35,7 @@ def _totals(predicted, actual):
     return torch.cat((raw, pairs, zero.sum().expand_as(pairs)), 1)
 
 
-def _measure(net, env, history, joint, family, horizon=1):
+def _measure(net, env, history, joint, family, horizon=1, query_ticks=1):
     state, h, x, reward, noise, price = pulse_eval._history(net, env, env.commands, history)
     inputs = tuple(pulse_eval._input(net, v) for v in (x, reward, noise, price))
     batch, motors = env.u.shape
@@ -44,7 +44,7 @@ def _measure(net, env, history, joint, family, horizon=1):
     forecasts = []
     for command in commands:
         u = pulse_eval._input(net, command)
-        high, low = pulse.shared_queries(net, h, *inputs, u, -u, joint)
+        high, low = pulse.shared_queries(net, h, *inputs, u, -u, joint, held_ticks=query_ticks)
         forecasts.append(high[0] - low[0])
     # Training predicts five times the sensor increment. Finish every query
     # before forking the world or using the identities of the target readings.
@@ -92,6 +92,7 @@ def evaluate(
     history=16,
     tape_steps=112,
     horizon=1,
+    query_ticks=1,
 ) -> dict:
     """Pool white histories from consecutive seeds, starting at seed, on CPU.
 
@@ -122,7 +123,7 @@ def evaluate(
         for i in range(batches):
             torch.random.default_generator.manual_seed(seed + i)
             env = pulse.generate(shape, batch, tape_steps, "cpu")
-            totals += _measure(net, env, history, joint, shape.family, horizon)
+            totals += _measure(net, env, history, joint, shape.family, horizon, query_ticks)
     return {
         "protocol": {
             "fit": fit,
@@ -134,6 +135,7 @@ def evaluate(
             "tape_steps": tape_steps,
             "pattern": "white",
             "horizon": horizon,
+            **({"query_ticks": query_ticks} if query_ticks != 1 else {}),
             "step_ms": 40,
             "amplitude": pulse_eval.AMPLITUDE,
             "device": "cpu",

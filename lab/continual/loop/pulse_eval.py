@@ -80,7 +80,7 @@ def _history(net, env, actions, history):
     return world, h, x, reward, noise, price
 
 
-def _measure(net, env, history, horizon, pattern, joint):
+def _measure(net, env, history, horizon, pattern, joint, query_ticks=1):
     actions = pulse.signals(env.commands, pattern)
     world, h, x, reward, noise, price = _history(net, env, actions, history)
     g, (batch, motors) = net.groups, env.u.shape
@@ -93,7 +93,7 @@ def _measure(net, env, history, horizon, pattern, joint):
         effects = []
         for command in commands:
             a = _input(net, command)
-            high, low = pulse.shared_queries(net, memory, *inputs, a, -a, joint)
+            high, low = pulse.shared_queries(net, memory, *inputs, a, -a, joint, held_ticks=query_ticks)
             effects.append(high[0] - low[0])
         # The last positive branch is the actual action. Training targets 5 * dx.
         return torch.stack([*effects, high[0]], 1).unflatten(0, (g, batch)) / 5
@@ -140,6 +140,7 @@ def evaluate(
     horizon=1,
     pattern="white",
     tape_steps=None,
+    query_ticks=1,
 ) -> dict:
     """Score one final decision per fresh life, pooling raw totals before taking ratios.
 
@@ -167,7 +168,7 @@ def evaluate(
             joint = joint.repeat_interleave(2 * batch)
         # Draw every world before a randomized history pattern can consume RNG.
         worlds = [pulse.generate(shape, batch, tape_steps, device) for shape in shapes]
-        rows = torch.stack([_measure(net, env, history, horizon, pattern, joint) for env in worlds]).cpu()
+        rows = torch.stack([_measure(net, env, history, horizon, pattern, joint, query_ticks) for env in worlds]).cpu()
 
     families = defaultdict(list)
     for shape, row in zip(shapes, rows, strict=True):
@@ -180,6 +181,7 @@ def evaluate(
             "batch": batch,
             "history": history,
             "horizon": horizon,
+            **({"query_ticks": query_ticks} if query_ticks != 1 else {}),
             "tape_steps": tape_steps,
             "pattern": pattern,
             "shapes": [{"family": s.family, "sensors": int(s.sensors), "motors": int(s.motors)} for s in shapes],

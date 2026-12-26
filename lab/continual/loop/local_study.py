@@ -110,6 +110,8 @@ class Study:
     # Zero preserves the original one-step goal training and original random stream.
     # A positive setting reserves the same extra draws for every comparison.
     refresh_horizon: int = 0
+    # Durations share the same targets, forecast readout and all trainable weights.
+    held_ticks: tuple[int, ...] = ()
     pattern: str = "white"
     pre_rate: float = 0.003
     goal_rate: float = 0.003
@@ -138,6 +140,11 @@ class Study:
             raise ValueError("Provide a seed and at least one update")
         if self.batch < 2 or self.width < 1 or self.steps < 4 or not 1 <= self.stride <= self.steps:
             raise ValueError("Invalid training shape or query interval")
+        if self.held_ticks:
+            if pulse._hold_limit(self.held_ticks, self.horizon) > self.tape_extra + 1 or self.refresh_horizon > 1:
+                raise ValueError("Reserve the entire held interval for both stages and choose a single duration scheme")
+        elif not isinstance(self.held_ticks, tuple):
+            raise ValueError("Provide a tuple of held durations")
         if type(self.refresh_horizon) is not int or not 0 <= self.refresh_horizon <= self.tape_extra + 1:
             raise ValueError("Reserve enough steps for the refresh horizon")
         if not 1 <= self.horizon <= self.tape_extra + 1:
@@ -150,6 +157,8 @@ class Study:
     @classmethod
     def from_dict(cls, data):
         data = dict(data)
+        if "held_ticks" in data:
+            data["held_ticks"] = tuple(data["held_ticks"])
         for k in ("shapes", "goal_shapes"):
             if k in data:
                 data[k] = tuple(Shape(**s) for s in data[k])
@@ -202,7 +211,7 @@ class Update:
 
         def backward():
             models.zero_grad(set_to_none=False)
-            length = study.steps + (study.tape_extra if physics or study.refresh_horizon else 0)
+            length = study.steps + (study.tape_extra if physics or study.refresh_horizon or study.held_ticks else 0)
             source = training_world(study, shape, length, device)
             if physics:
                 loss, stats = pulse.pretrain(
@@ -214,6 +223,7 @@ class Update:
                     stride=study.stride,
                     pattern=study.pattern,
                     twins=study.event != "none",
+                    held_ticks=study.held_ticks,
                 )
             else:
                 loss, stats = pulse.control(
@@ -223,6 +233,7 @@ class Update:
                     steps=study.steps,
                     bound=study.bound,
                     refresh_horizon=study.refresh_horizon or 1,
+                    held_ticks=study.held_ticks,
                 )
             loss.backward()
             return stats
@@ -412,6 +423,7 @@ def main():
     parser.add_argument("--initial", type=Path)
     parser.add_argument("--panel", choices=PANELS)
     parser.add_argument("--event", choices=EVENTS)
+    parser.add_argument("--held-ticks", type=int, nargs="+")
     parser.add_argument("--factored", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--shapes", choices=FAMILIES, nargs="+")
     parser.add_argument("--goal-shapes", choices=FAMILIES, nargs="+")
@@ -441,6 +453,8 @@ def main():
         defaults = data.get("study", data)
     cfg = Study.from_dict(defaults)
     overrides = {k: v for k, v in vars(args).items() if v is not None and k in vars(cfg)}
+    if args.held_ticks:
+        overrides["held_ticks"] = tuple(args.held_ticks)
     if args.panel:
         overrides["lessons"] = PANELS[args.panel]
     for key in ("shapes", "goal_shapes"):

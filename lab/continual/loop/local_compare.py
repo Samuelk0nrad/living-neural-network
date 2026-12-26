@@ -20,7 +20,7 @@ def measure(folder, *, seed, batch=48, steps=96, history=16, device="cpu", raw=F
         net, cfg = local_study.load(folder, stage, device)
         out[stage] = {}
         # A fixed-length tape keeps the same histories, actions, and world across test horizons.
-        for horizon in sorted({1, cfg.horizon, cfg.refresh_horizon or 1}):
+        for horizon in sorted({1, cfg.horizon, cfg.refresh_horizon or 1, *cfg.held_ticks}):
             out[stage][f"pulse{horizon}"] = pulse_eval.evaluate(
                 net,
                 cfg.lessons,
@@ -29,7 +29,8 @@ def measure(folder, *, seed, batch=48, steps=96, history=16, device="cpu", raw=F
                 history=history,
                 seed=seed,
                 horizon=horizon,
-                tape_steps=history + max(8, cfg.horizon, cfg.refresh_horizon),
+                tape_steps=history + max(8, cfg.horizon, cfg.refresh_horizon, *cfg.held_ticks),
+                query_ticks=horizon if cfg.held_ticks else 1,
             )
         if stage == "control":
             out[stage]["act"] = pulse_control.evaluate(

@@ -25,6 +25,8 @@ def measure(folder, kind, *, seed, batch=16, batches=6, parent=None, stage="cont
     net, cfg = local_study.load(folder, stage, "cpu")
     manifest = json.loads((folder / "manifest.json").read_text())
     lessons = cfg.lessons
+    if parent is not None and cfg.held_ticks:
+        raise ValueError("Score a fixed parent separately from duration-conditioned forecasts")
     sources = {x.name: manifest["files"][f"{stage}-{x.name}.npz"] for x in lessons}
     if parent is not None:
         if manifest["parent"] is None or any(x.name == "parent" for x in lessons):
@@ -54,6 +56,7 @@ def measure(folder, kind, *, seed, batch=16, batches=6, parent=None, stage="cont
                 batch=batch,
                 batches=batches,
                 horizon=horizon,
+                query_ticks=horizon if cfg.held_ticks else 1,
             )
             for i, shape in enumerate(DISPLACEMENT)
         }

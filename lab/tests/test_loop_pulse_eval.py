@@ -131,7 +131,8 @@ class PulseEvaluation(TestCase):
         events = []
         query, consequence = pulse.shared_queries, pulse.consequence
 
-        def ask(net, h, x, r, noise, price, high, low, joint):
+        def ask(net, h, x, r, noise, price, high, low, joint, *, held_ticks=1):
+            self.assertEqual(held_ticks, 1)
             self.assertFalse(torch.is_grad_enabled())
             self.assertTrue(torch.equal(high, -low))
             for v in (x, r, noise, price, high):

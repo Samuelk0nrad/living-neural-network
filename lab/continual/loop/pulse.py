@@ -4,6 +4,7 @@ The extra axis in Packed is an experiment axis only. Each row has its own weight
 All rows see the same exogenous draws. Only actual packets advance a body's memory.
 """
 
+import math
 from copy import copy
 from dataclasses import dataclass
 
@@ -220,8 +221,6 @@ class Lesson:
     packet: float = 0.0
 
     def __post_init__(self):
-        import math
-
         if not self.name or not self.name.replace("_", "").isalnum():
             raise ValueError("Provide a short experiment name")
         if not (0 <= self.twin <= 1 and 0 <= self.relative <= 1 and 0 <= self.late <= 1):
@@ -250,8 +249,12 @@ def grouped(x, groups):
     return x.reshape(groups, -1).mean(1)
 
 
-def shared_queries(net, state, x, reward, noise, price, a, b, joint, *, read_only=None):
+def shared_queries(net, state, x, reward, noise, price, a, b, joint, *, read_only=None, held_ticks=1):
     """Two private calls have the same past. Their states never reach the actuator."""
+    if type(held_ticks) is not int or held_ticks < 1:
+        raise ValueError("A private hold requires a positive integer number of ticks")
+    if held_ticks != 1 and net.time_feature:
+        raise ValueError("Nonzero private codes would change the zero-time marker")
     g = net.groups
 
     def pair(u, v):
@@ -265,7 +268,8 @@ def shared_queries(net, state, x, reward, noise, price, a, b, joint, *, read_onl
         torch.zeros_like(q),
         pair(a, b),
         pair(noise, noise),
-        torch.zeros_like(q),
+        # Real elapsed time is positive. Preserve zero for the ordinary private call.
+        torch.zeros_like(q) if held_ticks == 1 else torch.full_like(q, -0.25 * math.log2(held_ticks)),
         pair(price, price),
     )
     temp, y = net(pair(state, state), *packet)
@@ -359,10 +363,44 @@ class LessonBatch:
         return both + self.effect * (motion + self.feedback * gain), first, motion, gain
 
 
-def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white", twins=False):
+def _hold_limit(held_ticks, horizon):
+    if not isinstance(held_ticks, tuple) or any(type(k) is not int or k < 1 for k in held_ticks):
+        raise ValueError("Use a tuple of positive integer hold durations")
+    if held_ticks and (horizon != 1 or tuple(sorted(set(held_ticks))) != held_ticks):
+        raise ValueError("Choose either a fixed horizon or increasing private hold durations")
+    return held_ticks[-1] if held_ticks else horizon
+
+
+def _held_terms(net, spec, memory, inputs, env, world, t, a, b, ticks, *, repeats=1, read_only=None):
+    """Same history and alternatives at every duration. Equal weight per duration."""
+    x, reward = inputs[:2]
+    pair = copies(a, repeats), copies(b, repeats)
+    queries = [
+        shared_queries(net, memory, *inputs, *pair, spec.joint, read_only=read_only, held_ticks=k) for k in ticks
+    ]
+
+    @torch.no_grad()
+    def outcomes(command):
+        state = world
+        labels = []
+        for k in range(1, ticks[-1] + 1):
+            state, result = env.step(state, command, t + k - 1)
+            if k in ticks:
+                labels.append((copies(env.observe(state, t + k), repeats), copies(result, repeats)))
+        return labels
+
+    terms = [
+        torch.stack(spec.terms(pred, (left, right), x, reward), 1)
+        for pred, left, right in zip(queries, outcomes(a), outcomes(b), strict=True)
+    ]
+    return torch.stack(terms).mean(0)
+
+
+def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white", twins=False, held_ticks=()):
     """Read an open-loop life. At intervals ask two questions about the same physical state."""
     spec.check(net, source)
-    if steps < stride or stride < 1 or horizon < 1 or steps + horizon - 1 > len(source.commands):
+    limit = _hold_limit(held_ticks, horizon)
+    if steps < stride or stride < 1 or horizon < 1 or steps + limit - 1 > len(source.commands):
         raise ValueError("A full history and space for every query are required")
     g = spec.g
     actions = signals(source.commands, pattern)
@@ -396,13 +434,15 @@ def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white", 
         u = actions[t]
         if (t + 1) % stride == 0:
             b = alternate[t]
-            pred = shared_queries(
-                net, h, packet[0], packet[2], packet[5], packet[-1], copies(u, g), copies(b, g), spec.joint
-            )
-            targets = tuple(
-                tuple(copies(v, g) for v in consequence(source, world, branch, t, horizon)) for branch in (u, b)
-            )
-            logs.append(torch.stack(spec.terms(pred, targets, packet[0], packet[2]), 1))
+            inputs = packet[0], packet[2], packet[5], packet[-1]
+            if held_ticks:
+                logs.append(_held_terms(net, spec, h, inputs, source, world, t, u, b, held_ticks, repeats=g))
+            else:
+                pred = shared_queries(net, h, *inputs, copies(u, g), copies(b, g), spec.joint)
+                targets = tuple(
+                    tuple(copies(v, g) for v in consequence(source, world, branch, t, horizon)) for branch in (u, b)
+                )
+                logs.append(torch.stack(spec.terms(pred, targets, packet[0], packet[2]), 1))
         last_x, last_r = x, reward
         world, next_r = source.step(world, u, t)
         x, reward = source.observe(world, t + 1), source.feedback(next_r, t + 1)
@@ -425,11 +465,14 @@ def _packet_change(packets, active, groups):
     return cost.sum((0, 2)) / count.clamp_min(1)
 
 
-def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1):
+def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_ticks=()):
     """Fixed-rate goal practice with the same anonymous packets as the 40 ms controller."""
     spec.check(net, source)
-    if type(refresh_horizon) is not int or refresh_horizon < 1 or steps + refresh_horizon - 1 > len(source.commands):
+    longest = _hold_limit(held_ticks, refresh_horizon)
+    if type(refresh_horizon) is not int or refresh_horizon < 1 or steps + longest - 1 > len(source.commands):
         raise ValueError("The training tape must cover the last held-command question")
+    if held_ticks and (not spec.rehearse or steps < 4):
+        raise ValueError("Private holds require active refresh and at least four steps")
     g = spec.g
     env = replicate(source, g)
     world = env.start()
@@ -472,18 +515,23 @@ def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1):
             memory, _ = net(memory, *detached)
             if (t + 1) % 4 == 0:
                 a, b = command.detach(), env.commands[t]
-                pred = shared_queries(
-                    net, memory, detached[0], detached[2], noise, fee, a, b, spec.joint, read_only=spec.detached
-                )
-                # Only one command enters the live trajectory. Both held-command
-                # labels come from the same pre-action state and cannot backpropagate.
-                left = (
-                    (observation.detach(), result.detach())
-                    if refresh_horizon == 1
-                    else consequence(env, world, a, t, refresh_horizon)
-                )
-                truth = left, consequence(env, world, b, t, refresh_horizon)
-                auxiliary.append(spec.terms(pred, truth, detached[0], detached[2])[0])
+                inputs = detached[0], detached[2], noise, fee
+                if held_ticks:
+                    terms = _held_terms(
+                        net, spec, memory, inputs, env, world, t, a, b, held_ticks, read_only=spec.detached
+                    )
+                    auxiliary.append(terms[:, 0])
+                else:
+                    pred = shared_queries(net, memory, *inputs, a, b, spec.joint, read_only=spec.detached)
+                    # Only one command enters the live trajectory. Both held-command
+                    # labels come from the same pre-action state and cannot backpropagate.
+                    left = (
+                        (observation.detach(), result.detach())
+                        if refresh_horizon == 1
+                        else consequence(env, world, a, t, refresh_horizon)
+                    )
+                    truth = left, consequence(env, world, b, t, refresh_horizon)
+                    auxiliary.append(spec.terms(pred, truth, detached[0], detached[2])[0])
         last_x, last_r, u = x, r, command
         x, r, world = observation, env.feedback(result, t + 1), nxt
         outcomes.append(grouped(result, g))

@@ -117,6 +117,12 @@ def _study(manifest):
         "physical change",
     )
     refresh = cfg.get("refresh_horizon", 0)
+    ticks = cfg.get("held_ticks", [])
+    _require(
+        isinstance(ticks, list) and all(_integer(t, 1) for t in ticks) and ticks == sorted(set(ticks)), "durations"
+    )
+    if ticks:
+        _require(ticks[-1] <= cfg["tape_extra"] + 1 and cfg["horizon"] == 1 and refresh in (0, 1), "duration limits")
     _require(_integer(refresh) and refresh <= cfg["tape_extra"] + 1, "refresh horizon")
     _require(cfg["horizon"] <= cfg["tape_extra"] + 1 and cfg["stride"] <= cfg["steps"], "training horizon or stride")
     _require(cfg["pattern"] in ("white", "balanced", "mixed", "smooth", "hold", "renew"), "training pattern")
@@ -351,7 +357,8 @@ def _validate(doc, folder=None):
     _require(_integer(seed) and _integer(batch, 1) and _integer(steps, 4) and _integer(history), "evaluation settings")
     _require(replay["raw"] is True and re.fullmatch(r"cpu|cuda(:[0-9]+)?", replay["device"]), "replay device or raw")
     common = {"device": replay["device"], "dtype": "torch.float32", "batch": batch, "shapes": SHAPES}
-    horizons = (1, report["study"]["horizon"], report["study"].get("refresh_horizon") or 1)
+    ticks = report["study"].get("held_ticks", [])
+    horizons = (1, report["study"]["horizon"], report["study"].get("refresh_horizon") or 1, *ticks)
     longest = max(horizons)
     targets = {h: {} for h in horizons}
     for stage in stages:
@@ -371,6 +378,8 @@ def _validate(doc, folder=None):
                 tape_steps=history + max(8, longest),
                 permuted="roll whole final hidden states by one life within each lesson" if batch > 1 else None,
             )
+            if ticks and horizon != 1:
+                settings["query_ticks"] = horizon
             _require(_original(pulse["protocol"]) == _original(settings), "pulse protocol")
             _pulse(pulse, readout, batch, paired)
         if stage == "control":
