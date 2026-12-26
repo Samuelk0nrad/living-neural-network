@@ -26,6 +26,22 @@ We also continued the narrow model on alternating widths for the same 4,096 upda
 
 The starting model held 57 of 106 arm targets through the last second. The narrow continuation held one. The alternating model held [one of 106](arm-mixed.md). Its other three training variants held zero to two. The improvement across sensor counts on the same simulated vehicle did not carry over to reaching. Including other bodies from the start in `course-broad-a-rattle` preserved 49 holds but cleared only seven narrow flights. These mixes devote fewer updates to flying the 3D craft. Check both retention and exposure before attributing the tradeoff to a capacity limit.
 
+## Can the same weights recover a previous skill?
+
+After the alternating course, we continued training `follow-mixed-a-practice` for 6,144 updates. Each cycle includes four windows apiece of narrow 3D flight, wide 3D flight and planar flight, then two windows with a three-joint arm. Each update uses 16 lives. Four rows share the world draws. They differ in whether they receive just reward, additional practice predicting physical effects, a penalty for changing the command, or a weak temporary teaching signal on the 3D flights.
+
+| Training | Arm holds out of 106 | Clear out of 96 at 12 / 38 sensors | Strict hold at 12 / 38 |
+|---|---:|---:|---:|
+| Start of continuation | 1 | 92 / 92 | 24 / 21 |
+| Reward alone | 40 | 87 / 90 | 20 / 20 |
+| Also predict effects | 25 | 84 / 82 | 23 / 19 |
+| Penalize command changes | 32 | 88 / 93 | 19 / 18 |
+| Temporary teaching | 28 | 91 / 94 | 15 / 16 |
+
+The reward-only continuation came closest to the earlier planar parent's 57 arm holds. It touched as many targets as that parent, 65, yet [held 17 fewer](arm-retain.md). Their mean reach rewards differed by only 0.002. Average distance can hide a failure to stay at a target. Replacing the reward-only model's four flight commands by their average left five and four flights clear. Independent motor outputs mattered.
+
+A different control trained at 12 readings for 12,288 updates. Its reward-only row cleared 91 narrow flights and just two wide flights, with five arm holds. The experiments differ in starting weights and schedule. They show which skills coexist in the measured checkpoints. They cannot isolate the effect of adding arm practice or establish a training law with a single fit.
+
 ## Hidden changes
 
 Take the same `course-flight-a-rattle` weights. Train two more models for 3,072 updates each, using reward alone with the same seed and schedule. Give one model occasional hidden motor reversals. The second experiences matched steady practice. The test copies a flight at three seconds and changes zero, one or two motor signs. A command already in the queue is delivered unchanged. All counts below include starts that failed before the fork.
@@ -38,6 +54,14 @@ Take the same `course-flight-a-rattle` weights. Train two more models for 3,072 
 Of the 90 launches where both controllers reached the switch, 40 versus zero survived one reversal. Of the 95 that reached it under reversal training, 18 were continuously stable for the last second. The same weights held one arm target. Resisting a change and identifying the changed motor are different abilities. This test alone cannot distinguish them.
 
 A further experiment uses a frozen copy of the starting controller during training. It sees the student's history with previous commands expressed in the original motor coordinates. The training loss compares that copy's command with the student's transmitted command. Both receive the same sensor data. The simulator supplies the mapping only to the loss and reference history. We exclude stopped periods and the first two decisions after the change, when the visible histories may still agree exactly but labels differ. An optional extra weight applies to the next twelve decisions. The references and mappings are absent when the student flies.
+
+### Matched practice from a stronger narrow pilot
+
+Starting from `follow-slim-a-fade`, we repeated the steady and reversal comparison. Both used the same 3,072 updates, 24 lives per update, four windows per visit and training seed 2474000. The plain row received reward only during this phase. All 96 steady-trained starts reached the change, then all 96 made contact after a single reversal. Of 93 reversal-trained starts that reached the switch, 66 avoided contact through the next five seconds. The other three starts had already failed. Forty held for at least one continuous second starting at least one second after the switch. Among 70 starts that had a full hold before the switch and lost it, 35 regained it before contact.
+
+Adding the training copy throughout, emphasizing early recovery, or combining both yielded 51, 32 and 38 clear flights out of 96 after a single reversal. None improved on reward alone. Two simultaneous reversals still left only 15 of 96 starts clear for the reward-only row. These weights also cleared only one of 96 unmodified 38-reading flights. This is a narrow adaptation result.
+
+See [the memory intervention](history-switch.md) and [the wrong-wire test](wire-specificity.md) for what memory contributes in a separate pair of controllers.
 
 ## Reproduction
 

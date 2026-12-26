@@ -20,10 +20,13 @@ LAUNCHES = {
     "more-course": ("course-broad-a", "teachsize-visible-a", "teachtime-double-a", "course-alone-a"),
     "follow-mixed": ("follow-mixed-a",),
     "follow-slim": ("follow-slim-a",),
+    "course-retain": ("return-many-a", "longer-flight-a", "copy-flip-a", "copy-steady-a"),
     "event-first": ("event-reverse-a", "event-steady-a", "course-restart-a"),
 }
 CHANGES = {
     "sudden-base": ("course-flight-a", "course-twin-a"),
+    "sudden-copy": ("copy-flip-a",),
+    "sudden-copy-steady": ("copy-steady-a",),
     "sudden-first": ("event-reverse-a",),
     "sudden-steady": ("event-steady-a",),
 }
