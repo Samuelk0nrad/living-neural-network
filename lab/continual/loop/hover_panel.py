@@ -31,6 +31,30 @@ STARTS = tuple(
 PANELS = {
     "hover-a-26": ((*REFERENCES, PARENT, *STARTS), "174f3908ca73cf2bad0fa9abe2ee6a1fb12212cbb0684d3c5c08cb0d292cd771"),
     "hover-capacity-26": ((*REFERENCES, *CAPACITY), "a71ccd44081363c88c969eb23dc5a3fb53f625ef94f3ef5d753acb8a078cfab9"),
+    "hover-station-26": (
+        (
+            *REFERENCES,
+            PARENT,
+            *tuple(
+                f"station-{shape}-a-{lesson}"
+                for shape in ("warm", "varied", "shared")
+                for lesson in ("reward", "soft", "packet", "both")
+            ),
+        ),
+        "73fae11f5c4c32d912e56579ea2b46f3f5a51db45885da44fd6eeb87952249b9",
+    ),
+    "hover-cold-26": (
+        (
+            *REFERENCES,
+            PARENT,
+            *tuple(
+                f"cold-{shape}-a-{lesson}"
+                for shape in ("plain", "varied", "mixed")
+                for lesson in ("reward", "soft", "packet", "both")
+            ),
+        ),
+        "739b96aa2d7b2bc464b42c4f1bece47e480651e013d2b0eecfff0a8b1c24eea3",
+    ),
 }
 ERRORS = tuple(
     f"pre_{agg}_{field}" for field in ("xy_m", "abs_z_m", "speed_mps", "tilt_deg") for agg in ("mean", "peak")

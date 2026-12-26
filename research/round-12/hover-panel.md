@@ -1,8 +1,8 @@
 # Can the public 3D quad hold its launch point?
 
-**Learned controllers held hover from 1 to 20 seconds in 0/2,816 visits.** The privileged expert held hover in 64/64. The 44 learned checkpoints stayed clear through five seconds in 1/2,816 visits and through 20 seconds in 0/2,816.
+**Learned controllers held hover from 1 to 20 seconds in 0/4,352 visits.** The privileged expert held hover in 64/64. The 68 learned checkpoints stayed clear through five seconds in 4/4,352 visits and through 20 seconds in 0/4,352.
 
-First-second reward averaged 0.917 for the learned controllers. Only 32 visits reached a one-second stable streak. The longest streak lasted 2.62 seconds. Neutral commands alone scored 0.972 in the first second.
+First-second reward averaged 0.935 for the learned controllers. Only 43 visits reached a one-second stable streak. The longest streak lasted 2.62 seconds. Neutral commands alone scored 0.972 in the first second.
 
 Each controller used the same 32 starts (2330000–2330031) at both motor delays. Overlapping panels count once. These development screens reuse starts and training parents. The counts describe visits and cannot establish generalization.
 
@@ -66,6 +66,40 @@ Each row covers 64 visits. Clear means no contact. First gives mean seconds to c
 | longer-1247-physics | 0.917 | -0.274 | 1.94 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
 | longer-1247-goals | 0.766 | -0.450 | 1.29 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
 | longer-1247-online | 0.954 | -0.330 | 2.06 | 0 | 0 | 1 | 0 | 0 | 0 | 0.084% |
+
+## [hover-station-26](hover-panel/hover-station-26.json.gz)
+
+| Controller | Reward 1 s | Reward 20 s | First (s) | Clear 5 s | Clear 20 s | Streak ≥1 s | Streak ≥5 s | Hold to 5 s | Hold to 20 s | Score |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| station-warm-a-reward | 0.972 | -0.100 | 2.06 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| station-warm-a-soft | 0.972 | -0.035 | 2.01 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| station-warm-a-packet | 0.972 | -0.024 | 2.00 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| station-warm-a-both | 0.972 | -0.141 | 2.00 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| station-varied-a-reward | 0.957 | -0.362 | 1.84 | 0 | 0 | 4 | 0 | 0 | 0 | 0.097% |
+| station-varied-a-soft | 0.970 | -0.221 | 2.03 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| station-varied-a-packet | 0.972 | -0.264 | 2.08 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| station-varied-a-both | 0.971 | -0.205 | 2.01 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| station-shared-a-reward | 0.946 | -0.296 | 1.93 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| station-shared-a-soft | 0.969 | -0.255 | 2.18 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| station-shared-a-packet | 0.971 | -0.214 | 2.04 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| station-shared-a-both | 0.960 | -0.323 | 1.98 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+
+## [hover-cold-26](hover-panel/hover-cold-26.json.gz)
+
+| Controller | Reward 1 s | Reward 20 s | First (s) | Clear 5 s | Clear 20 s | Streak ≥1 s | Streak ≥5 s | Hold to 5 s | Hold to 20 s | Score |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| cold-plain-a-reward | 0.971 | -0.248 | 1.86 | 0 | 0 | 3 | 0 | 0 | 0 | 0.434% |
+| cold-plain-a-soft | 0.964 | -0.247 | 2.38 | 0 | 0 | 0 | 0 | 0 | 0 | 0.107% |
+| cold-plain-a-packet | 0.972 | -0.081 | 2.02 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| cold-plain-a-both | 0.972 | -0.065 | 2.02 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| cold-varied-a-reward | 0.969 | -0.221 | 2.17 | 3 | 0 | 4 | 0 | 0 | 0 | 0.706% |
+| cold-varied-a-soft | 0.967 | -0.234 | 2.16 | 0 | 0 | 0 | 0 | 0 | 0 | 0.281% |
+| cold-varied-a-packet | 0.972 | 0.078 | 2.00 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| cold-varied-a-both | 0.972 | 0.005 | 2.00 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| cold-mixed-a-reward | 0.970 | -0.273 | 2.04 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| cold-mixed-a-soft | 0.972 | -0.242 | 2.08 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| cold-mixed-a-packet | 0.971 | -0.206 | 2.04 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| cold-mixed-a-both | 0.970 | -0.284 | 2.01 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
 
 ## Reproduction
 
