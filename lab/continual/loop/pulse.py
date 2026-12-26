@@ -276,7 +276,14 @@ class Lesson:
             raise ValueError("Command jitter must be in [0,1]")
         if any(type(x) not in (float, int) for x in (self.imitate, self.recovery)):
             raise ValueError("Command imitation weights must be numbers")
-        if type(self.replay) not in (int, float) or self.replay_source not in ("better", "recent", "older", "either"):
+        if type(self.replay) not in (int, float) or self.replay_source not in (
+            "better",
+            "recent",
+            "older",
+            "either",
+            "shifted",
+            "pooled",
+        ):
             raise ValueError("Invalid history replay setting")
         if not isinstance(self.read_only, bool) or self.read_only and self.refresh <= 0:
             raise ValueError("The readout control requires an auxiliary learning signal")

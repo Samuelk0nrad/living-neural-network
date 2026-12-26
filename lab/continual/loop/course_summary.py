@@ -20,6 +20,7 @@ LAUNCHES = {
     "more-course": ("course-broad-a", "teachsize-visible-a", "teachtime-double-a", "course-alone-a"),
     "follow-mixed": ("follow-mixed-a",),
     "follow-slim": ("follow-slim-a",),
+    "course-replay": ("replay-main-a", "copy-swap-a"),
     "course-retain": ("return-many-a", "longer-flight-a", "copy-flip-a", "copy-steady-a"),
     "event-first": ("event-reverse-a", "event-steady-a", "course-restart-a"),
 }

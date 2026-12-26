@@ -57,6 +57,19 @@ class PracticeReplay(unittest.TestCase):
         with self.assertRaises(ValueError):
             data.sources("typical")
 
+    def test_matched_source_counts_and_pooled_winner(self):
+        data = practice_replay.Examples(
+            torch.zeros(2, 8, 2, 1), torch.tensor([[2, 1, 8, 3, 0, 0, 0, 3], [3, 0, 2, 1, 1, 1, 1, 3]])
+        )
+        self.assertEqual(data.sources("better").tolist(), [1, 0, 0, 0, 1, 1, 1, 1])
+        self.assertEqual(data.sources("shifted", 4).tolist(), [0, 1, 0, 0, 1, 1, 1, 1])
+        self.assertEqual(data.sources("pooled").tolist(), [0] * 8)
+        self.assertEqual(replace(data, returns=data.returns.flip(0)).sources("pooled").tolist(), [1] * 8)
+        self.assertEqual(replace(data, returns=data.returns * 0).sources("pooled").tolist(), [0, 1] * 4)
+        for size in (None, 1, 5, True):
+            with self.assertRaises(ValueError):
+                data.sources("shifted", size)
+
     def test_recorded_history_matches_each_command_and_has_no_gradient(self):
         for shape in (
             self.cfg.shapes[0],

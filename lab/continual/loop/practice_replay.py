@@ -20,13 +20,23 @@ class Examples:
     tape: torch.Tensor
     returns: torch.Tensor
 
-    def sources(self, selection):
+    def sources(self, selection, batch=None):
         count = self.returns.shape[1]
         alternate = torch.arange(count, device=self.tape.device) % 2
         if selection == "either":
             return alternate
-        if selection == "better":
-            return torch.where(self.returns[0] == self.returns[1], alternate, self.returns.argmax(0))
+        if selection in ("better", "shifted"):
+            best = torch.where(self.returns[0] == self.returns[1], alternate, self.returns.argmax(0))
+            if selection == "better":
+                return best
+            if type(batch) is not int or batch < 2 or count % batch:
+                raise ValueError("A shifted comparison requires whole batches of at least two visits")
+            # Move only the choice of snapshot, never a packet or its action.
+            # Each update consumes exactly the same number of visits per source.
+            return best.view(-1, batch).roll(1, 1).flatten()
+        if selection == "pooled":
+            scores = self.returns.double().sum(dim=1)
+            return torch.where(scores[0] == scores[1], alternate, scores.argmax().expand_as(alternate))
         if selection == "older":
             return torch.zeros_like(alternate)
         if selection == "recent":
@@ -97,7 +107,7 @@ class Replay:
         self.count = data.tape.shape[1]
         if self.count % self.batch or data.tape.shape[2] != windows * self.steps:
             raise ValueError("Need whole replay batches and windows")
-        self.sources = torch.stack([data.sources(lesson.replay_source) for lesson in cfg.lessons])
+        self.sources = torch.stack([data.sources(lesson.replay_source, self.batch) for lesson in cfg.lessons])
         self.weight = data.tape.new_tensor([lesson.replay for lesson in cfg.lessons])
         self.tape = data.tape.flatten(0, 1).unflatten(1, (windows, self.steps)).flatten(0, 1)
         self.carry = data.tape.new_zeros(self.batch * models.groups, self.sensors, self.motors, models.width)

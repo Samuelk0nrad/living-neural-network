@@ -28,3 +28,22 @@ The last comparison changes both visit quality and the fraction drawn from each 
 ## Checks before scoring
 
 An independent review identified two problems with the first receipt format. Two different return assignments could have the same digest, and a short schedule could end halfway through a chosen visit. The current validator recomputes the selection using the individual returns and rejects a cut visit. CPU tests check the timing of the previous command, behavior on both sensor widths, zero-weight equality to ordinary practice, replay boundaries, absence of teacher gradients and archive checks. A 28-update CUDA run exercised the full four-shape cycle twice before the longer comparison. These checks cover implementation, not policy quality.
+
+## First measured comparison
+
+Results from one starting model and one set of practice draws, seed 2485000. Each flight column has 96 generated launches per width, in the order 12 / 38. Strict hover requires all 950 eligible samples. The arm column has 53 targets in two joint layouts. See [all flights](course-results.md) and [arm results](arm-replay.md).
+
+| Training | Clear at 20 s | Strict hover | Stable seconds after 1 s | Arm holds |
+|---|---:|---:|---:|---:|
+| Reward alone | 86 / 88 | 8 / 11 | 14.28 / 14.51 | 25 |
+| Earlier visits | 57 / 43 | 10 / 2 | 10.17 / 8.36 | 32 |
+| Alternating sources | 73 / 61 | 20 / 5 | 12.76 / 10.52 | 23 |
+| Higher return on that visit | 87 / 84 | 21 / 23 | 14.88 / 13.84 | 38 |
+
+Choosing by return improved strict holds on both widths. More of the 38-reading flights made contact, and mean stable time there fell. The [longer reward-only continuation](practice.md) reached 40 arm holds under a different training budget. The earlier parent held 57. No result here demonstrates full retention.
+
+## Which visits mattered?
+
+The higher-return rule picked the older policy for four of 512 visits at each 3D width, 424 of 512 planar visits and 473 of 512 arm visits. The two older 3D demonstration sets averaged negative reward. On this data, choosing by return nearly selected one checkpoint per shape. It leaves open whether the pairing between start and source helped.
+
+The next comparison shares the same earlier and recent checkpoints. Move the winning **source choice** one start forward within each batch. Use the demonstration from that source on the recipient's own start. This preserves the visit counts from each checkpoint in every update while breaking the choice for individual starts. A second control picks whichever checkpoint has higher total return on all recorded starts of the current shape. It alternates on exact ties. Compare both against reward only and the individual winner. Seeds 2485000, 2486000 and 2487000 vary practice and recording draws. The first is a repeat of two earlier rows. All three share the same starting weights. Keep the four-shape order, exposure, update count and deployment unchanged.

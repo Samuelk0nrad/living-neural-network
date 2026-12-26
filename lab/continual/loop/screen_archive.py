@@ -147,7 +147,7 @@ def _replay(manifest, cfg):
         _require(
             _number(weight)
             and weight >= 0
-            and lesson.get("replay_source", "better") in ("better", "older", "recent", "either"),
+            and lesson.get("replay_source", "better") in ("better", "older", "recent", "either", "shifted", "pooled"),
             "history replay lesson",
         )
     if not count:
