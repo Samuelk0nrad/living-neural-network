@@ -52,6 +52,7 @@ from . import (
     frozen_probe,
     gradient_share,
     history_probe,
+    hover_panel,
     installed,
     interference,
     joint,
@@ -78,6 +79,8 @@ from . import (
     pretraining,
     private_timing,
     purposes,
+    reach_probe,
+    reach_switch,
     recovery_results,
     refinement_results,
     refit,
@@ -143,6 +146,12 @@ def manifest():
     identities.update(pretrain_scale.validate())
     identities.update(pretrain_probe.validate())
     identities.update(pair_probe.validate())
+    hover_panel.validate()
+    for name in hover_panel.PANELS:
+        path = hover_panel.RECORDS / f"{name}.json.gz"
+        identities[str(path.relative_to(cohort.FOLDER))] = archive.digest(path)
+    identities.update(reach_switch.validate())
+    identities.update(reach_probe.validate())
     identities.update(frozen_probe.validate())
     for file in sorted((cohort.FOLDER / "local-study").rglob("*")):
         if file.is_file():
@@ -924,6 +933,9 @@ def publish(*, check):
     r["pretrain_scale"] = pretrain_scale_results.summary()
     r["pretrain_probe"] = pretrain_probe.summary()
     r["pair_probe"] = pair_probe.summary()
+    r["hover_panel"] = hover_panel.summary()
+    r["reach_switch"] = reach_switch.summary()
+    r["reach_probe"] = reach_probe.summary()
     r["frozen_probe"] = frozen_probe.summary()
     r["screens"] = screen_results.summary()
     r["cadence"] = cadence.summary()
@@ -1014,6 +1026,9 @@ def publish(*, check):
         ("pretrain-probe.md", pretrain_probe.results(r["pretrain_probe"])),
         ("local-screens.md", screen_results.results(r["screens"])),
         ("pair-probe.md", pair_probe.results(r["pair_probe"])),
+        ("hover-panel.md", hover_panel.results(r["hover_panel"])),
+        ("reach-switch.md", reach_switch.results(r["reach_switch"])),
+        ("reach-probe.md", reach_probe.results(r["reach_probe"])),
         ("frozen-probe.md", frozen_probe.results(r["frozen_probe"])),
         ("cadence.md", cadence.results(r["cadence"])),
         ("refit.md", refit.results(r["refit"])),
