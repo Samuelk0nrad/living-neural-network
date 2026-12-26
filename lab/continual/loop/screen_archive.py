@@ -191,6 +191,14 @@ def _study(manifest):
         _require(all(isinstance(lesson[k], bool) for k in ("couple", "exchange")), "lesson controls")
         for key in ("scale", "twin", "effect", "relative", "feedback", "power", "smooth", "late", "refresh"):
             _require(_number(lesson[key]) and lesson[key] >= 0, f"lesson {key}")
+        for key in ("imitate", "recovery"):
+            weight = lesson.get(key, 0)
+            _require(_number(weight) and weight >= 0, f"lesson {key}")
+            if weight:
+                _require(
+                    event in ("motor-steady", "motor-reverse", "motor-swap") and not any(extras) and cfg["goals"],
+                    "command copying requires paired reversible motor coordinates",
+                )
         _require(max(lesson[k] for k in ("twin", "relative", "late")) <= 1, "lesson mixture")
         probe = lesson.get("read_only", False)
         compression = lesson.get("compress", 0)

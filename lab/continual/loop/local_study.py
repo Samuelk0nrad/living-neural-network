@@ -167,6 +167,12 @@ class Study:
             raise ValueError("Provide physical training shapes and unique lesson names")
         if self.event not in EVENTS or (self.event != "none" and self.batch % 2):
             raise ValueError("Choose a known hidden change with an even number of lives for matched twins")
+        if any(lesson.imitate or lesson.recovery for lesson in self.lessons) and (
+            self.event not in {"motor-reverse", "motor-swap", "motor-steady"}
+            or not self.goals
+            or any(self.extra_readings)
+        ):
+            raise ValueError("Command copying needs paired motor remapping and an unchanged sensor interface")
         if any(type(x) is not int or x < 0 for x in (self.ramp, self.schedule)):
             raise ValueError("Invalid goal learning schedule")
         if self.schedule and not 0 < self.goals <= self.schedule:
@@ -258,7 +264,9 @@ def training_world(study, shape, length, device, *, windows=1):
 class Update:
     """Capture only the world, recurrent history, learning objective, and backward pass."""
 
-    def __init__(self, models, study, spec, shape, physics, graph, *, wiring=None, windows=1, coached=True):
+    def __init__(
+        self, models, study, spec, shape, physics, graph, *, wiring=None, windows=1, coached=True, frozen=None
+    ):
         device = models.mix_weight.device
         self.graph = None
         length = windows * study.steps + (
@@ -269,6 +277,11 @@ class Update:
             spec = copy(spec)
             spec.teacher = None
         visit = None
+        reference = None
+        if frozen is not None:
+            from .command_copy import Reference
+
+            reference = Reference(frozen, study.batch, shape, windows)
         if windows > 1:
             from .practice_stream import Visit
 
@@ -306,6 +319,7 @@ class Update:
                     teacher_stride=study.teacher_stride,
                     teacher_iterations=study.teacher_iterations,
                     visit=visit,
+                    reference=reference,
                 )
             loss.backward()
             return stats
@@ -370,6 +384,12 @@ def phase(net, cfg, physics, graph, report):
         taper = spec.teacher.new_tensor([coaching(cfg, j) for j in range(cfg.goals)])
     order = tuple((s, 1, True) for s in cfg.shapes) if physics else cfg.layout()
     rate = cfg.pre_rate if physics else cfg.goal_rate
+    frozen = None
+    if not physics and spec.copy_commands:
+        from copy import deepcopy
+
+        # Snapshot only the incoming weights. The deployed student remains an ordinary Loop.
+        frozen = deepcopy(net).eval().requires_grad_(False)
     count = cfg.pre if physics else cfg.goals
     stage = "physics" if physics else "control"
     opt = torch.optim.AdamW(net.parameters(), lr=rate, weight_decay=0.0, fused=device.type == "cuda")
@@ -380,7 +400,9 @@ def phase(net, cfg, physics, graph, report):
     # step index can give all extra readings to just one kind of body.
     def capture(settings):
         return {
-            (s, n, coach): Update(net, settings, spec, s, physics, graph, wiring=wiring, windows=n, coached=coach)
+            (s, n, coach): Update(
+                net, settings, spec, s, physics, graph, wiring=wiring, windows=n, coached=coach, frozen=frozen
+            )
             for s, n, coach in dict.fromkeys(order)
         }
 

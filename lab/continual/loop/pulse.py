@@ -254,6 +254,9 @@ class Lesson:
     center_teacher: bool = False
     # Temporary excitation of the delivered training commands, faded during practice.
     jitter: float = 0.0
+    # Training only. Match the frozen incoming policy in the original motor coordinates.
+    imitate: float = 0.0
+    recovery: float = 0.0
 
     def __post_init__(self):
         if not self.name or not self.name.replace("_", "").isalnum():
@@ -268,6 +271,8 @@ class Lesson:
             raise ValueError("A teaching taper requires labels and a fraction in (0,1]")
         if self.jitter > 1:
             raise ValueError("Command jitter must be in [0,1]")
+        if any(type(x) not in (float, int) for x in (self.imitate, self.recovery)):
+            raise ValueError("Command imitation weights must be numbers")
         if not isinstance(self.read_only, bool) or self.read_only and self.refresh <= 0:
             raise ValueError("The readout control requires an auxiliary learning signal")
         if self.compress and not self.effect:
@@ -376,6 +381,7 @@ class LessonBatch:
         self.batch = batch
         self.joint = self.effect = None
         self.rehearse = any(x.refresh for x in lessons)
+        self.copy_commands = any(x.imitate or x.recovery for x in lessons)
         for key in vars(lessons[0]):
             if key != "name":
                 values = [getattr(x, key) for x in lessons]
@@ -592,6 +598,7 @@ def control(
     teacher_stride=8,
     teacher_iterations=1,
     visit=None,
+    reference=None,
 ):
     """Fixed-rate goal practice with the same anonymous packets as the 40 ms controller."""
     spec.check(net, source)
@@ -651,6 +658,11 @@ def control(
         return torch.where(scale > 1, common / scale + (grad - common) * scale, grad)
 
     memory = h
+    if spec.copy_commands != (reference is not None):
+        raise ValueError("Self-imitation requires a frozen reference and matching lesson weights")
+    if reference is not None:
+        mentor = reference.begin(x, u, visit)
+        imitation = []
     queries = []
     magnitude = None if spec.jitter is None else spec.jitter.repeat_interleave(spec.batch)[:, None]
     if spec.teacher is not None and (
@@ -679,11 +691,17 @@ def control(
             packets.append(observation)
             if is_active:
                 active.append(is_active(nxt))
-        if spec.rehearse or spec.teacher is not None:
+        if spec.rehearse or spec.teacher is not None or reference is not None:
             # A second pass sees exactly the realized history. No auxiliary loss
             # can improve by steering the physical world toward easier examples.
             detached = tuple(v.detach() for v in packet)
             memory, votes = net(memory, *detached)
+            if reference is not None:
+                mentor, goal = reference.command(env, mentor, detached, t)
+                active = getattr(env, "packet_active", None)
+                imitation.append(
+                    reference.loss(env, net.motor(votes), goal, spec, t, active(world) if active else None)
+                )
             if spec.teacher is not None and (t + 1) % teacher_stride == 0 and t + teacher_horizon <= steps:
                 queries.append((t, tuple(s.detach() for s in world), net.motor(votes)))
             # A continued life must not use a switch from the next window as
@@ -723,6 +741,10 @@ def control(
         loss = loss + spec.refresh * torch.stack(auxiliary).mean(0)
     if queries:
         loss = loss + spec.teacher * _teach_commands(env, queries, spec, teacher_horizon, teacher_iterations)
+    if reference is not None:
+        reference.finish(mentor)
+        overall, immediate = torch.stack(imitation).mean(0).unbind(1)
+        loss = loss + spec.imitate * overall + spec.recovery * immediate
     if spec.packet is not None:
         loss = loss + spec.packet * _packet_change(packets, active, g)
     return loss.sum(), torch.stack((mean, late, power, variation), 1).detach()
