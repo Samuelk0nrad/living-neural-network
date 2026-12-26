@@ -70,6 +70,9 @@ from . import (
     post,
     practice_length,
     practice_order,
+    pretrain_probe,
+    pretrain_scale,
+    pretrain_scale_results,
     pretraining,
     private_timing,
     purposes,
@@ -134,6 +137,8 @@ def manifest():
     sources.update([timing.SAMPLES, archive.MANIFEST, development.ROOT / "index.json", interference.FILE, domain.FILE])
     identities = {str(p.relative_to(cohort.FOLDER)): archive.digest(p) for p in sorted(sources | checkpoints)}
     identities.update(capacity.validate())
+    identities.update(pretrain_scale.validate())
+    identities.update(pretrain_probe.validate())
     identities.update(cadence.validate())
     identities.update(refit.study.validate())
     identities.update(exposure.study.validate())
@@ -908,6 +913,8 @@ def publish(*, check):
     r["utility"] = utility.summary()
     r["utility"]["example"] = utility.examples()
     r["capacity"] = capacity.summary()
+    r["pretrain_scale"] = pretrain_scale_results.summary()
+    r["pretrain_probe"] = pretrain_probe.summary()
     r["cadence"] = cadence.summary()
     r["refit"] = refit.summary()
     r["exposure"] = exposure.summary()
@@ -992,6 +999,8 @@ def publish(*, check):
         ("diagnostics.md", tables.diagnostics(r, times)),
         ("measurements.md", tables.pilots(x, metadata)),
         ("scaling.md", tables.capacity_results(r["capacity"]) + tables.equal_results(r["equal"])),
+        ("pretrain-scale.md", pretrain_scale_results.results(r["pretrain_scale"])),
+        ("pretrain-probe.md", pretrain_probe.results(r["pretrain_probe"])),
         ("cadence.md", cadence.results(r["cadence"])),
         ("refit.md", refit.results(r["refit"])),
         ("exposure.md", exposure.results(r["exposure"])),
