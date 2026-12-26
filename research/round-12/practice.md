@@ -26,6 +26,18 @@ We also continued the narrow model on alternating widths for the same 4,096 upda
 
 The starting model held 57 of 106 arm targets through the last second. The narrow continuation held one. The alternating model held [one of 106](arm-mixed.md). Its other three training variants held zero to two. The improvement across sensor counts on the same simulated vehicle did not carry over to reaching. Including other bodies from the start in `course-broad-a-rattle` preserved 49 holds but cleared only seven narrow flights. These mixes devote fewer updates to flying the 3D craft. Check both retention and exposure before attributing the tradeoff to a capacity limit.
 
+## Original simulator cross-check
+
+We also ran the same frozen weights in the [original quad simulator](native-results.md). Each width has 32 launches, each run once with no motor delay and once with a 40 ms delay. These are 32 paired starts. The generated simulator uses a different set of starts. Neither set is a new training fit.
+
+| Student | Clear for 20 s at 12 / 38 sensors | Strict hold at 12 / 38 |
+|---|---:|---:|
+| Narrow continuation, `follow-slim-a-fade` | 63 / 0 | 43 / 0 |
+| Alternating, `follow-mixed-a-plain` | 61 / 62 | 25 / 24 |
+| Alternating, `follow-mixed-a-practice` | 61 / 62 | 39 / 38 |
+
+Each count is out of 64 flights. In the last row the strict hold count falls from 29 to 10 on 12 readings and from 28 to 10 on 38 readings when commands arrive one packet late. The pilot can often avoid contact despite an imperfect hover. These are target-at-launch tests in simulation. Neither wind tolerance outdoors nor real-time hardware control was tested.
+
 ## Can the same weights recover a previous skill?
 
 After the alternating course, we continued training `follow-mixed-a-practice` for 6,144 updates. Each cycle includes four windows apiece of narrow 3D flight, wide 3D flight and planar flight, then two windows with a three-joint arm. Each update uses 16 lives. Four rows share the world draws. They differ in whether they receive just reward, additional practice predicting physical effects, a penalty for changing the command, or a weak temporary teaching signal on the 3D flights.
