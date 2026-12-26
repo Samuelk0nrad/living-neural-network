@@ -1,8 +1,8 @@
 # Can the public 3D quad hold its launch point?
 
-**Learned controllers held hover from 1 to 20 seconds in 0/4,352 visits.** The privileged expert held hover in 64/64. The 68 learned checkpoints stayed clear through five seconds in 4/4,352 visits and through 20 seconds in 0/4,352.
+**Learned controllers held hover from 1 to 20 seconds in 0/5,888 visits.** The privileged expert held hover in 64/64. The 92 learned checkpoints stayed clear through five seconds in 12/5,888 visits and through 20 seconds in 0/5,888.
 
-First-second reward averaged 0.935 for the learned controllers. Only 43 visits reached a one-second stable streak. The longest streak lasted 2.62 seconds. Neutral commands alone scored 0.972 in the first second.
+First-second reward averaged 0.944 for the learned controllers. Only 84 visits reached a one-second stable streak. The longest streak lasted 2.62 seconds. Neutral commands alone scored 0.972 in the first second.
 
 Each controller used the same 32 starts (2330000–2330031) at both motor delays. Overlapping panels count once. These development screens reuse starts and training parents. The counts describe visits and cannot establish generalization.
 
@@ -100,6 +100,40 @@ Each row covers 64 visits. Clear means no contact. First gives mean seconds to c
 | cold-mixed-a-soft | 0.972 | -0.242 | 2.08 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
 | cold-mixed-a-packet | 0.971 | -0.206 | 2.04 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
 | cold-mixed-a-both | 0.970 | -0.284 | 2.01 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+
+## [hover-rotors-26](hover-panel/hover-rotors-26.json.gz)
+
+| Controller | Reward 1 s | Reward 20 s | First (s) | Clear 5 s | Clear 20 s | Streak ≥1 s | Streak ≥5 s | Hold to 5 s | Hold to 20 s | Score |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| rotors-short-a-single | 0.971 | -0.221 | 1.65 | 0 | 0 | 0 | 0 | 0 | 0 | 0.206% |
+| rotors-short-a-effect | 0.972 | -0.282 | 1.69 | 0 | 0 | 4 | 0 | 0 | 0 | 0.388% |
+| rotors-short-a-motion | 0.975 | -0.280 | 1.83 | 1 | 0 | 0 | 0 | 0 | 0 | 0.118% |
+| rotors-short-a-refresh | 0.969 | -0.302 | 1.77 | 0 | 0 | 4 | 0 | 0 | 0 | 0.365% |
+| rotors-held-a-single | 0.972 | -0.347 | 1.76 | 0 | 0 | 4 | 0 | 0 | 0 | 0.484% |
+| rotors-held-a-effect | 0.969 | -0.318 | 1.61 | 0 | 0 | 0 | 0 | 0 | 0 | 0.109% |
+| rotors-held-a-motion | 0.969 | -0.255 | 1.84 | 2 | 0 | 2 | 0 | 0 | 0 | 0.248% |
+| rotors-held-a-refresh | 0.973 | -0.286 | 1.74 | 0 | 0 | 5 | 0 | 0 | 0 | 0.365% |
+| rotors-explore-a-single | 0.972 | -0.275 | 1.72 | 0 | 0 | 3 | 0 | 0 | 0 | 0.357% |
+| rotors-explore-a-effect | 0.970 | -0.300 | 1.66 | 0 | 0 | 1 | 0 | 0 | 0 | 0.173% |
+| rotors-explore-a-motion | 0.972 | -0.282 | 1.64 | 0 | 0 | 0 | 0 | 0 | 0 | 0.043% |
+| rotors-explore-a-refresh | 0.971 | -0.179 | 1.79 | 0 | 0 | 4 | 0 | 0 | 0 | 0.516% |
+
+## [hover-prefix-26](hover-panel/hover-prefix-26.json.gz)
+
+| Controller | Reward 1 s | Reward 20 s | First (s) | Clear 5 s | Clear 20 s | Streak ≥1 s | Streak ≥5 s | Hold to 5 s | Hold to 20 s | Score |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| prefix-motion-a-free | 0.970 | -0.205 | 1.94 | 0 | 0 | 0 | 0 | 0 | 0 | 0.191% |
+| prefix-motion-a-quarter | 0.959 | -0.297 | 1.89 | 0 | 0 | 0 | 0 | 0 | 0 | 0.020% |
+| prefix-motion-a-half | 0.961 | -0.270 | 1.88 | 0 | 0 | 0 | 0 | 0 | 0 | 0.046% |
+| prefix-motion-a-full | 0.968 | -0.286 | 1.82 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
+| prefix-full-a-free | 0.969 | -0.209 | 1.99 | 2 | 0 | 4 | 0 | 0 | 0 | 0.490% |
+| prefix-full-a-quarter | 0.964 | -0.217 | 2.02 | 0 | 0 | 4 | 0 | 0 | 0 | 0.151% |
+| prefix-full-a-half | 0.963 | -0.267 | 1.96 | 2 | 0 | 2 | 0 | 0 | 0 | 0.377% |
+| prefix-full-a-full | 0.967 | -0.282 | 1.79 | 0 | 0 | 4 | 0 | 0 | 0 | 0.344% |
+| prefix-mixed-a-free | 0.970 | -0.216 | 1.90 | 0 | 0 | 0 | 0 | 0 | 0 | 0.094% |
+| prefix-mixed-a-quarter | 0.965 | -0.341 | 1.89 | 1 | 0 | 0 | 0 | 0 | 0 | 0.166% |
+| prefix-mixed-a-half | 0.967 | -0.228 | 1.87 | 0 | 0 | 0 | 0 | 0 | 0 | 0.107% |
+| prefix-mixed-a-full | 0.968 | -0.319 | 1.82 | 0 | 0 | 0 | 0 | 0 | 0 | 0.000% |
 
 ## Reproduction
 

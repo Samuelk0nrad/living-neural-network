@@ -55,6 +55,30 @@ PANELS = {
         ),
         "739b96aa2d7b2bc464b42c4f1bece47e480651e013d2b0eecfff0a8b1c24eea3",
     ),
+    "hover-rotors-26": (
+        (
+            *REFERENCES,
+            PARENT,
+            *tuple(
+                f"rotors-{shape}-a-{lesson}"
+                for shape in ("short", "held", "explore")
+                for lesson in ("single", "effect", "motion", "refresh")
+            ),
+        ),
+        "4894fddd2807739563be38d4ce0bf74fec9b26609bd3f25c1d96eb57717f128e",
+    ),
+    "hover-prefix-26": (
+        (
+            *REFERENCES,
+            PARENT,
+            *tuple(
+                f"prefix-{shape}-a-{lesson}"
+                for shape in ("motion", "full", "mixed")
+                for lesson in ("free", "quarter", "half", "full")
+            ),
+        ),
+        "285071a878a6e8eb68e78b83840911a94ff602092242f8cda97722c884cce65e",
+    ),
 }
 ERRORS = tuple(
     f"pre_{agg}_{field}" for field in ("xy_m", "abs_z_m", "speed_mps", "tilt_deg") for agg in ("mean", "peak")
