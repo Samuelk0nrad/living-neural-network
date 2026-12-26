@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path("research/round-12")
-COLD = Path("lab/.cache/r12/sprint/cold-plain-a")
+COLD = ROOT / "probes/cold-plain-a"
 RESULT = ROOT / "probes/polarity.npz"
 HASHES = {
     "physics": "bbdd36f1251dc5a0625d8154f89e9fc5ec9b25d9bf1285e37dc15158d3dc4425",
@@ -319,7 +319,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=RESULT)
     parser.add_argument("--run", action="store_true", help="generate a new archive, otherwise validate and report")
-    parser.add_argument("--public", action="store_true", help="run only the committed physics and online weights")
+    parser.add_argument("--public", action="store_true", help="run only the physics and online checkpoints")
     parser.add_argument("--cold", type=Path, default=COLD)
     parser.add_argument("--seed", type=int, default=START)
     args = parser.parse_args()

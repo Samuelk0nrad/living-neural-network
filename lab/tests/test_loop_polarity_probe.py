@@ -69,6 +69,25 @@ class PolarityProbeTest(TestCase):
         with self.assertRaises(ValueError):
             probe.validate(dict(data, normal_true_flow=bad))
 
+    def test_replication_uses_fresh_lives_for_the_same_frozen_weights(self):
+        import hashlib
+
+        seen = set()
+        for path, start in ((probe.RESULT, probe.START), (probe.RESULT.with_name("polarity-repeat.npz"), 5011700)):
+            with np.load(path, allow_pickle=False) as archive:
+                data = dict(archive)
+            cfg = probe.validate(data)
+            self.assertEqual(cfg, probe.protocol(start, tuple(probe.HASHES)))
+            seeds = set(cfg["fit"] + cfg["test"])
+            self.assertTrue(seen.isdisjoint(seeds))
+            seen.update(seeds)
+            scores = {(name, mode, metric): n for name, mode, metric, n, *_ in probe.summary(data)}
+            for name in probe.HASHES:
+                self.assertEqual(scores[name, "auto", "moments_pair"], scores[name, "balanced", "moments_pair"])
+        for name in ("reward", "both"):
+            path = probe.COLD / f"control-{name}.npz"
+            self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), probe.HASHES[name])
+
     @skipUnless(find_spec("torch"), "Optional CPU simulator")
     def test_real_checkpoint_commits_queries_before_forks_and_replays_held_packet(self):
         import torch

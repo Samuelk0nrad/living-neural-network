@@ -24,6 +24,19 @@ These are separate questions.
 - **Used for prediction.** On balanced histories the physics forecast lost 25.8 ± 3.6 points when another life's memory replaced its prior state before the identical final packet. This establishes dependence on history. It cannot isolate which features caused the gain.
 - **Used for control.** The private forecasts never feed the actuator here. Braking and steering can require reducing thrust. Next-command agreement cannot establish either use or neglect of polarity for reward.
 
+## Fresh launches
+
+A [second panel](probes/polarity-repeat.npz) used new training and test lives for the probes, starting at seed 5011700. The four controllers were unchanged. Each percentage below measures how often the fitted readout correctly ordered oppositely wired motors in the same body, averaged over 433 of 512 test lives that contained both signs. The readout used the attention pool, mean and standard deviation of recurrent activity.
+
+| Checkpoint | Balanced commands | Autonomous commands |
+| --- | ---: | ---: |
+| Physics | 72.3% | 50.9% |
+| Online | 67.6% | 64.0% |
+| Reward | 62.7% | 49.0% |
+| Both | 55.8% | 49.9% |
+
+In the autonomous test, swapping motor positions reduced overall polarity accuracy by 10.4 ± 2.6 percentage points for Online and −0.2 ± 1.0 points for Physics. On balanced commands the Physics forecast lost 26.5 ± 3.5 points when supplied another life's memory. These findings repeat on new bodies drawn from the same generator. They do not measure variation across training runs.
+
 ## Protocol and replay
 
 The [archive](probes/polarity.npz) contains signed ranks preserving within-body order and ties, simulator outcomes, per-life cosines, seeds and weight hashes. The table uses the original P113 batches. Each checkpoint shares ancestry with the others. They provide one training example per condition. This exploratory result describes those weights and these generated starts.
@@ -44,4 +57,4 @@ With the Round 12 CPU training environment, replay into a new file.
 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m lab.continual.loop.polarity_probe --run --out lab/.cache/r12/polarity-replay.npz
 ```
 
-The two capacity checkpoints are in the repo. For all four cases, keep the original `control-reward.npz` and `control-both.npz` in `lab/.cache/r12/sprint/cold-plain-a/` or specify `--cold DIR`. The loader checks exact SHA-256 digests. Use `--public` to run the two capacity checkpoints without that cache. Add `--seed 5011700` for disjoint replication data. Omit `--run` and pass `--out FILE` to validate a new archive. Replay uses the repo's public Loop and pulse arithmetic. The original used factored contractions, so roundoff can change near ties.
+All four sets of weights are archived. The loader checks exact SHA-256 digests. Use `--public` to limit the run to the two capacity checkpoints. Add `--seed 5011700` for disjoint replication data. Omit `--run` and pass `--out FILE` to validate a new archive. Replay uses the repo's public Loop and pulse arithmetic. The original used factored contractions, so roundoff can change near ties.
