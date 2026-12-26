@@ -260,6 +260,8 @@ class Lesson:
     # Training only. Replay an entire recorded visit, with no source flag in the policy.
     replay: float = 0.0
     replay_source: str = "better"
+    # Optional weighting of the training reward, without adding any policy inputs.
+    priority: str = ""
 
     def __post_init__(self):
         if not self.name or not self.name.replace("_", "").isalnum():
@@ -285,11 +287,17 @@ class Lesson:
             "pooled",
         ):
             raise ValueError("Invalid history replay setting")
+        if self.priority not in ("", "delay", "shifted_delay", "difficulty", "shifted_difficulty"):
+            raise ValueError("Unknown training priority")
         if not isinstance(self.read_only, bool) or self.read_only and self.refresh <= 0:
             raise ValueError("The readout control requires an auxiliary learning signal")
         if self.compress and not self.effect:
             raise ValueError("Compression applies only to differences between commands")
-        if any(not math.isfinite(v) or v < 0 for k, v in vars(self).items() if k not in ("name", "replay_source")):
+        if any(
+            not math.isfinite(v) or v < 0
+            for k, v in vars(self).items()
+            if k not in ("name", "replay_source", "priority")
+        ):
             raise ValueError("Weights must be finite and nonnegative")
 
 
@@ -393,9 +401,10 @@ class LessonBatch:
         self.batch = batch
         self.joint = self.effect = None
         self.rehearse = any(x.refresh for x in lessons)
+        self.priority = tuple(x.priority for x in lessons) if any(x.priority for x in lessons) else ()
         self.copy_commands = any(x.imitate or x.recovery for x in lessons)
         for key in vars(lessons[0]):
-            if key not in ("name", "replay_source", "replay"):
+            if key not in ("name", "replay_source", "replay", "priority"):
                 values = [getattr(x, key) for x in lessons]
                 if key in ("packet", "wrong_history", "prefix", "differential", "teacher", "jitter") and not any(
                     values
@@ -597,6 +606,37 @@ def _teach_commands(env, queries, spec, horizon, iterations=1):
     return total / count.clamp_min(1)
 
 
+@torch.no_grad()
+def _priorities(source, values, kinds):
+    """Mean-one weights per model. The shifted control preserves their distribution.
+
+    The physical-delay variant is a label available to the simulator during
+    training. The difficulty variant needs only the observed reward. Neither
+    changes which trajectories the controller observes on this forward pass.
+    """
+    _, groups, batch = values.shape
+    if len(kinds) != groups:
+        raise ValueError("Expected one priority per lesson")
+    delay = getattr(source, "lag", getattr(source, "delay", None))
+    ones = values.new_ones(batch)
+    if delay is None:
+        # A world with no delay information stays equally weighted.
+        tilt = ones
+    else:
+        raw = delay.to(values).reshape(batch, -1)
+        tilt = 1 + 2 * raw.mean(1) / raw.amax().clamp_min(1e-8)
+    means = values.mean(0)
+    hi, lo = means.amax(1, keepdim=True), means.amin(1, keepdim=True)
+    hard = 1 + 2 * (hi - means) / (hi - lo).clamp_min(1e-8)
+    weights = []
+    for i, kind in enumerate(kinds):
+        row = {"": ones, "delay": tilt, "difficulty": hard[i]}[kind.removeprefix("shifted_")]
+        if kind.startswith("shifted_"):
+            row = row.roll(1)
+        weights.append(row / row.mean())
+    return torch.stack(weights)
+
+
 def control(
     net,
     source,
@@ -655,9 +695,17 @@ def control(
         is_active = getattr(env, "packet_active", None)
         packets, active = [x], [is_active(world)] if is_active else []
     limit = bound / (steps * spec.batch)
+    per_life = [] if spec.priority else None
+    caps = None
 
     def bounded(grad):
-        return grad.clamp(-limit, limit)
+        # The loss weights are known only after rolling out the full window.
+        # Scale the local clipping limit as well as the loss, preserving the
+        # clipping decision each life would have made without reweighting.
+        if caps is None:
+            return grad.clamp(-limit, limit)
+        maximum = caps.reshape(-1, *([1] * (grad.ndim - 1)))
+        return grad.clamp(-maximum, maximum)
 
     gain = None
     if spec.differential is not None and u.shape[-1] > 1 and torch.is_grad_enabled():
@@ -743,12 +791,22 @@ def control(
         last_x, last_r, u = x, r, command
         x, r, world = observation, env.feedback(result, t + 1), nxt
         outcomes.append(grouped(result, g))
+        if per_life is not None:
+            per_life.append(result.reshape(g, spec.batch))
     if visit is not None:
         visit.finish(world, x, r, last_x, last_r, u, h)
     returns = torch.stack(outcomes)
     mean, late = returns.mean(0), returns[steps // 2 :].mean(0)
     power, variation = torch.stack(movement).mean(0), torch.stack(roughness).mean(0)
-    loss = -torch.lerp(mean, late, spec.late.to(mean)) + spec.power * power + spec.smooth * variation
+    # Keep logged returns unweighted so all rows can be compared on the same scale.
+    objective, tail = mean, late
+    if per_life is not None:
+        values = torch.stack(per_life)
+        weight = _priorities(source, values, spec.priority)
+        caps = weight * limit
+        selected = (values * weight).mean(-1)
+        objective, tail = selected.mean(0), selected[steps // 2 :].mean(0)
+    loss = -torch.lerp(objective, tail, spec.late.to(mean)) + spec.power * power + spec.smooth * variation
     if auxiliary:
         loss = loss + spec.refresh * torch.stack(auxiliary).mean(0)
     if queries:

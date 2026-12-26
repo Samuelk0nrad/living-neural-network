@@ -300,6 +300,10 @@ def _study(manifest):
         _require(_number(prefix) and 0 <= prefix <= 1, "random action prefix")
         packet = lesson.get("packet", 0)
         _require(_number(packet) and packet >= 0, "packet cost")
+        _require(
+            lesson.get("priority", "") in ("", "delay", "shifted_delay", "difficulty", "shifted_difficulty"),
+            "training priority",
+        )
         differential = lesson.get("differential", 0)
         _require(_number(differential) and differential >= 0, "differential weight")
         weight, jitter = lesson.get("teacher", 0), lesson.get("jitter", 0)
