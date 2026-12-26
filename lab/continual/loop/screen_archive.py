@@ -172,6 +172,8 @@ def _study(manifest):
         _require(_number(prefix) and 0 <= prefix <= 1, "random action prefix")
         packet = lesson.get("packet", 0)
         _require(_number(packet) and packet >= 0, "packet cost")
+        differential = lesson.get("differential", 0)
+        _require(_number(differential) and differential >= 0, "differential weight")
         _require(isinstance(probe, bool) and (not probe or lesson["refresh"]), "read control")
         _require(_number(compression) and compression >= 0 and (not compression or lesson["effect"]), "compression")
         readout[name] = "joint" if lesson["couple"] else "single"

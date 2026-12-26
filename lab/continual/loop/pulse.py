@@ -244,6 +244,8 @@ class Lesson:
     wrong_history: float = 0.0
     # Goal practice only. Upper fraction of a life spent observing random commands.
     prefix: float = 0.0
+    # Goal practice only. Multiply centered command gradients by 1+d and divide their mean by it.
+    differential: float = 0.0
 
     def __post_init__(self):
         if not self.name or not self.name.replace("_", "").isalnum():
@@ -361,7 +363,7 @@ class LessonBatch:
         for key in vars(lessons[0]):
             if key != "name":
                 values = [getattr(x, key) for x in lessons]
-                if key in ("packet", "wrong_history", "prefix") and not any(values):
+                if key in ("packet", "wrong_history", "prefix", "differential") and not any(values):
                     setattr(self, key, None)
                     continue
                 dtype = torch.bool if key in ("exchange", "couple", "read_only") else torch.float32
@@ -548,6 +550,16 @@ def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_tick
     def bounded(grad):
         return grad.clamp(-limit, limit)
 
+    gain = None
+    if spec.differential is not None and u.shape[-1] > 1 and torch.is_grad_enabled():
+        gain = (1 + spec.differential).repeat_interleave(spec.batch)[:, None]
+
+    def rebalance(grad):
+        # Reduce over motors only. Pass inactive lanes through without rounding.
+        common = grad.mean(-1, keepdim=True)
+        scale = gain.to(grad)
+        return torch.where(scale > 1, common / scale + (grad - common) * scale, grad)
+
     memory = h
     for t in range(steps):
         noise = env.noise[t - t % 2]
@@ -557,6 +569,8 @@ def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_tick
         if prefix is not None:
             forced = t < prefix
             command = torch.where(forced, env.commands[t], command)
+        if gain is not None:
+            command.register_hook(rebalance)  # Before the usual componentwise bound.
         if bound > 0 and torch.is_grad_enabled():
             h.register_hook(bounded)
             command.register_hook(bounded)
