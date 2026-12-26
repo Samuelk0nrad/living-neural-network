@@ -49,6 +49,7 @@ from . import (
     flight_results,
     followthrough,
     frequency_fixed,
+    frozen_probe,
     gradient_share,
     history_probe,
     installed,
@@ -66,6 +67,7 @@ from . import (
     motor_strength,
     numerics,
     opportunity,
+    pair_probe,
     physical_fixed,
     post,
     practice_length,
@@ -140,6 +142,8 @@ def manifest():
     identities.update(capacity.validate())
     identities.update(pretrain_scale.validate())
     identities.update(pretrain_probe.validate())
+    identities.update(pair_probe.validate())
+    identities.update(frozen_probe.validate())
     for file in sorted((cohort.FOLDER / "local-study").rglob("*")):
         if file.is_file():
             identities[str(file.relative_to(cohort.FOLDER))] = archive.digest(file)
@@ -919,6 +923,8 @@ def publish(*, check):
     r["capacity"] = capacity.summary()
     r["pretrain_scale"] = pretrain_scale_results.summary()
     r["pretrain_probe"] = pretrain_probe.summary()
+    r["pair_probe"] = pair_probe.summary()
+    r["frozen_probe"] = frozen_probe.summary()
     r["screens"] = screen_results.summary()
     r["cadence"] = cadence.summary()
     r["refit"] = refit.summary()
@@ -1007,6 +1013,8 @@ def publish(*, check):
         ("pretrain-scale.md", pretrain_scale_results.results(r["pretrain_scale"])),
         ("pretrain-probe.md", pretrain_probe.results(r["pretrain_probe"])),
         ("local-screens.md", screen_results.results(r["screens"])),
+        ("pair-probe.md", pair_probe.results(r["pair_probe"])),
+        ("frozen-probe.md", frozen_probe.results(r["frozen_probe"])),
         ("cadence.md", cadence.results(r["cadence"])),
         ("refit.md", refit.results(r["refit"])),
         ("exposure.md", exposure.results(r["exposure"])),
