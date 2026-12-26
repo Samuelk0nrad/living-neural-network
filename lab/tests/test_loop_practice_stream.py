@@ -54,11 +54,20 @@ class Windows(unittest.TestCase):
             with self.subTest(family=shape.family):
                 self.compare(shape)
 
-    def compare(self, shape):
+    def test_sudden_wiring_changes_keep_their_time_and_pending_command(self):
+        for shape in self.shapes:
+            for event in ("motor-reverse", "sensor-swap"):
+                with self.subTest(family=shape.family, event=event):
+                    self.compare(shape, event)
+
+    def compare(self, shape, event="none"):
         n = 8
         lessons = (pulse.Lesson("ordinary"), pulse.Lesson("jitter", jitter=0.25))
         spec = pulse.LessonBatch(lessons, n, "cpu")
-        full = pulse.generate(shape, n, 24, "cpu")
+        cfg = study.Study(seed=1, batch=n, steps=8, event=event)
+        full = study.training_world(cfg, shape, 24, "cpu", windows=3)
+        if event != "none":
+            full._switch_at[:, 0] = torch.tensor([7, 8, 9, 17] * 2)
         if shape.family == "flight":
             full.switch[:4, 0] = torch.tensor([7.0, 8.0, 9.0, 17.0])
         if shape.family == "arm":
@@ -76,7 +85,7 @@ class Windows(unittest.TestCase):
             rows.clear()
             measured = []
             for j in range(3):
-                drawn = full if not j else pulse.generate(shape, n, 24, "cpu")
+                drawn = full if not j else study.training_world(cfg, shape, 24, "cpu", windows=3)
                 source = visit.window(drawn)
                 loss, stats = pulse.control(net, source, spec, steps=8, visit=visit)
                 measured.append(stats)
@@ -100,10 +109,10 @@ class Windows(unittest.TestCase):
         full.after.fill_(-1)
         spec = pulse.LessonBatch([pulse.Lesson("probe", refresh=0.1, twin=0.5, effect=1)], 4, "cpu")
 
-        def gradients(switch, horizon, ticks):
+        def gradients(switch, horizon, ticks, restart=False):
             full.change.fill_(switch)
             net = pulse.Packed([self.model])
-            visit = Visit(full, net, 8, 2)
+            visit = Visit(full, net, 8, 2, restart=restart)
             loss, stats = pulse.control(
                 net, visit.window(full), spec, steps=8, refresh_horizon=horizon, held_ticks=ticks, visit=visit
             )
@@ -112,8 +121,22 @@ class Windows(unittest.TestCase):
 
         for h, ticks in ((4, ()), (1, (1, 4))):
             torch.testing.assert_close(gradients(-1, h, ticks), gradients(9, h, ticks), rtol=0, atol=0)
+            torch.testing.assert_close(gradients(-1, h, ticks, True), gradients(9, h, ticks, True), rtol=0, atol=0)
         with self.assertRaises(ValueError):
             gradients(9, 6, ())
+
+    def test_restart_control_keeps_the_goal_in_effect(self):
+        full = pulse.generate(study.FLIGHT, 4, 24, "cpu")
+        full.switch[:, 0] = torch.tensor([-1.0, 5.0, 8.0, 17.0])
+        net = pulse.Packed([self.model])
+        visit = Visit(full, net, 8, 3, restart=True)
+        visit.window(full)
+        visit.age.fill_(1)
+        second = visit.window(full)
+        self.assertEqual(second.switch.flatten().tolist(), [-9, -3, 0, 9])
+        expected = full.goal.clone()
+        expected[1] = full.other[1]
+        torch.testing.assert_close(second.start()[5], expected)
 
     def test_bodies_share_weights_with_labels_only_on_selected_updates(self):
         cfg = study.Study(
@@ -136,6 +159,60 @@ class Windows(unittest.TestCase):
                 study.run(cfg, root + "/sessions", report=4)
             self.assertEqual(teach.call_count, 4)
             study.load(root + "/sessions", "control")
-        for bad in ({"windows": (2, 1, 1)}, {"event": "motor-swap"}, {"extra_readings": (3, 1, 0)}):
+        for bad in (
+            {"windows": (2, 1, 1)},
+            {"restart_windows": True, "event": "motor-swap"},
+            {"windows": (), "restart_windows": True},
+            {"extra_readings": (3, 1, 0)},
+        ):
             with self.assertRaises(ValueError):
                 replace(cfg, **bad)
+
+    def test_cloned_teaching_queries_preserve_the_clock(self):
+        cfg = study.Study(seed=1, batch=4, steps=8, event="motor-reverse")
+        full = study.training_world(cfg, self.shapes[0], 24, "cpu", windows=3)
+        self.assertTrue(((full._switch_at >= 6) & (full._switch_at <= 18)).all())
+        full._switch_at[:, 0] = torch.tensor([5, 9, 5, 9])
+        net = pulse.Packed([self.model])
+        spec = pulse.LessonBatch([pulse.Lesson("test", teacher=1)], 4, "cpu")
+        control = {"steps": 12, "teacher_stride": 3, "teacher_horizon": 4}
+        with patch.object(teacher, "target", wraps=teacher.target) as teach:
+            fast, _ = pulse.control(net, full, spec, **control)
+            self.assertEqual(teach.call_count, 1)
+            full.query_batch = None
+            slow, _ = pulse.control(net, full, spec, **control)
+            self.assertEqual(teach.call_count, 4)
+        torch.testing.assert_close(fast, slow)
+        torch.testing.assert_close(
+            torch.autograd.grad(fast, tuple(net.parameters())), torch.autograd.grad(slow, tuple(net.parameters()))
+        )
+
+    def test_restart_control_advances_only_the_tape(self):
+        cfg = study.Study(
+            seed=6015400,
+            pre=0,
+            batch=4,
+            goals=3,
+            steps=8,
+            width=8,
+            shapes=(self.shapes[0],),
+            windows=(3,),
+            restart_windows=True,
+            lessons=(pulse.Lesson("test"),),
+        )
+        net = pulse.Packed([self.model])
+        spec = pulse.LessonBatch(cfg.lessons, cfg.batch, "cpu")
+        update = study.Update(net, cfg, spec, cfg.shapes[0], False, False, windows=3)
+        full = pulse.generate(cfg.shapes[0], cfg.batch, 24, "cpu")
+        noise, history = [], []
+
+        def watch(net, args, output):
+            history.append(args[0].detach().clone())
+            noise.append(args[6].detach().clone())
+
+        with patch.object(study, "training_world", return_value=full), net.register_forward_hook(watch):
+            for _ in range(4):
+                update()
+        for j in (0, 1, 2, 3):
+            torch.testing.assert_close(history[8 * j], history[0], atol=0, rtol=0)
+            torch.testing.assert_close(noise[8 * j], full.noise[8 * (j % 3)], atol=0, rtol=0)

@@ -120,7 +120,14 @@ class OnPolicy(TestCase):
             with patch.object(teacher, "target", wraps=teacher.target) as call:
                 loss, _ = pulse.control(net, env, spec, steps=12, teacher_stride=4, teacher_horizon=4)
                 loss.backward()
-                self.assertEqual([x.args[2] for x in call.call_args_list], [3, 7])
+                # The two questions begin one packet before and three after the event.
+                self.assertEqual([x.args[2] for x in call.call_args_list], [0])
+                batch = call.call_args.args[0]
+                self.assertEqual(batch._switch_at.flatten().tolist(), [1] * 4 + [-3] * 4)
+                signal = torch.ones_like(batch.u)
+                self.assertTrue(torch.equal(batch.transmit(signal, 0)[:4], signal[:4]))
+                self.assertEqual((batch.transmit(signal, 0)[4:] < 0).sum().item(), 4)
+                self.assertEqual((batch.transmit(signal, 1) < 0).sum().item(), 8)
 
     def test_rotation_and_centering_are_in_command_space(self):
         source = pulse.generate(study.LINKS, 2, 8, "cpu")

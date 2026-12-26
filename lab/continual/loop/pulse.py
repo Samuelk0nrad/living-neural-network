@@ -553,8 +553,9 @@ def _teach_commands(env, queries, spec, horizon, iterations=1):
 
     # A stationary simulator has all time dependence in its explicit state.
     # Joining the query times avoids capturing many copies of a simulator graph.
-    if getattr(env, "stationary_steps", False):
-        batch = replicate(env, len(queries))
+    rebase = getattr(env, "query_batch", None)
+    if getattr(env, "stationary_steps", False) or rebase is not None:
+        batch = replicate(env, len(queries)) if rebase is None else rebase([q[0] for q in queries])
         starts = tuple(torch.cat(parts) for parts in zip(*(q[1] for q in queries), strict=True))
         labels = target(batch, starts, 0, horizon=horizon, iterations=iterations).view(len(queries), *env.u.shape)
     else:
@@ -609,7 +610,10 @@ def control(
     last_x, last_r, u = x, r, env.u
     h = net.start(x, u)
     first_elapsed = env.elapsed
-    if visit is not None:
+    # A reset changes the history and its first time interval. Both cases
+    # share the same horizon cutoff at optimizer boundaries.
+    continuing = visit is not None and not visit.restart
+    if continuing:
         if spec.wrong_history is not None:
             raise ValueError("An unrelated starting memory would interrupt a continuous visit")
         world, x, r, last_x, last_r, u, h = visit.begin(world, x, r, last_x, last_r, u, h)
@@ -620,7 +624,7 @@ def control(
         # draw per life, shared by twins and fits, without selecting a motor.
         draw = ((env.noise[1] + 1) * 0.5).sum(-1, keepdim=True).frac()
         prefix = (draw * steps * spec.prefix.repeat_interleave(spec.batch)[:, None]).floor()
-        if visit is not None:
+        if continuing:
             prefix = torch.where(visit.age == 0, prefix, 0.0)
     if spec.wrong_history is not None:
         h[::4] = _donor_memory(net, env, spec, steps, prefix)

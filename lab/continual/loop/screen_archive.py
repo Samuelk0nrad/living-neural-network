@@ -46,7 +46,7 @@ CONTROL = {
 }
 
 
-def course(families, windows, coaching, *, steps, goals, augmented, unrelated):
+def course(families, windows, coaching, *, steps, goals, augmented, unrelated, restart=False, event="none"):
     """Check the visit schedule without importing training code or allocating one entry per step."""
     n = len(families)
     if not all(isinstance(v, (list, tuple)) and (not v or len(v) == n) for v in (windows, coaching)):
@@ -55,6 +55,8 @@ def course(families, windows, coaching, *, steps, goals, augmented, unrelated):
         raise ValueError("Invalid number of training windows")
     if any(type(x) is not bool for x in coaching):
         raise ValueError("The teaching mask must contain booleans")
+    if type(restart) is not bool or (restart and (not any(x > 1 for x in windows) or event != "none")):
+        raise ValueError("Restart comparison requires a multi-window visit with fixed wiring")
     layout = zip(families, windows or (1,) * n, coaching or (True,) * n, strict=True)
     pattern = []
     for i, (family, size, coach) in enumerate(layout):
@@ -220,8 +222,10 @@ def _study(manifest):
         cfg.get("coached", []),
         steps=cfg["steps"],
         goals=cfg["goals"],
-        augmented=event != "none" or any(extras),
+        augmented=any(extras),
         unrelated=any(lesson.get("wrong_history", 0) for lesson in cfg["lessons"]),
+        restart=cfg.get("restart_windows", False),
+        event=event,
     )
     stages = [s for s, n in (("physics", cfg["pre"]), ("control", cfg["goals"])) if n]
     _require(stages and readout, "empty study")

@@ -63,7 +63,11 @@ class _Station(_Transmission, StationLesson):
 
 
 class _Cold(_Transmission, ColdLesson):
-    pass
+    def query_batch(self, times):
+        """Translate just the hidden transmission clock for each cloned state."""
+        batch = pulse.replicate(self, len(times))
+        batch._switch_at = torch.cat([self._switch_at - t for t in times])
+        return batch
 
 
 _WRAPPERS = {

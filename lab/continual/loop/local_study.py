@@ -138,6 +138,7 @@ class Study:
     # Positive window counts extend a visit while keeping the gradient horizon fixed.
     windows: tuple[int, ...] = ()
     coached: tuple[bool, ...] = ()
+    restart_windows: bool = False
 
     def layout(self):
         shapes = self.goal_shapes or self.shapes
@@ -147,8 +148,10 @@ class Study:
             self.coached,
             steps=self.steps,
             goals=self.goals,
-            augmented=self.event != "none" or any(self.extra_readings),
+            augmented=any(self.extra_readings),
             unrelated=any(lesson.wrong_history for lesson in self.lessons),
+            restart=self.restart_windows,
+            event=self.event,
         )
         return tuple((shapes[i], size, coach) for i, size, coach in order for _ in range(size))
 
@@ -235,7 +238,7 @@ class Study:
         )
 
 
-def training_world(study, shape, length, device):
+def training_world(study, shape, length, device, *, windows=1):
     """Draw a world shared across lessons, optionally pairing changed and unchanged lives.
 
     Compare motor events with motor-steady and sensor events with sensor-steady.
@@ -249,7 +252,7 @@ def training_world(study, shape, length, device):
     category, kind = study.event.split("-")
     world = pulse.generate(shape, study.batch // 2, length, device)
     apply = apply_sensor if category == "sensor" else apply_strength
-    return apply(world, kind, steps=study.steps, paired=True)
+    return apply(world, kind, steps=windows * study.steps, paired=True)
 
 
 class Update:
@@ -269,12 +272,12 @@ class Update:
         if windows > 1:
             from .practice_stream import Visit
 
-            template = training_world(study, shape, length, device)
-            visit = Visit(template, models, study.steps, windows)
+            template = training_world(study, shape, length, device, windows=windows)
+            visit = Visit(template, models, study.steps, windows, restart=study.restart_windows)
 
         def backward():
             models.zero_grad(set_to_none=False)
-            source = training_world(study, shape, length, device)
+            source = training_world(study, shape, length, device, windows=windows)
             if visit is not None:
                 source = visit.window(source)
             source = apply_dense(source, study.extra_readings, generator=wiring, paired=study.event != "none")
