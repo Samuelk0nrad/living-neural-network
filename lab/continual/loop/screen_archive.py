@@ -148,7 +148,7 @@ def _study(manifest):
             "training shape",
         )
         if shape["family"] in ("cold", "cold_clutter"):
-            _require((shape["sensors"], shape["motors"]) == (38, 4), "cold launch shape")
+            _require(shape["sensors"] in (12, 38) and shape["motors"] == 4, "cold launch shape")
         if shape["family"] == "flight":
             _require((shape["sensors"], shape["motors"]) == (8, 2), "flight shape")
         if shape["family"] in ("base", "hidden"):
@@ -168,6 +168,8 @@ def _study(manifest):
         compression = lesson.get("compress", 0)
         wrong = lesson.get("wrong_history", 0)
         _require(_number(wrong) and 0 <= wrong <= 1 and (not wrong or cfg["batch"] % 4 == 0), "history mixture")
+        prefix = lesson.get("prefix", 0)
+        _require(_number(prefix) and 0 <= prefix <= 1, "random action prefix")
         packet = lesson.get("packet", 0)
         _require(_number(packet) and packet >= 0, "packet cost")
         _require(isinstance(probe, bool) and (not probe or lesson["refresh"]), "read control")

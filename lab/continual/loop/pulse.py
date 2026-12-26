@@ -105,8 +105,8 @@ class Shape:
             raise ValueError("Planar coupled drives yield eight readings and two inputs")
         if self.family in ("base", "hidden") and self.sensors > 12:
             raise ValueError("The planar mixture has twelve distinct channels")
-        if self.family in ("cold", "cold_clutter") and (self.sensors, self.motors) != (38, 4):
-            raise ValueError("Cold launches need 38 sensors and four motors")
+        if self.family in ("cold", "cold_clutter") and (self.sensors not in (12, 38) or self.motors != 4):
+            raise ValueError("Cold launches need 12 or 38 sensors and four motors")
         if self.family in ("rotor", "ranges", "station"):
             low = 12 if self.family == "rotor" else 14
             if not (low <= self.sensors <= 38 and 4 <= self.motors <= 6):
@@ -242,11 +242,13 @@ class Lesson:
     packet: float = 0.0
     # Goal practice only. Scale an unrelated terminal memory for one start in four.
     wrong_history: float = 0.0
+    # Goal practice only. Upper fraction of a life spent observing random commands.
+    prefix: float = 0.0
 
     def __post_init__(self):
         if not self.name or not self.name.replace("_", "").isalnum():
             raise ValueError("Provide a short experiment name")
-        if not all(0 <= v <= 1 for v in (self.twin, self.relative, self.late, self.wrong_history)):
+        if not all(0 <= v <= 1 for v in (self.twin, self.relative, self.late, self.wrong_history, self.prefix)):
             raise ValueError("Mixture weights must be in [0,1]")
         if not isinstance(self.read_only, bool) or self.read_only and self.refresh <= 0:
             raise ValueError("The readout control requires an auxiliary learning signal")
@@ -359,7 +361,7 @@ class LessonBatch:
         for key in vars(lessons[0]):
             if key != "name":
                 values = [getattr(x, key) for x in lessons]
-                if key in ("packet", "wrong_history") and not any(values):
+                if key in ("packet", "wrong_history", "prefix") and not any(values):
                     setattr(self, key, None)
                     continue
                 dtype = torch.bool if key in ("exchange", "couple", "read_only") else torch.float32
@@ -475,7 +477,7 @@ def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white", 
 
 
 @torch.no_grad()
-def _donor_memory(net, packed, spec, steps):
+def _donor_memory(net, packed, spec, steps, prefix=None):
     """Replay only the second life of each quartet, in its own fit, with no new draws."""
     if spec.batch % 4:
         raise ValueError("Wrong history requires complete groups of four lives per fit")
@@ -489,6 +491,8 @@ def _donor_memory(net, packed, spec, steps):
         h, out = net(h, x, x - last_x, r, r - last_r, u, env.noise[t - t % 2], half if t else env.elapsed, fee)
         if t + 1 < steps:
             last_x, last_r, u = x, r, net.motor(out)
+            if prefix is not None:
+                u = torch.where(t < prefix[1::4], env.commands[t], u)
             world, score = env.step(world, u, t)
             x, r = env.observe(world, t + 1), env.feedback(score, t + 1)
     strength = spec.wrong_history.repeat_interleave(spec.batch // 4)[:, None, None, None]
@@ -524,8 +528,14 @@ def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_tick
     r = torch.zeros_like(env.elapsed)
     last_x, last_r, u = x, r, env.u
     h = net.start(x, u)
+    prefix = None
+    if spec.prefix is not None and steps > 1:
+        # Odd noise rows never enter packets. A sum modulo one gives a uniform
+        # draw per life, shared by twins and fits, without selecting a motor.
+        draw = ((env.noise[1] + 1) * 0.5).sum(-1, keepdim=True).frac()
+        prefix = (draw * steps * spec.prefix.repeat_interleave(spec.batch)[:, None]).floor()
     if spec.wrong_history is not None:
-        h[::4] = _donor_memory(net, env, spec, steps)
+        h[::4] = _donor_memory(net, env, spec, steps, prefix)
     fee = torch.full_like(r, 0.25)
     half = torch.full_like(r, 0.5)
     outcomes, movement, roughness, auxiliary = [], [], [], []
@@ -544,6 +554,9 @@ def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_tick
         packet = x, x - last_x, r, r - last_r, u, noise, half if t else env.elapsed, fee
         h, out = net(h, *packet)
         command = net.motor(out)
+        if prefix is not None:
+            forced = t < prefix
+            command = torch.where(forced, env.commands[t], command)
         if bound > 0 and torch.is_grad_enabled():
             h.register_hook(bounded)
             command.register_hook(bounded)
@@ -561,6 +574,9 @@ def control(net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_tick
             memory, _ = net(memory, *detached)
             if (t + 1) % 4 == 0:
                 a, b = command.detach(), env.commands[t]
+                if prefix is not None:
+                    # The normal alternative is already executing on forced ticks.
+                    b = torch.where(forced, -b, b)
                 inputs = detached[0], detached[2], noise, fee
                 if held_ticks:
                     terms = _held_terms(

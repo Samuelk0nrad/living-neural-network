@@ -15,7 +15,8 @@ class ColdLesson(RangeLesson):
     Coordinates are relative to the room centre. spread controls fractional
     airframe and room variation. delay_probability draws a one-packet queue
     per life, independently of the continuous physical rotor response. Clutter
-    adds two synthetic cuboids, with ray occlusion and sphere contacts.
+    adds two synthetic cuboids with sphere contacts. The 12-wire variant
+    omits all ray readings, including occlusion, without changing the world.
     """
 
     def __init__(
@@ -32,11 +33,12 @@ class ColdLesson(RangeLesson):
         delay_probability=0.5,
         clutter=False,
     ):
-        if (sensors, motors, fast) != (38, 4, 1.0):
-            raise ValueError("ColdLesson needs 38 sensors, 4 motors and 40 ms packets")
+        if sensors not in (12, 38) or motors != 4 or fast != 1.0:
+            raise ValueError("ColdLesson needs 12 or 38 sensors, 4 motors and 40 ms packets")
         if not (0 <= spread <= 0.2 and 0 <= delay_probability <= 1):
             raise ValueError("Expected 0..0.2 spread and 0..1 probability of delayed delivery")
-        super().__init__(batch, steps, sensors, motors, device, variety=variety, fast=fast)
+        # Always draw the full wiring so all later physical draws stay paired.
+        super().__init__(batch, steps, 38, motors, device, variety=variety, fast=fast)
 
         def uniform(width=1):
             return torch.rand(batch, width, device=device)
@@ -93,8 +95,16 @@ class ColdLesson(RangeLesson):
             self.half = axes(width, 0.4 + 2.4 * uniform(2), 0.35 + 0.7 * uniform(2))
 
         # Scalar wires have random signs, image pixels do not. All are shuffled.
-        self.sign = torch.where((self.order >= 12) & (self.order < 36), 1.0, self.sign)
-        self.gain = torch.ones_like(self.gain)
+        if sensors == 12:
+            # Stable, fixed-size selection preserves packet order under graph capture.
+            keep = (self.order >= 12).int().argsort(dim=1, stable=True)[:, :12]
+            self.order = self.order.gather(1, keep)
+            self.sign = self.sign.gather(1, keep)
+            self.sensors = sensors
+            del self.rays, self.phase, self.frequency
+        else:
+            self.sign = torch.where((self.order >= 12) & (self.order < 36), 1.0, self.sign)
+        self.gain = torch.ones_like(self.sign)
         self.flow_scale = 2 * self.elapsed
         self.rate_scale = self.beacon_scale = 4 * self.elapsed
 
@@ -129,8 +139,10 @@ class ColdLesson(RangeLesson):
         beacon = beacon / (0.5 * beacon.norm(dim=1, keepdim=True)).clamp_min(1)
         vectors = torch.stack((self.up, v / self.flow_scale, beacon), 1)
         up, flow, relative = _rotate(q[:, None], vectors, inverse=True).unbind(1)
-        readings = torch.cat((up, flow, rates / self.rate_scale, relative, self._ranges(p, q)), 1)
-        return readings.gather(1, self.order) * self.sign
+        readings = (up, flow, rates / self.rate_scale, relative)
+        if self.sensors == 38:
+            readings += (self._ranges(p, q),)
+        return torch.cat(readings, 1).gather(1, self.order) * self.sign
 
     def _forces(self, drive, pending, u, wait):
         # Superpose the two command holds. Compute all eight endpoints at once.

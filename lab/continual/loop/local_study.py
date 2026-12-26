@@ -36,6 +36,8 @@ FAMILIES.update(
     station=Shape("station", 38, 4),
     cold=Shape("cold", 38, 4),
     cold_clutter=Shape("cold_clutter", 38, 4),
+    cold12=Shape("cold", 12, 4),
+    cold_clutter12=Shape("cold_clutter", 12, 4),
 )
 VALIDATION = (Shape("base", 7, 3), Shape("mechanism", 5, 2), Shape("arm", 9, 3), FLIGHT, Shape("thrust", 14, 4))
 
@@ -296,6 +298,7 @@ def phase(net, cfg, physics, graph, report):
     """Start a fresh adaptive optimizer and random stream for each training phase."""
     device = net.mix_weight.device
     spec = LessonBatch(cfg.lessons, cfg.batch, device)
+    prefix = spec.prefix.clone() if not physics and spec.prefix is not None else None
     shapes = cfg.shapes if physics or not cfg.goal_shapes else cfg.goal_shapes
     rate = cfg.pre_rate if physics else cfg.goal_rate
     count = cfg.pre if physics else cfg.goals
@@ -317,6 +320,9 @@ def phase(net, cfg, physics, graph, report):
     measurements = []
     started = time.monotonic()
     for j in range(count):
+        if prefix is not None:
+            # Keep the captured address stable and leave the latter half fully on policy.
+            torch.mul(prefix, max(0.0, 1 - 2 * j / (cfg.schedule or cfg.goals)), out=spec.prefix)
         programs = work if (j // len(shapes)) % cfg.extra_period == 0 else clean
         result = programs[shapes[j % len(shapes)]]()
         norm = net.limit(cfg.clip)
