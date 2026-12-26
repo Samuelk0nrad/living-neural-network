@@ -194,6 +194,8 @@ class Study:
             raise ValueError("Replay needs whole paired batches, a fixed sensor interface and continuous goal practice")
         if self.event not in EVENTS or (self.event != "none" and self.batch % 2):
             raise ValueError("Choose a known hidden change with an even number of lives for matched twins")
+        if any(lesson.event_credit for lesson in self.lessons) and (not self.goals or self.event == "none"):
+            raise ValueError("Event credit requires paired changes during goal practice")
         if any(lesson.imitate or lesson.recovery for lesson in self.lessons) and (
             self.event not in {"motor-reverse", "motor-swap", "motor-steady"}
             or not self.goals

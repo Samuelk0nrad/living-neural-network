@@ -262,6 +262,8 @@ class Lesson:
     replay_source: str = "better"
     # Optional weighting of the training reward, without adding any policy inputs.
     priority: str = ""
+    # Training labels can identify when to add credit, never how to respond.
+    event_credit: str = ""
     # Optional sensor-only pretraining on four simultaneous motor interventions.
     corners: bool = False
     balanced: bool = False
@@ -299,6 +301,8 @@ class Lesson:
             raise ValueError("Mixed effects require four commands")
         if self.corners and (self.exchange or self.twin or self.feedback or self.compress or self.read_only):
             raise ValueError("Four-command pretraining uses raw sensor targets and all four branches")
+        if self.event_credit not in ("", "early", "later", "uniform"):
+            raise ValueError("Unknown event credit window")
         if self.priority not in ("", "delay", "shifted_delay", "difficulty", "shifted_difficulty"):
             raise ValueError("Unknown training priority")
         if not isinstance(self.read_only, bool) or self.read_only and self.refresh <= 0:
@@ -308,7 +312,7 @@ class Lesson:
         if any(
             not math.isfinite(v) or v < 0
             for k, v in vars(self).items()
-            if k not in ("name", "replay_source", "priority")
+            if k not in ("name", "replay_source", "priority", "event_credit")
         ):
             raise ValueError("Weights must be finite and nonnegative")
 
@@ -417,9 +421,14 @@ class LessonBatch:
         if self.four and not all(x.corners for x in lessons):
             raise ValueError("Use the same number of physical branches in all packed fits")
         self.priority = tuple(x.priority for x in lessons) if any(x.priority for x in lessons) else ()
+        self.credit = None
+        if any(x.event_credit for x in lessons):
+            from .credit_window import CreditWindow
+
+            self.credit = CreditWindow(lessons, batch, device, modes=tuple(x.event_credit or "plain" for x in lessons))
         self.copy_commands = any(x.imitate or x.recovery for x in lessons)
         for key in vars(lessons[0]):
-            if key not in ("name", "replay_source", "replay", "priority"):
+            if key not in ("name", "replay_source", "replay", "priority", "event_credit"):
                 values = [getattr(x, key) for x in lessons]
                 if key in ("packet", "wrong_history", "prefix", "differential", "teacher", "jitter") and not any(
                     values
@@ -785,6 +794,8 @@ def control(
         scale = gain.to(grad)
         return torch.where(scale > 1, common / scale + (grad - common) * scale, grad)
 
+    credit = spec.credit
+    weights = credit.weights(env, steps) if credit is not None and net.training and torch.is_grad_enabled() else None
     memory = h
     if spec.copy_commands != (reference is not None):
         raise ValueError("Self-imitation requires a frozen reference and matching lesson weights")
@@ -806,6 +817,10 @@ def control(
         if prefix is not None:
             forced = t < prefix
             command = torch.where(forced, env.commands[t], command)
+        if weights is not None:
+            # One detached packet replay carries credit only through the shared
+            # parameters and recurrent state, never through an earlier actuator.
+            memory, command = credit.replay(net, memory, packet, command, weights[t])
         if gain is not None:
             command.register_hook(rebalance)  # Before the usual componentwise bound.
         if bound > 0 and torch.is_grad_enabled():

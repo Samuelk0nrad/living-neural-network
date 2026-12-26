@@ -280,6 +280,25 @@ def _study(manifest):
             low = 14 if shape["family"] in ("ranges", "station") else 12
             _require(low <= shape["sensors"] <= 38 and 4 <= shape["motors"] <= 6, "rotor shape")
     readout = {}
+    if any(lesson.get("event_credit", "") for lesson in cfg["lessons"]):
+        excluded = (
+            "refresh",
+            "power",
+            "smooth",
+            "packet",
+            "wrong_history",
+            "prefix",
+            "differential",
+            "teacher",
+            "jitter",
+            "imitate",
+            "recovery",
+            "replay",
+        )
+        _require(
+            event != "none" and cfg["goals"] and not any(lane.get(k) for lane in cfg["lessons"] for k in excluded),
+            "event credit comparison",
+        )
     four = any(lesson.get("corners", False) for lesson in cfg["lessons"])
     if four:
         _require(
@@ -305,6 +324,7 @@ def _study(manifest):
                     "command copying requires paired reversible motor coordinates",
                 )
         _require(max(lesson[k] for k in ("twin", "relative", "late")) <= 1, "lesson mixture")
+        _require(lesson.get("event_credit", "") in ("", "early", "later", "uniform"), "event credit window")
         mixed = lesson.get("interaction", 1.0)
         balanced = lesson.get("balanced", False)
         _require(
