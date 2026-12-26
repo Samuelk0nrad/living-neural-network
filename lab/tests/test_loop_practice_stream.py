@@ -95,6 +95,26 @@ class Windows(unittest.TestCase):
             visit.reset()
             self.assertEqual(visit.age.item(), 0)
 
+    def test_changes_in_the_next_window_cannot_affect_this_update(self):
+        full = pulse.generate(study.LINKS, 4, 19, "cpu")
+        full.after.fill_(-1)
+        spec = pulse.LessonBatch([pulse.Lesson("probe", refresh=0.1, twin=0.5, effect=1)], 4, "cpu")
+
+        def gradients(switch, horizon, ticks):
+            full.change.fill_(switch)
+            net = pulse.Packed([self.model])
+            visit = Visit(full, net, 8, 2)
+            loss, stats = pulse.control(
+                net, visit.window(full), spec, steps=8, refresh_horizon=horizon, held_ticks=ticks, visit=visit
+            )
+            loss.backward()
+            return (stats, visit.carry, tuple(p.grad for p in net.parameters()))
+
+        for h, ticks in ((4, ()), (1, (1, 4))):
+            torch.testing.assert_close(gradients(-1, h, ticks), gradients(9, h, ticks), rtol=0, atol=0)
+        with self.assertRaises(ValueError):
+            gradients(9, 6, ())
+
     def test_bodies_share_weights_with_labels_only_on_selected_updates(self):
         cfg = study.Study(
             seed=5014602,

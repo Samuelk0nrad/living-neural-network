@@ -597,6 +597,8 @@ def control(
     longest = _hold_limit(held_ticks, refresh_horizon)
     if type(refresh_horizon) is not int or refresh_horizon < 1 or steps + longest - 1 > len(source.commands):
         raise ValueError("The training tape must cover the last held-command question")
+    if visit is not None and spec.rehearse and longest + 3 > steps:
+        raise ValueError("Continued practice must finish a full refresh before its optimizer step")
     if held_ticks and (not spec.rehearse or steps < 4):
         raise ValueError("Private holds require active refresh and at least four steps")
     g = spec.g
@@ -680,7 +682,9 @@ def control(
             memory, votes = net(memory, *detached)
             if spec.teacher is not None and (t + 1) % teacher_stride == 0 and t + teacher_horizon <= steps:
                 queries.append((t, tuple(s.detach() for s in world), net.motor(votes)))
-            if spec.rehearse and (t + 1) % 4 == 0:
+            # A continued life must not use a switch from the next window as
+            # supervision before the optimizer changes the controller.
+            if spec.rehearse and (t + 1) % 4 == 0 and (visit is None or t + longest <= steps):
                 a, b = command.detach(), env.commands[t]
                 if prefix is not None:
                     # The normal alternative is already executing on forced ticks.
