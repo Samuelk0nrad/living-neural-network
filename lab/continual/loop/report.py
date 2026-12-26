@@ -83,6 +83,7 @@ from . import (
     response_learning,
     response_scale,
     rover_history,
+    screen_results,
     shortlist,
     silent_value,
     spare_exchange,
@@ -139,6 +140,9 @@ def manifest():
     identities.update(capacity.validate())
     identities.update(pretrain_scale.validate())
     identities.update(pretrain_probe.validate())
+    for file in sorted((cohort.FOLDER / "local-study").rglob("*")):
+        if file.is_file():
+            identities[str(file.relative_to(cohort.FOLDER))] = archive.digest(file)
     identities.update(cadence.validate())
     identities.update(refit.study.validate())
     identities.update(exposure.study.validate())
@@ -915,6 +919,7 @@ def publish(*, check):
     r["capacity"] = capacity.summary()
     r["pretrain_scale"] = pretrain_scale_results.summary()
     r["pretrain_probe"] = pretrain_probe.summary()
+    r["screens"] = screen_results.summary()
     r["cadence"] = cadence.summary()
     r["refit"] = refit.summary()
     r["exposure"] = exposure.summary()
@@ -1001,6 +1006,7 @@ def publish(*, check):
         ("scaling.md", tables.capacity_results(r["capacity"]) + tables.equal_results(r["equal"])),
         ("pretrain-scale.md", pretrain_scale_results.results(r["pretrain_scale"])),
         ("pretrain-probe.md", pretrain_probe.results(r["pretrain_probe"])),
+        ("local-screens.md", screen_results.results(r["screens"])),
         ("cadence.md", cadence.results(r["cadence"])),
         ("refit.md", refit.results(r["refit"])),
         ("exposure.md", exposure.results(r["exposure"])),
