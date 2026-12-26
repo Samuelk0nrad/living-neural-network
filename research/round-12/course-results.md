@@ -4,7 +4,7 @@
 
 ### Generated launches
 
-Seed 2530200, 96 paired starts per width. Cells show own / tied motor commands. Clear counts starts without contact. Sustained requires stability throughout seconds 2–20. Differential is the share of command energy in differences between motors.
+Seed 2530200, 96 paired starts per width. Cells show own / tied motor commands. Clear counts starts without contact. Sustained requires stability for all 19 seconds after the first second. Differential is the share of command energy in differences between motors.
 
 | Model | Sensors | Clear 5 s | Clear 20 s | Sustained | Mean stable s | Differential |
 |---|---:|---:|---:|---:|---:|---:|
@@ -72,6 +72,14 @@ Seed 2530200, 96 paired starts per width. Cells show own / tied motor commands. 
 | course-alone-a-fade | 38 | 4 / 1 | 0 / 1 | 0 / 0 | 0.040 / 0.087 | 67.739% / 0.000% |
 | course-alone-a-rattle | 12 | 30 / 6 | 1 / 0 | 0 / 0 | 1.134 / 0.161 | 71.977% / 0.000% |
 | course-alone-a-rattle | 38 | 9 / 5 | 0 / 0 | 0 / 0 | 0.026 / 0.070 | 71.023% / 0.000% |
+| follow-mixed-a-plain | 12 | 91 / 13 | 88 / 3 | 17 / 1 | 15.555 / 0.658 | 71.927% / 0.000% |
+| follow-mixed-a-plain | 38 | 93 / 13 | 91 / 4 | 14 / 0 | 15.802 / 0.568 | 73.229% / 0.000% |
+| follow-mixed-a-label | 12 | 92 / 14 | 92 / 5 | 24 / 3 | 16.676 / 0.839 | 70.571% / 0.000% |
+| follow-mixed-a-label | 38 | 92 / 13 | 89 / 5 | 17 / 0 | 15.439 / 0.646 | 74.190% / 0.000% |
+| follow-mixed-a-fade | 12 | 88 / 12 | 87 / 5 | 21 / 3 | 15.420 / 0.787 | 72.016% / 0.000% |
+| follow-mixed-a-fade | 38 | 89 / 13 | 84 / 5 | 21 / 1 | 15.255 / 0.614 | 73.813% / 0.000% |
+| follow-mixed-a-practice | 12 | 94 / 13 | 92 / 5 | 24 / 1 | 16.044 / 0.769 | 73.184% / 0.000% |
+| follow-mixed-a-practice | 38 | 93 / 13 | 92 / 4 | 21 / 1 | 14.852 / 0.655 | 74.829% / 0.000% |
 | follow-slim-a-plain | 12 | 89 / 12 | 89 / 4 | 20 / 2 | 15.425 / 0.680 | 71.437% / 0.000% |
 | follow-slim-a-plain | 38 | 25 / 12 | 5 / 4 | 0 / 0 | 0.197 / 0.312 | 72.016% / 0.000% |
 | follow-slim-a-label | 12 | 94 / 14 | 90 / 5 | 27 / 2 | 16.192 / 0.814 | 72.749% / 0.000% |

@@ -18,6 +18,7 @@ LAUNCHES = {
     "course-twin": ("course-twin-a",),
     "course-hard": ("course-hard-a",),
     "more-course": ("course-broad-a", "teachsize-visible-a", "teachtime-double-a", "course-alone-a"),
+    "follow-mixed": ("follow-mixed-a",),
     "follow-slim": ("follow-slim-a",),
     "event-first": ("event-reverse-a", "event-steady-a", "course-restart-a"),
 }
@@ -130,7 +131,7 @@ def results(directory=ROOT, **selection):
         "",
         (
             "Seed 2530200, 96 paired starts per width. Cells show own / tied motor commands. "
-            "Clear counts starts without contact. Sustained requires stability throughout seconds 2–20. "
+            "Clear counts starts without contact. Sustained requires stability for all 19 seconds after the first second. "
             "Differential is the share of command energy in differences between motors."
         ),
         "",

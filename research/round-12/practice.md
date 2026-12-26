@@ -10,7 +10,7 @@ One short flight can end before a bad decision becomes visible. In the first com
 
 At 12 readings, compare these schedules on the same generated starts.
 
-| Schedule | Clear through 20 s | Stable from 2 to 20 s |
+| Schedule | Clear through 20 s | Stable for the last 19 s |
 |---|---:|---:|
 | Fresh life each update, `course-alone-a` | 1/96 | 0/96 |
 | Four windows from the same world, restarting the body and memory at each boundary, `course-restart-a` | 3/96 | 0/96 |
@@ -22,7 +22,9 @@ The last comparison holds the number of worlds and update windows fixed. It chan
 
 Alternating 12 and 38 readings in `course-twin-a` gave 37 and 41 clear flights respectively. Narrow-only practice yielded 66 and zero. Another 4,096 updates on the narrow interface gave `follow-slim-a-fade` 91 clear flights, including 28 continuous holds, at 12 readings. At 38 readings it cleared four with no continuous holds.
 
-The starting model held 57 of 106 arm targets through the last second. The narrow continuation held one. Including other bodies from the start in `course-broad-a-rattle` preserved 49 holds but cleared only seven narrow flights. These mixes devote fewer updates to flying the 3D craft. Check both retention and exposure before attributing the tradeoff to a capacity limit.
+We also continued the narrow model on alternating widths for the same 4,096 updates. On the exploratory `practice` row, 92 of 96 at **each** width remained clear. Twenty-four and 21 stayed inside the strict limits for every sample after the first second. The matching `plain` continuation without further teaching still cleared 88 and 91. This control also started from a model taught during its first phase. It does not answer whether the initial teaching can be skipped.
+
+The starting model held 57 of 106 arm targets through the last second. The narrow continuation held one. The alternating model held [one of 106](arm-mixed.md). Its other three training variants held zero to two. The improvement across sensor counts on the same simulated vehicle did not carry over to reaching. Including other bodies from the start in `course-broad-a-rattle` preserved 49 holds but cleared only seven narrow flights. These mixes devote fewer updates to flying the 3D craft. Check both retention and exposure before attributing the tradeoff to a capacity limit.
 
 ## Hidden changes
 
