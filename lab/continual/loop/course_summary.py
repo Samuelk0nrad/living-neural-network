@@ -21,6 +21,7 @@ LAUNCHES = {
     "follow-mixed": ("follow-mixed-a",),
     "follow-slim": ("follow-slim-a",),
     "course-replay": ("replay-main-a", "copy-swap-a"),
+    "course-choices": ("replay-visits-a", "replay-visits2-a", "replay-visits3-a"),
     "course-retain": ("return-many-a", "longer-flight-a", "copy-flip-a", "copy-steady-a"),
     "event-first": ("event-reverse-a", "event-steady-a", "course-restart-a"),
 }

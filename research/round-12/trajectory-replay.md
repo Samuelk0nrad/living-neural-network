@@ -47,3 +47,15 @@ Choosing by return improved strict holds on both widths. More of the 38-reading 
 The higher-return rule picked the older policy for four of 512 visits at each 3D width, 424 of 512 planar visits and 473 of 512 arm visits. The two older 3D demonstration sets averaged negative reward. On this data, choosing by return nearly selected one checkpoint per shape. It leaves open whether the pairing between start and source helped.
 
 The next comparison shares the same earlier and recent checkpoints. Move the winning **source choice** one start forward within each batch. Use the demonstration from that source on the recipient's own start. This preserves the visit counts from each checkpoint in every update while breaking the choice for individual starts. A second control picks whichever checkpoint has higher total return on all recorded starts of the current shape. It alternates on exact ties. Compare both against reward only and the individual winner. Seeds 2485000, 2486000 and 2487000 vary practice and recording draws. The first is a repeat of two earlier rows. All three share the same starting weights. Keep the four-shape order, exposure, update count and deployment unchanged.
+
+## Three practice draws with two selection controls
+
+[All paired results and source counts](replay-choice.md) · [Arm details](arm-choices.md) · [Generated flight](course-results.md)
+
+The pilot's higher-return arm result survived. On three practice draws, selecting by visit held 38, 33 and 29 of 106 targets versus 25, 9 and 6 with reward alone. Moving the source choice to the adjacent start gave 30, 17 and 23. The arm is still behind the earlier checkpoint's 57 holds. On the first draw the better hold count went with a worse mean arm reward and larger late distance.
+
+The simpler pooled choice took the same source throughout each shape, based on its average training return. This chose the recent file for both spatial flight widths and the earlier file for the planar craft and the arm on all three draws. It beat reward alone in strict flight holds and time stable on each of the six draw-by-width comparisons. It beat the per-visit choice in five of six strict hold counts and five of six stable durations. It lost the arm hold comparison to the per-visit choice on two of three draws. Pooled selection uses a shape grouping during data collection. The controller never receives that grouping or a source label.
+
+These draws share ancestors and test starts. The first is a repeat of the pilot for plain and per-visit training. Those two rows reproduced their parameter arrays exactly. The evidence supports keeping replay as a candidate, with different outcomes on arm control and hover. It gives little reason to add selection machinery at deployment.
+
+Regenerate the paired results with `python -m lab.continual.loop.replay_analysis` from the repository root.

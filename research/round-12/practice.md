@@ -78,3 +78,9 @@ See [the memory intervention](history-switch.md) and [the wrong-wire test](wire-
 ## Reproduction
 
 Run `python -m lab.continual.loop.course_summary` for the tables. The command checks each panel's protocol, paired starts and model digests against [the archived training records](local-study/screens). The [launches](local-study/launches) and [reversal traces](local-study/changes) contain the observations used for the summaries. The [student weights](local-study/students) include the highlighted controllers for replay. Use [the arm test](../../lab/continual/loop/arm_keep.py) for retention. Generated and original simulators have different start distributions and are reported separately.
+
+## What survives a return to several bodies?
+
+The [native 20-second check](native-results.md) now includes the four `return-many-a` files. After broader practice the plain row kept 61 of 64 flights clear with 12 readings and 60 of 64 with 38. Requiring a steady hold on every tick after the first second cut those counts to 31 and 30. The preceding `follow-mixed-a-practice` held 39 and 38. In particular, with 40 ms of delay the plain return held only 7 and 4 of 32. The arm hold gain therefore came with a cost. Smoothing raised delayed holds to 13 with 12 readings but only 5 with 38.
+
+The [replay comparisons](trajectory-replay.md) repeat short practice from the same incoming model. The [reversal-age test](reversal-age.md) uses separate students and a five-second recovery window. These tables use different launch panels and different definitions of success.

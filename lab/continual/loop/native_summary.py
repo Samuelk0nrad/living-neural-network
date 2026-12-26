@@ -8,7 +8,7 @@ from lab.continual.loop import screen_archive, student_flight
 from lab.continual.loop.screen_results import ROOT
 
 # Keep a missing file from silently dropping a course. Include later public panels too.
-PANELS = ("course-flight-a", "course-twin-a", "follow-slim-a", "follow-mixed-a")
+PANELS = ("course-flight-a", "course-twin-a", "follow-slim-a", "follow-mixed-a", "return-many-a")
 
 
 def _read(root, panel):

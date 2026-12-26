@@ -26,6 +26,10 @@ Clear counts flights without contact through the stated time. A flight can stay 
 | follow-mixed-a-label | 32 / 30 | 31 / 28 | 24 / 14 | 22 / 11 | 18.135 / 16.626 | 0.9537 / 0.8770 |
 | follow-mixed-a-plain | 32 / 30 | 32 / 29 | 20 / 12 | 17 / 8 | 19.552 / 17.446 | 0.9865 / 0.9016 |
 | follow-mixed-a-practice | 32 / 31 | 30 / 31 | 30 / 20 | 29 / 10 | 19.188 / 17.603 | 0.9558 / 0.9330 |
+| return-many-a-plain | 32 / 30 | 32 / 29 | 27 / 12 | 24 / 7 | 19.807 / 17.087 | 0.9885 / 0.8730 |
+| return-many-a-rehearse | 31 / 31 | 29 / 29 | 28 / 15 | 26 / 10 | 18.094 / 17.791 | 0.9206 / 0.9124 |
+| return-many-a-short | 32 / 30 | 32 / 28 | 30 / 18 | 26 / 7 | 19.273 / 16.628 | 0.9822 / 0.8608 |
+| return-many-a-smooth | 31 / 31 | 31 / 29 | 25 / 17 | 23 / 13 | 18.844 / 17.334 | 0.9528 / 0.8845 |
 
 ## 38 sensors
 
@@ -47,3 +51,7 @@ Clear counts flights without contact through the stated time. A flight can stay 
 | follow-mixed-a-label | 32 / 32 | 31 / 31 | 24 / 14 | 19 / 10 | 17.736 / 18.588 | 0.9388 / 0.9582 |
 | follow-mixed-a-plain | 32 / 32 | 31 / 31 | 26 / 12 | 20 / 4 | 18.677 / 18.568 | 0.9624 / 0.9596 |
 | follow-mixed-a-practice | 31 / 31 | 31 / 31 | 30 / 14 | 28 / 10 | 19.237 / 17.657 | 0.9602 / 0.9099 |
+| return-many-a-plain | 32 / 30 | 32 / 28 | 29 / 7 | 26 / 4 | 19.733 / 16.549 | 0.9834 / 0.8425 |
+| return-many-a-rehearse | 32 / 31 | 32 / 30 | 21 / 13 | 19 / 6 | 18.977 / 17.416 | 0.9759 / 0.9220 |
+| return-many-a-short | 32 / 30 | 32 / 30 | 28 / 18 | 24 / 5 | 19.594 / 17.986 | 0.9784 / 0.9331 |
+| return-many-a-smooth | 32 / 31 | 32 / 30 | 22 / 11 | 19 / 5 | 19.815 / 17.556 | 0.9879 / 0.9018 |
