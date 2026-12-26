@@ -131,10 +131,12 @@ def _study(manifest):
     _require(isinstance(cfg["shapes"], list) and cfg["shapes"], "training shapes")
     for shape in cfg["shapes"] + cfg.get("goal_shapes", []):
         _require(
-            shape["family"] in (*FAMILIES, "hidden", "rotor", "ranges", "station")
+            shape["family"] in (*FAMILIES, "hidden", "rotor", "ranges", "station", "cold", "cold_clutter")
             and all(_integer(shape[k], 1) for k in ("sensors", "motors")),
             "training shape",
         )
+        if shape["family"] in ("cold", "cold_clutter"):
+            _require((shape["sensors"], shape["motors"]) == (38, 4), "cold launch shape")
         if shape["family"] == "flight":
             _require((shape["sensors"], shape["motors"]) == (8, 2), "flight shape")
         if shape["family"] in ("base", "hidden"):

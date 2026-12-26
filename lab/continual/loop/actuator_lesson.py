@@ -5,6 +5,7 @@ from operator import index
 import torch
 
 from . import pulse
+from .cold_lesson import ColdLesson
 from .range_lesson import RangeLesson
 from .rotor_lesson import RotorLesson
 from .station_lesson import StationLesson
@@ -58,7 +59,12 @@ class _Station(_Transmission, StationLesson):
     pass
 
 
+class _Cold(_Transmission, ColdLesson):
+    pass
+
+
 _WRAPPERS = {
+    ColdLesson: _Cold,
     pulse.Practice: _Practice,
     pulse.Mechanism: _Mechanism,
     pulse.LinkWorld: _Arm,

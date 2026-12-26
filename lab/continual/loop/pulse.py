@@ -84,7 +84,19 @@ class Shape:
     motors: int
 
     def __post_init__(self):
-        if self.family not in ("base", "hidden", "mechanism", "arm", "flight", "thrust", "rotor", "ranges", "station"):
+        if self.family not in (
+            "base",
+            "hidden",
+            "mechanism",
+            "arm",
+            "flight",
+            "thrust",
+            "rotor",
+            "ranges",
+            "station",
+            "cold",
+            "cold_clutter",
+        ):
             raise ValueError(f"Unknown physical family {self.family!r}")
         if min(self.sensors, self.motors) < 1:
             raise ValueError("A physical body needs observations and motors")
@@ -92,6 +104,8 @@ class Shape:
             raise ValueError("Planar coupled drives yield eight readings and two inputs")
         if self.family in ("base", "hidden") and self.sensors > 12:
             raise ValueError("The planar mixture has twelve distinct channels")
+        if self.family in ("cold", "cold_clutter") and (self.sensors, self.motors) != (38, 4):
+            raise ValueError("Cold launches need 38 sensors and four motors")
         if self.family in ("rotor", "ranges", "station"):
             low = 12 if self.family == "rotor" else 14
             if not (low <= self.sensors <= 38 and 4 <= self.motors <= 6):
@@ -121,6 +135,10 @@ def generate(shape, batch, steps, device):
         from .range_lesson import RangeLesson
 
         return RangeLesson(*a)
+    if shape.family in ("cold", "cold_clutter"):
+        from .cold_lesson import ColdLesson
+
+        return ColdLesson(*a, clutter=shape.family == "cold_clutter")
     if shape.family == "station":
         from .station_lesson import StationLesson
 

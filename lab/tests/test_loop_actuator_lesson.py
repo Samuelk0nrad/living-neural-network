@@ -17,6 +17,8 @@ if find_spec("torch"):
         pulse.Shape("arm", 17, 3),
         pulse.Shape("flight", 8, 2),
         pulse.Shape("thrust", 15, 5),
+        pulse.Shape("cold", 38, 4),
+        pulse.Shape("cold_clutter", 38, 4),
     )
 
 
@@ -83,7 +85,7 @@ class ActuatorLesson(TestCase):
     def test_replication_and_counterfactual_steps_match_manual_signals_with_full_queues(self):
         for shape in BODIES:
             source = pulse.generate(shape, 4, 7, "cpu")
-            if shape.family in ("flight", "thrust"):
+            if hasattr(source, "lag"):
                 source.lag.fill_(4 if shape.family == "flight" else 0.04)
             else:
                 source.delay.fill_(2 if shape.family == "mechanism" else 0.5)

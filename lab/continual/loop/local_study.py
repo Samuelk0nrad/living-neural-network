@@ -33,6 +33,8 @@ FAMILIES.update(
     poles=Shape("ranges", 14, 4),
     oscillators=Shape("rotor", 38, 4),
     station=Shape("station", 38, 4),
+    cold=Shape("cold", 38, 4),
+    cold_clutter=Shape("cold_clutter", 38, 4),
 )
 VALIDATION = (Shape("base", 7, 3), Shape("mechanism", 5, 2), Shape("arm", 9, 3), FLIGHT, Shape("thrust", 14, 4))
 

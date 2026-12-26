@@ -18,6 +18,8 @@ if find_spec("torch"):
         pulse.Shape("arm", 17, 3),
         pulse.Shape("flight", 8, 2),
         pulse.Shape("thrust", 15, 5),
+        pulse.Shape("cold", 38, 4),
+        pulse.Shape("cold_clutter", 38, 4),
     )
 
 
