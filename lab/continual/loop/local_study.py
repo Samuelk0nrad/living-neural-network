@@ -98,6 +98,11 @@ EVENTS = (
     "motor-swap",
     "motor-reverse",
     "motor-strength",
+    "change-mixed",
+    "change-gain",
+    "change-reverse",
+    "change-delay",
+    "change-steady",
 )
 
 
@@ -281,6 +286,10 @@ def training_world(study, shape, length, device, *, windows=1):
 
     category, kind = study.event.split("-")
     world = pulse.generate(shape, study.batch // 2, length, device)
+    if category == "change":
+        from .motor_changes import apply_changes
+
+        return apply_changes(world, kind, steps=windows * study.steps)
     apply = apply_sensor if category == "sensor" else apply_strength
     return apply(world, kind, steps=windows * study.steps, paired=True)
 

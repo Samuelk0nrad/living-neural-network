@@ -231,7 +231,10 @@ def _study(manifest):
         event == "none"
         or (
             cfg["batch"] % 2 == 0
-            and re.fullmatch("sensor-(steady|swap|reverse|gain)|motor-(steady|swap|reverse|strength)", event)
+            and re.fullmatch(
+                "sensor-(steady|swap|reverse|gain)|motor-(steady|swap|reverse|strength)|change-(steady|reverse|delay|gain|mixed)",
+                event,
+            )
         ),
         "physical change",
     )
