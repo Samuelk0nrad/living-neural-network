@@ -30,3 +30,11 @@ Compare the first ten decisions, the following twenty and the remaining decision
 ## Fair comparison
 
 The small experiments are for eliminating weak ideas. Run full closed-loop comparisons with independently trained parents and fresh starts before claiming transfer. A later repeat of promising procedures must specify its own starts, treatment and comparison before looking at outcomes. Report the limits of each simulation separately, especially for planar flight and four-rotor flight.
+
+## How fast should goal learning begin?
+
+An eight-update development check after the first design suggested that small displacements were sensitive even to a step in the opposite direction. Add a comparison of the three schedules below. This changes every parameter together. The earlier [motor warm-up](warmup.md) gave selected parameters a head start and answers a different question.
+
+Use the same three physics parents and data streams. For speed, restrict these comparisons to relative, keep_motion, finer and weak_motion. Run the full 1,024-step cosine with initial rate 0.0014, one tenth of that rate, or a multiplier increasing linearly from 0.1 at update 1 to 1 at update 64 and fixed at 1 thereafter. Inspect both update 64 and update 1,024. To measure a prefix, run just 64 updates of the 1,024-step schedule with the same initial conditions.
+
+The main question is whether any early advantage in displacement direction survives goal practice without lowering held-out steering reward. Compare the rate ramp with **both** controls and with the initial physics forecast. Similar preservation with a tenth of the rate could simply reflect less movement in weight space. These screens reuse development parents and do not enter any confirmatory test.

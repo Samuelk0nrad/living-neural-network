@@ -107,12 +107,20 @@ class Study:
     bound: float = 4
     goal_shapes: tuple[Shape, ...] = ()
     event: str = "none"
+    ramp: int = 0
+    schedule: int = 0
 
     def __post_init__(self):
         if not self.shapes or not self.lessons or len({v.name for v in self.lessons}) != len(self.lessons):
             raise ValueError("Provide physical training shapes and unique lesson names")
         if self.event not in EVENTS or (self.event != "none" and self.batch % 2):
             raise ValueError("Choose a known hidden change with an even number of lives for matched twins")
+        if any(type(x) is not int or x < 0 for x in (self.ramp, self.schedule)):
+            raise ValueError("Invalid goal learning schedule")
+        if self.schedule and not 0 < self.goals <= self.schedule:
+            raise ValueError("A goal prefix cannot run past the schedule")
+        if self.ramp and not 2 <= self.ramp <= (self.schedule or self.goals):
+            raise ValueError("Provide at least two warmup updates within the goal schedule")
         if min(self.goals, self.pre, self.seed) < 0 or self.goals + self.pre == 0:
             raise ValueError("Provide a seed and at least one update")
         if self.batch < 2 or self.width < 1 or self.steps < 4 or not 1 <= self.stride <= self.steps:
@@ -225,6 +233,13 @@ def write(path, data):
     tmp.replace(path)
 
 
+def goal_rate(cfg, j):
+    """Truncate the *run* for early measurements without shortening its cosine."""
+    steps = cfg.schedule or cfg.goals
+    fraction = 0.1 + 0.9 * j / (cfg.ramp - 1) if j < cfg.ramp else 1.0
+    return fraction * train._rate(cfg.goal_rate, j, steps)
+
+
 def phase(net, cfg, physics, graph, report):
     """Start a fresh adaptive optimizer and random stream for each training phase."""
     device = net.mix_weight.device
@@ -242,7 +257,7 @@ def phase(net, cfg, physics, graph, report):
     for j in range(count):
         result = work[shapes[j % len(shapes)]]()
         norm = net.limit(cfg.clip)
-        opt.param_groups[0]["lr"] = train._rate(rate, j, count)
+        opt.param_groups[0]["lr"] = train._rate(rate, j, count) if physics else goal_rate(cfg, j)
         opt.step()
         # Copy from static CUDA outputs before replaying the graph.
         measurements.append(torch.cat((result, norm[:, None]), 1))
@@ -372,7 +387,19 @@ def main():
     parser.add_argument("--shapes", choices=FAMILIES, nargs="+")
     parser.add_argument("--goal-shapes", choices=FAMILIES, nargs="+")
     parser.add_argument("--report", type=int, default=128)
-    for name in ("seed", "width", "batch", "steps", "pre", "goals", "stride", "horizon", "tape_extra"):
+    for name in (
+        "seed",
+        "width",
+        "batch",
+        "steps",
+        "pre",
+        "goals",
+        "stride",
+        "horizon",
+        "tape_extra",
+        "ramp",
+        "schedule",
+    ):
         parser.add_argument("--" + name.replace("_", "-"), type=int)
     for name in ("pre_rate", "goal_rate", "bound", "clip"):
         parser.add_argument("--" + name.replace("_", "-"), type=float)

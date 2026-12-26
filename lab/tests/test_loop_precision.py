@@ -105,3 +105,16 @@ class Precision(TestCase):
         for kw in ({"read_only": True}, {"compress": 8}, {"compress": -1, "effect": 1}):
             with self.assertRaises(ValueError):
                 pulse.Lesson("bad", **kw)
+
+    def test_partial_run_preserves_the_full_learning_schedule(self):
+        full = study.Study(seed=19144, goals=1024)
+        warm = replace(full, ramp=64)
+        early = replace(warm, goals=64, schedule=1024)
+        for j in range(64):
+            self.assertEqual(study.goal_rate(warm, j), study.goal_rate(early, j))
+            self.assertAlmostEqual(study.goal_rate(early, j) / study.goal_rate(full, j), 0.1 + 0.9 * j / 63)
+        for j in (63, 64, 1023):
+            self.assertEqual(study.goal_rate(warm, j), study.goal_rate(full, j))
+        for kw in ({"schedule": 64}, {"ramp": 1}, {"ramp": 1025}, {"ramp": -2}, {"ramp": False}):
+            with self.assertRaises(ValueError):
+                replace(full, **kw)
