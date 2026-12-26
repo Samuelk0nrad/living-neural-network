@@ -7,17 +7,33 @@ INPUTS = 8
 OUTPUTS = 8
 
 
+class _SplitReadout(nn.Linear):
+    """Keep the original eight outputs. Only the memory pool uses the extra weight."""
+
+    def __init__(self, width):
+        super().__init__(width, OUTPUTS)
+        # Copy the vote row without consuming any extra random draws. A shared
+        # scalar bias would cancel in the softmax, so there is no ninth bias.
+        weight = self.weight.detach()
+        self.weight = nn.Parameter(torch.cat((weight, weight[-1:])))
+
+    def forward(self, state):
+        return torch.nn.functional.linear(state, self.weight[:OUTPUTS], self.bias)
+
+
 class Loop(nn.Module):
     """The state is [life, sensor, motor, feature]. No port indices or body embeddings."""
 
     def __init__(self, width, *, attention=False, change=0.0, time_feature=False):
         super().__init__()
+        if type(attention) not in (int, bool) or attention not in (0, 1, 2):
+            raise ValueError("Choose mean, shared attention or separate attention")
         self.width = width
         self.attention = attention
         self.change = change
         self.time_feature = time_feature
         self.mix = nn.Linear(3 * width + INPUTS + int(time_feature), 2 * width)
-        self.read = nn.Linear(width, OUTPUTS)
+        self.read = _SplitReadout(width) if attention == 2 else nn.Linear(width, OUTPUTS)
         if time_feature:
             # The added coordinate is 1 when no physical time passed. Start
             # internal writes small. Both halves of this column can change.
@@ -29,7 +45,7 @@ class Loop(nn.Module):
         return x.new_zeros((len(x), x.shape[1], u.shape[1], self.width))
 
     def _attention_logits(self, h):
-        return torch.nn.functional.linear(h, self.read.weight[7:8])
+        return torch.nn.functional.linear(h, self.read.weight[-1:])
 
     def forward(self, h, x, dx, reward, dr, u, noise, elapsed, price, *, motor_pool=None):
         # The second and third summaries communicate along each wire. All
@@ -50,8 +66,7 @@ class Loop(nn.Module):
             shared = torch.cat((shared, (shared[..., 2:3] == 0).to(h.dtype)), -1)
         shape = h.shape[:3]
         if self.attention:
-            # One coordinate in the same readout lets the state determine
-            # relative influence. It has no sensory or motor labels.
+            # The last weight row pools memory. Row 7 always weights motor votes.
             logits = self._attention_logits(h)
             over_sensors = (h * logits.softmax(1)).sum(1, keepdim=True)
         else:

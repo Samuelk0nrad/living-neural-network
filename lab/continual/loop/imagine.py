@@ -98,7 +98,7 @@ class Futures(Paths):
         # the large matrix multiply and write state on this iteration.
         participating, inverse = np.unique(lives, return_inverse=True)
         joint = self.h[participating]
-        pooled = (softmax(joint @ self.net.read[7:8].T, 1) * joint).sum(1, keepdims=True)
+        pooled = (softmax(joint @ self.net.read[-1:].T, 1) * joint).sum(1, keepdims=True)
         h = self.h.reshape(b, k, n, m, w)
         y = self.out.reshape(b, k, n, m, -1)
         chosen = y[lives, cols]

@@ -104,6 +104,8 @@ def _study(manifest):
         _require(_integer(cfg[key], lower), f"training {key}")
     schedule, ramp = cfg.get("schedule", 0), cfg.get("ramp", 0)
     _require(isinstance(cfg.get("factored", False), bool), "training arithmetic")
+    attention = cfg.get("attention", 1)
+    _require(_integer(attention) and attention in (1, 2), "attention mode")
     _require(_integer(schedule) and _integer(ramp), "goal schedule")
     _require(not schedule or 0 < cfg["goals"] <= schedule, "goal prefix")
     _require(not ramp or 2 <= ramp <= (schedule or cfg["goals"]), "rate ramp")
@@ -115,6 +117,16 @@ def _study(manifest):
             and re.fullmatch("sensor-(steady|swap|reverse|gain)|motor-(steady|swap|reverse|strength)", event)
         ),
         "physical change",
+    )
+    extras = cfg.get("extra_readings", [0, 0, 0])
+    _require(
+        isinstance(extras, list)
+        and len(extras) in (3, 4, 5)
+        and (len(extras) < 5 or extras[4] in (0, 4, 12, 26))
+        and all(_integer(v) for v in extras)
+        and (not extras[0] or cfg["batch"] >= (2 if event == "none" else 4))
+        and _integer(cfg.get("extra_period", 1), 1),
+        "extra readings",
     )
     refresh = cfg.get("refresh_horizon", 0)
     ticks = cfg.get("held_ticks", [])
@@ -200,7 +212,7 @@ def _endpoints(folder, manifest, stages, names):
         pretrain=cfg["pre"],
         updates=cfg["goals"],
         lr=cfg["goal_rate"],
-        attention=1,
+        attention=cfg.get("attention", 1),
         change=40,
         fast=1,
         sensors=cfg["shapes"][0]["sensors"],

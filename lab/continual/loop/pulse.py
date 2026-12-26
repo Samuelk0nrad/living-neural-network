@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import torch
 from torch import nn
 
-from .cell import Loop
+from .cell import OUTPUTS, Loop
 from .link_world import LinkWorld
 from .mechanics import Mechanism
 from .practice import Practice
@@ -60,10 +60,11 @@ class Packed(Loop):
         return self._project(x, self.mix_weight, self.mix_bias)
 
     def read(self, x):
-        return self._project(x, self.read_weight, self.read_bias)
+        weight = self.read_weight[:, :OUTPUTS] if self.attention == 2 else self.read_weight
+        return self._project(x, weight, self.read_bias)
 
     def _attention_logits(self, h):
-        return self._project(h, self.read_weight[:, 7:8])
+        return self._project(h, self.read_weight[:, -1:])
 
     @torch.no_grad()
     def limit(self, maximum):

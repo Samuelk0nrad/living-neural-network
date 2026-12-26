@@ -107,7 +107,7 @@ class Recipe:
     bound: float = 0.0
     layouts: str = ""
     stream: int = 0
-    attention: int = 0
+    attention: int = 0  # 0 mean, 1 shared attention, 2 separate vote and memory attention
     change: float = 0.0
     clock: str = "fixed"
     cost: float = 0.02
@@ -128,6 +128,7 @@ class Recipe:
         )
         if (
             min(self.steps, self.batch, self.width, self.depth, self.updates) < 1
+            or self.attention not in (0, 1, 2)
             or self.pretrain < 0
             or self.clock not in {"fixed", "random", "learned", "forked", *ONLINE, "paths", "detached", *FUTURES}
             or self.cost < 0

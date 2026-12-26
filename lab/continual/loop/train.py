@@ -263,7 +263,7 @@ def _initialize(recipe, initial, device):
     if device == "cuda":
         torch.backends.cuda.matmul.allow_tf32 = True
     net = Loop(
-        recipe.width, attention=bool(recipe.attention), change=recipe.change, time_feature=recipe.clock in TIME_FEATURE
+        recipe.width, attention=recipe.attention, change=recipe.change, time_feature=recipe.clock in TIME_FEATURE
     ).to(device)
     if recipe.clock in STAMP:
         with torch.no_grad():
@@ -273,13 +273,15 @@ def _initialize(recipe, initial, device):
         with np.load(initial, allow_pickle=False) as data:
             meta = json.loads(str(data["meta"]))
             inherited = Recipe(**meta["recipe"])
-            if (inherited.width, inherited.attention, inherited.change) != (
-                recipe.width,
-                recipe.attention,
-                recipe.change,
+            split = inherited.attention == 1 and recipe.attention == 2
+            if (inherited.width, inherited.change) != (recipe.width, recipe.change) or (
+                inherited.attention != recipe.attention and not split
             ):
                 raise ValueError("Initial checkpoint uses a different architecture")
             state = {k: torch.from_numpy(data[k]) for k in net.state_dict()}
+            if split:
+                weight = state["read.weight"]
+                state["read.weight"] = torch.cat((weight, weight[7:8]))
             if net.time_feature and inherited.clock not in TIME_FEATURE:
                 extra = net.mix.weight.detach().cpu()[:, -1:]
                 state["mix.weight"] = torch.cat((state["mix.weight"], extra), dim=1)

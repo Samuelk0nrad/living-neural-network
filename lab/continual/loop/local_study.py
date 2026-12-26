@@ -17,6 +17,7 @@ import torch
 
 from . import pulse, train
 from .config import Recipe
+from .dense_lesson import apply_dense, validate_readings
 from .pulse import LESSONS, Lesson, LessonBatch, Packed, Shape
 
 BASIC = Shape("base", 6, 2)
@@ -124,8 +125,16 @@ class Study:
     ramp: int = 0
     schedule: int = 0
     factored: bool = False
+    attention: int = 1
+    extra_readings: tuple[int, ...] = (0, 0, 0)
+    extra_period: int = 1
 
     def __post_init__(self):
+        if type(self.attention) is not int or self.attention not in (1, 2):
+            raise ValueError("Choose shared or separate attention")
+        validate_readings(self.extra_readings, self.batch, self.event != "none")
+        if type(self.extra_period) is not int or self.extra_period < 1:
+            raise ValueError("Choose a positive interval for visiting sensors with extra readings")
         if not isinstance(self.factored, bool):
             raise TypeError("Choose dense or factored training arithmetic")
         if not self.shapes or not self.lessons or len({v.name for v in self.lessons}) != len(self.lessons):
@@ -161,6 +170,8 @@ class Study:
     @classmethod
     def from_dict(cls, data):
         data = dict(data)
+        if "extra_readings" in data:
+            data["extra_readings"] = tuple(data["extra_readings"])
         if "held_ticks" in data:
             data["held_ticks"] = tuple(data["held_ticks"])
         for k in ("shapes", "goal_shapes"):
@@ -175,7 +186,7 @@ class Study:
         return Recipe(
             seed=self.seed,
             width=self.width,
-            attention=1,
+            attention=self.attention,
             change=40,
             steps=self.steps,
             batch=self.batch,
@@ -209,7 +220,7 @@ def training_world(study, shape, length, device):
 class Update:
     """Capture only the world, recurrent history, learning objective, and backward pass."""
 
-    def __init__(self, models, study, spec, shape, physics, graph):
+    def __init__(self, models, study, spec, shape, physics, graph, *, wiring=None):
         device = models.mix_weight.device
         self.graph = None
 
@@ -217,6 +228,7 @@ class Update:
             models.zero_grad(set_to_none=False)
             length = study.steps + (study.tape_extra if physics or study.refresh_horizon or study.held_ticks else 0)
             source = training_world(study, shape, length, device)
+            source = apply_dense(source, study.extra_readings, generator=wiring, paired=study.event != "none")
             if physics:
                 loss, stats = pulse.pretrain(
                     models,
@@ -251,6 +263,8 @@ class Update:
                     backward()
             torch.cuda.current_stream().wait_stream(stream)
             self.graph = torch.cuda.CUDAGraph()
+            if wiring is not None:
+                self.graph.register_generator_state(wiring)
             with torch.cuda.graph(self.graph, stream=stream):
                 self.stats = backward()
 
@@ -287,13 +301,24 @@ def phase(net, cfg, physics, graph, report):
     count = cfg.pre if physics else cfg.goals
     stage = "physics" if physics else "control"
     opt = torch.optim.AdamW(net.parameters(), lr=rate, weight_decay=0.0, fused=device.type == "cuda")
-    work = {s: Update(net, cfg, spec, s, physics, graph) for s in dict.fromkeys(shapes)}
+    wiring_seed = cfg.seed + (30_000_000 if physics else 40_000_000)
+    wiring = torch.Generator(device=device).manual_seed(wiring_seed) if any(cfg.extra_readings) else None
+    # Keep whole cycles of the layout list intact. Alternating on the raw
+    # step index can give all extra readings to just one kind of body.
+    work = {s: Update(net, cfg, spec, s, physics, graph, wiring=wiring) for s in dict.fromkeys(shapes)}
+    clean = work
+    if wiring is not None and cfg.extra_period > 1:
+        plain = replace(cfg, extra_readings=(0, 0, 0))
+        clean = {s: Update(net, plain, spec, s, physics, graph) for s in dict.fromkeys(shapes)}
+    if wiring is not None:
+        wiring.manual_seed(wiring_seed)
     torch.manual_seed(cfg.seed + (10_000_000 if physics else 20_000_000))
     records = []
     measurements = []
     started = time.monotonic()
     for j in range(count):
-        result = work[shapes[j % len(shapes)]]()
+        programs = work if (j // len(shapes)) % cfg.extra_period == 0 else clean
+        result = programs[shapes[j % len(shapes)]]()
         norm = net.limit(cfg.clip)
         opt.param_groups[0]["lr"] = train._rate(rate, j, count) if physics else goal_rate(cfg, j)
         opt.step()
@@ -427,6 +452,7 @@ def main():
     parser.add_argument("--initial", type=Path)
     parser.add_argument("--panel", choices=PANELS)
     parser.add_argument("--event", choices=EVENTS)
+    parser.add_argument("--attention", type=int, choices=(1, 2))
     parser.add_argument("--held-ticks", type=int, nargs="+")
     parser.add_argument("--factored", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--shapes", choices=FAMILIES, nargs="+")

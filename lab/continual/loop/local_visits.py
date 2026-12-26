@@ -296,28 +296,32 @@ def measure(plan):
     return {"schema": 1, **option, "trials": trials}
 
 
-def _partial(plan):
-    return measure(plan)["trials"]
-
-
-def measure_parallel(plan, jobs):
-    # Each worker gets one complete controller. It sees every matched start
-    # and queued branch in the same order and batch shape as serial replay.
-    _options(plan)
+def measure_parallel(plan, jobs, run=measure):
+    """Match serial ordering, stage each frozen controller on one worker."""
     if type(jobs) is not int or jobs < 1:
         raise ValueError("Expected a positive worker count")
-    if jobs == 1 or len(plan["entries"]) == 1:
-        return measure(plan)
-    pieces = [dict(plan, entries=[e]) for e in plan["entries"]]
+    entries = plan["entries"]
+    if jobs == 1 or len(entries) <= 1:
+        return run(plan)
+    if len({item["case"] for item in entries}) != len(entries):
+        raise ValueError("Duplicate controller")
+    pieces = [dict(plan, entries=[e]) for e in entries]
     with ProcessPoolExecutor(max_workers=min(jobs, len(pieces))) as workers:
-        trials = {k: v for item in workers.map(_partial, pieces) for k, v in item.items()}
-    return {"schema": 1, **_options(plan), "trials": trials}
+        output = workers.map(run, pieces)
+        result = next(output)
+        options = {k: v for k, v in result.items() if k != "trials"}
+        for packet in output:
+            trials = packet.pop("trials")
+            if options != packet or trials.keys() & result["trials"].keys():
+                raise ValueError("Inconsistent parallel trials")
+            result["trials"].update(trials)
+        return result
 
 
-def evaluate(plan, out, *, replay=False, jobs=1):
+def evaluate(plan, out, *, replay=False, jobs=1, run=measure):
     if out.exists() != replay:
         raise ValueError("Use a fresh output, or --replay with an existing archive")
-    data = measure_parallel(plan, jobs)
+    data = measure_parallel(plan, jobs, run)
     raw = json.dumps(data, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
     if replay:
         if gzip.decompress(out.read_bytes()) != raw:

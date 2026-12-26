@@ -19,7 +19,7 @@ class Weights:
     mix_bias: np.ndarray
     read: np.ndarray
     read_bias: np.ndarray
-    attention: bool = False
+    attention: int = 0
     change: float = 0.0
     time_feature: bool = False
     query: str = "single"
@@ -39,9 +39,12 @@ class Weights:
     def __post_init__(self):
         if self.query not in ("single", "prepare", "joint", "local"):
             raise ValueError("Invalid forecast schedule")
+        if type(self.attention) not in (int, bool) or self.attention not in (0, 1, 2):
+            raise ValueError("Unknown attention mode")
         d = self.width
+        rows = 9 if self.attention == 2 else 8
         for array, expected in zip(
-            self.arrays, ((2 * d, 3 * d + 8 + int(self.time_feature)), (2 * d,), (8, d), (8,)), strict=True
+            self.arrays, ((2 * d, 3 * d + 8 + int(self.time_feature)), (2 * d,), (rows, d), (8,)), strict=True
         ):
             if d < 1 or array.shape != expected or array.dtype != np.float32 or not np.isfinite(array).all():
                 raise ValueError("Invalid recurrent checkpoint")
@@ -59,7 +62,7 @@ class Weights:
         if pooled is not None:
             p[..., d : 2 * d] = pooled
         elif self.attention:
-            p[..., d : 2 * d] = (softmax(h @ self.read[7:8].T, 1) * h).sum(1, keepdims=True)
+            p[..., d : 2 * d] = (softmax(h @ self.read[-1:].T, 1) * h).sum(1, keepdims=True)
         else:
             p[..., d : 2 * d] = h.mean(1, keepdims=True)
         if self.change:
@@ -80,7 +83,7 @@ class Weights:
         # accumulation order and eventually differentially tip a balance task.
         raw = self.project_inputs(p)
         state = h + (np.tanh(raw[..., :d]) - h) / (1 + np.exp(np.clip(-raw[..., d:], -80, 80)))
-        out = state @ self.read.T + self.read_bias
+        out = state @ self.read[:8].T + self.read_bias
         return state, out
 
     def motor(self, out):
@@ -95,7 +98,7 @@ def load(path):
         cfg = meta["recipe"]
         net = Weights(
             *(data[k] for k in ("mix.weight", "mix.bias", "read.weight", "read.bias")),
-            attention=bool(cfg.get("attention", 0)),
+            attention=cfg.get("attention", 0),
             change=cfg.get("change", 0.0),
             time_feature=cfg.get("clock") in TIME_FEATURE,
             query=COUPLING.get(BETWEEN.get(cfg.get("clock"), cfg.get("clock")), ("single", None))[0],
