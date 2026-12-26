@@ -338,7 +338,7 @@ class LessonBatch:
         return both + self.effect * (motion + self.feedback * gain), first, motion, gain
 
 
-def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white"):
+def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white", twins=False):
     """Read an open-loop life. At intervals ask two questions about the same physical state."""
     spec.check(net, source)
     if steps < stride or stride < 1 or horizon < 1 or steps + horizon - 1 > len(source.commands):
@@ -350,6 +350,13 @@ def pretrain(net, source, spec, *, steps, horizon=1, stride=4, pattern="white"):
     mask = torch.arange(actions.shape[-1], device=actions.device) == random_one
     shuffled = torch.rand_like(actions[..., :1]) < 0.5
     alternate = torch.where(mask | shuffled, -actions, actions)
+    if twins:
+        # Keep history and interventions paired even when the exploration pattern
+        # draws its own random phases, amplitudes or choice of changed wire.
+        if spec.batch % 2:
+            raise ValueError("A paired history requires two equal halves")
+        actions = copies(actions[:, : spec.batch // 2], 2, axis=1)
+        alternate = copies(alternate[:, : spec.batch // 2], 2, axis=1)
     world = source.start()
     x = source.observe(world)
     reward = torch.zeros_like(source.elapsed)

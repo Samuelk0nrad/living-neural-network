@@ -198,6 +198,7 @@ class Update:
                     horizon=study.horizon,
                     stride=study.stride,
                     pattern=study.pattern,
+                    twins=study.event != "none",
                 )
             else:
                 loss, stats = pulse.control(models, source, spec, steps=study.steps, bound=study.bound)
@@ -417,6 +418,8 @@ def main():
         if key in overrides:
             overrides[key] = tuple(FAMILIES[k] for k in overrides[key])
     cfg = replace(cfg, **overrides)
+    if args.panel == "precision" and (cfg.pre != 0 or args.initial is None or not cfg.goals):
+        parser.error("Use --panel precision with --pre 0, --initial and positive goal updates")
     if args.fraction is not None:
         if args.device != "cuda" or not 0 < args.fraction <= 1:
             parser.error("Use a positive CUDA allocation fraction up to one")

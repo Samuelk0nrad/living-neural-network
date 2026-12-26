@@ -3,6 +3,7 @@
 from dataclasses import replace
 from importlib.util import find_spec
 from unittest import TestCase, skipUnless
+from unittest.mock import patch
 
 if find_spec("torch"):
     import torch
@@ -118,3 +119,16 @@ class Precision(TestCase):
         for kw in ({"schedule": 64}, {"ramp": 1}, {"ramp": 1025}, {"ramp": -2}, {"ramp": False}):
             with self.assertRaises(ValueError):
                 replace(full, **kw)
+
+    def test_twin_pretraining_matches_alternate_proposals_and_random_patterns(self):
+        for pattern in ("white", "mixed", "balanced", "renew"):
+            cfg = study.Study(seed=2475, batch=6, steps=8, event="motor-steady", pattern=pattern)
+            env = study.training_world(cfg, study.LINKS, 10, "cpu")
+            net = pulse.Packed([Loop(5, attention=True, change=40)])
+            spec = pulse.LessonBatch((pulse.LESSONS[4],), 6, "cpu")
+            with patch.object(pulse, "shared_queries", wraps=pulse.shared_queries) as calls:
+                pulse.pretrain(net, env, spec, steps=8, twins=True, pattern=pattern)
+            self.assertEqual(len(calls.call_args_list), 2)
+            for call in calls.call_args_list:
+                for t in (call.args[6], call.args[7]):
+                    self.assertTrue(torch.equal(t[:3], t[3:]))

@@ -4,7 +4,7 @@ December 26 extension to the [physics screens](physics-sprint-design.md). The fi
 
 ## Predictions on a common scale
 
-Take the existing physics endpoints of Longer runs 1240–1242. For each endpoint train eight independent copies on the same generated worlds, 1,024 optimizer updates, batch 16 and 24 decisions per life. The rate starts at 0.0014 and follows the ordinary cosine schedule. Use 40 ms intervals. Compare the same starts to the previous uncompressed exercise. These are development results. Reports must say which models have the same parent.
+Take the existing physics endpoints of Longer runs 1240–1242. Run `local_study` with `--panel precision --pre 0 --initial` followed by the corresponding checkpoint path. For each endpoint train eight independent copies on the same generated worlds, 1,024 optimizer updates, batch 16 and 24 decisions per life. The rate starts at 0.0014 and follows the ordinary cosine schedule. Use 40 ms intervals. Compare the same starts to the previous uncompressed exercise. These are development results. Reports must say which models have the same parent.
 
 Every four decisions the network predicts what two motor commands would do from the same world and memory. One proposal is the current action and one is random. Neither fork can write to the controller's live state. The physics objective cannot train through the chosen commands, rewards or observations. It can normally change the same recurrent weights through its own copy of the input history.
 
@@ -23,7 +23,7 @@ Measure sensor prediction, single-motor skill, gain, direction and actual closed
 
 ## Hidden changes
 
-Train on physical twins. One copy experiences a hidden change to a sensor or motor. The other has the same initial conditions and unchanged wiring. Use a matched steady pair with identical random draws to check the cost of repeating lives. Measure both the loss against the unchanged twin and the absolute reward in the changed world. A weak controller that always fails can have a tiny change penalty.
+Train on physical twins. One copy experiences a hidden change to a sensor or motor. The other has the same initial conditions without that extra change. Both twins retain all ordinary physical changes already generated for that life, including any motor reversals. Steady means no additional intervention. Use a matched steady pair with identical random draws to check the cost of repeating lives. Measure both the loss against the unchanged twin and the absolute reward in the changed world. A weak controller that always fails can have a tiny change penalty.
 
 Compare the first ten decisions, the following twenty and the remaining decisions. Include unchanged lives, other types of changes and different port counts. Never clear memory at a known event or add a new observation to tell the controller what happened.
 
