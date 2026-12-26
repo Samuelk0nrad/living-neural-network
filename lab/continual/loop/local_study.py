@@ -51,7 +51,40 @@ MAGNITUDE = (
     Lesson("strong", twin=0.5, effect=32, feedback=0),
     Lesson("strong_shuffled", twin=0.5, effect=32, feedback=0, exchange=True),
 )
-PANELS = {"effect": LESSONS, "retain": RETENTION, "magnitude": MAGNITUDE}
+_MOTION = RETENTION[6]
+# Matched comparisons use a common pretrained checkpoint and no additional
+# physics-only steps. Forecast learning is disabled in the reference row.
+# Only the read_only controls prevent it from modifying the recurrent state.
+PRECISION = (
+    RETENTION[1],
+    _MOTION,
+    replace(_MOTION, name="small", compress=8),
+    replace(_MOTION, name="finer", compress=32),
+    replace(_MOTION, name="finer_shuffled", compress=32, exchange=True),
+    replace(_MOTION, name="read", read_only=True),
+    replace(_MOTION, name="read_finer", read_only=True, compress=32),
+    replace(_MOTION, name="weak_motion", refresh=0.01),
+)
+QUICK = (PRECISION[0], PRECISION[1], PRECISION[3], PRECISION[-1])
+PANELS = {
+    "effect": LESSONS,
+    "retain": RETENTION,
+    "magnitude": MAGNITUDE,
+    "precision": PRECISION,
+    "quick": QUICK,
+}
+
+EVENTS = (
+    "none",
+    "sensor-steady",
+    "sensor-swap",
+    "sensor-reverse",
+    "sensor-gain",
+    "motor-steady",
+    "motor-swap",
+    "motor-reverse",
+    "motor-strength",
+)
 
 
 @dataclass(frozen=True)
@@ -73,10 +106,13 @@ class Study:
     clip: float = 0.5
     bound: float = 4
     goal_shapes: tuple[Shape, ...] = ()
+    event: str = "none"
 
     def __post_init__(self):
         if not self.shapes or not self.lessons or len({v.name for v in self.lessons}) != len(self.lessons):
             raise ValueError("Provide physical training shapes and unique lesson names")
+        if self.event not in EVENTS or (self.event != "none" and self.batch % 2):
+            raise ValueError("Choose a known hidden change with an even number of lives for matched twins")
         if min(self.goals, self.pre, self.seed) < 0 or self.goals + self.pre == 0:
             raise ValueError("Provide a seed and at least one update")
         if self.batch < 2 or self.width < 1 or self.steps < 4 or not 1 <= self.stride <= self.steps:
@@ -117,6 +153,23 @@ class Study:
         )
 
 
+def training_world(study, shape, length, device):
+    """Draw a world shared across lessons, optionally pairing changed and unchanged lives.
+
+    Compare motor events with motor-steady and sensor events with sensor-steady.
+    All events within one class consume the same number of draws, including the control.
+    """
+    if study.event == "none":
+        return pulse.generate(shape, study.batch, length, device)
+    from .actuator_lesson import apply_strength
+    from .sensor_lesson import apply_sensor
+
+    category, kind = study.event.split("-")
+    world = pulse.generate(shape, study.batch // 2, length, device)
+    apply = apply_sensor if category == "sensor" else apply_strength
+    return apply(world, kind, steps=study.steps, paired=True)
+
+
 class Update:
     """Capture only the world, recurrent history, learning objective, and backward pass."""
 
@@ -127,7 +180,7 @@ class Update:
         def backward():
             models.zero_grad(set_to_none=False)
             length = study.steps + (study.tape_extra if physics else 0)
-            source = pulse.generate(shape, study.batch, length, device)
+            source = training_world(study, shape, length, device)
             if physics:
                 loss, stats = pulse.pretrain(
                     models,
@@ -315,6 +368,7 @@ def main():
     parser.add_argument("--fraction", type=float)
     parser.add_argument("--initial", type=Path)
     parser.add_argument("--panel", choices=PANELS)
+    parser.add_argument("--event", choices=EVENTS)
     parser.add_argument("--shapes", choices=FAMILIES, nargs="+")
     parser.add_argument("--goal-shapes", choices=FAMILIES, nargs="+")
     parser.add_argument("--report", type=int, default=128)

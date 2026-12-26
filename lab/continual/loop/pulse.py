@@ -196,6 +196,10 @@ class Lesson:
     late: float = 0.0
     # Improve the same controller on ambient observations under its own actions.
     refresh: float = 0.0
+    # Compress large changes in the loss only. The prediction stays in its original units.
+    compress: float = 0.0
+    # A probe for distinguishing what is in memory from what prediction training adds to it.
+    read_only: bool = False
 
     def __post_init__(self):
         import math
@@ -204,6 +208,10 @@ class Lesson:
             raise ValueError("Provide a short experiment name")
         if not (0 <= self.twin <= 1 and 0 <= self.relative <= 1 and 0 <= self.late <= 1):
             raise ValueError("Mixture weights must be in [0,1]")
+        if not isinstance(self.read_only, bool) or self.read_only and self.refresh <= 0:
+            raise ValueError("The readout control requires an auxiliary learning signal")
+        if self.compress and not self.effect:
+            raise ValueError("Compression applies only to differences between commands")
         if any(not math.isfinite(v) or v < 0 for k, v in vars(self).items() if k != "name"):
             raise ValueError("Weights must be finite and nonnegative")
 
@@ -224,7 +232,7 @@ def grouped(x, groups):
     return x.reshape(groups, -1).mean(1)
 
 
-def shared_queries(net, state, x, reward, noise, price, a, b, joint):
+def shared_queries(net, state, x, reward, noise, price, a, b, joint, *, read_only=None):
     """Two private calls have the same past. Their states never reach the actuator."""
     g = net.groups
 
@@ -244,8 +252,13 @@ def shared_queries(net, state, x, reward, noise, price, a, b, joint):
     )
     temp, y = net(pair(state, state), *packet)
     if joint is not None:
-        _, z = net(temp, *packet)
+        again, z = net(temp, *packet)
         y = torch.where(joint[:, None, None, None], z, y)
+        if read_only is not None:
+            temp = torch.where(joint[:, None, None, None], again, temp)
+    if read_only is not None:
+        # Only forecast rows receive this gradient. The ordinary motor path is untouched.
+        y = torch.where(read_only[:, None, None, None], net.read(temp.detach()), y)
     y = y.reshape(g, 2, -1, *y.shape[1:])
 
     def extract(v):
@@ -270,15 +283,23 @@ def single_error(predicted, measured, x, reward, feedback, g):
     return grouped((a - dx).square(), g) + feedback * grouped((b - dr).square() + 0.3 * surprise.square(), g)
 
 
-def signed_error(a, b, left, right, exchange, relative, g):
+def signed_error(a, b, left, right, exchange, relative, g, compress=None):
     """Remove common motion. Normalize over paired lives, never using a future input."""
     observed = (5 * (left - right)).unflatten(0, (g, -1))
     # The shuffled control preserves the response scale and histogram in each fit.
     target = torch.where(exchange[:, None, None], observed.roll(1, 1), observed).flatten(0, 1)
-    error = grouped((a - b - target).square(), g)
+    estimate = a - b
+    if compress is not None:
+        # Use the same monotone map on both sides, with no division by the measured effect.
+        # Zero is the original loss, including in the controls packed next to an intervention.
+        def transformed(t):
+            return torch.where(compress > 0, (t * compress).asinh() * 0.125, t)
+
+        estimate, target = transformed(estimate), transformed(target)
+    error = grouped((estimate - target).square(), g)
     energy = grouped(target.square(), g)
     # A finite floor limits how much a tiny or fully queued response can matter.
-    weight = torch.lerp(torch.ones_like(energy), 0.10 / (0.01 + energy), relative)
+    weight = torch.lerp(torch.ones_like(energy), 0.10 / (0.01 + energy), relative.to(energy))
     return error * weight
 
 
@@ -293,8 +314,10 @@ class LessonBatch:
         for key in vars(lessons[0]):
             if key != "name":
                 values = [getattr(x, key) for x in lessons]
-                dtype = torch.bool if key in ("exchange", "couple") else torch.float32
+                dtype = torch.bool if key in ("exchange", "couple", "read_only") else torch.float32
                 setattr(self, key, torch.tensor(values, device=device, dtype=dtype))
+        self.detached = self.read_only.repeat_interleave(2 * batch) if any(x.read_only for x in lessons) else None
+        self.curve = self.compress.repeat_interleave(batch)[:, None] if any(x.compress for x in lessons) else None
         if any(item.couple for item in lessons):
             self.joint = self.couple.repeat_interleave(2 * batch)
         self.active = self.scale > 0
@@ -309,9 +332,9 @@ class LessonBatch:
         g = self.g
         first = single_error(a, left, x, reward, self.feedback, g)
         second = single_error(b, right, x, reward, self.feedback, g)
-        motion = signed_error(a[0], b[0], left[0], right[0], self.exchange, self.relative, g)
-        gain = signed_error(a[1], b[1], left[1], right[1], self.exchange, self.relative, g)
-        both = torch.lerp(first, second, self.twin)
+        motion = signed_error(a[0], b[0], left[0], right[0], self.exchange, self.relative, g, self.curve)
+        gain = signed_error(a[1], b[1], left[1], right[1], self.exchange, self.relative, g, self.curve)
+        both = torch.lerp(first, second, self.twin.to(first))
         return both + self.effect * (motion + self.feedback * gain), first, motion, gain
 
 
@@ -397,7 +420,9 @@ def control(net, source, spec, *, steps, bound=4.0):
             memory, _ = net(memory, *detached)
             if (t + 1) % 4 == 0:
                 a, b = command.detach(), env.commands[t]
-                pred = shared_queries(net, memory, detached[0], detached[2], noise, fee, a, b, spec.joint)
+                pred = shared_queries(
+                    net, memory, detached[0], detached[2], noise, fee, a, b, spec.joint, read_only=spec.detached
+                )
                 truth = (observation.detach(), result.detach()), consequence(env, world, b, t, 1)
                 auxiliary.append(spec.terms(pred, truth, detached[0], detached[2])[0])
         last_x, last_r, u = x, r, command
@@ -406,7 +431,7 @@ def control(net, source, spec, *, steps, bound=4.0):
     returns = torch.stack(outcomes)
     mean, late = returns.mean(0), returns[steps // 2 :].mean(0)
     power, variation = torch.stack(movement).mean(0), torch.stack(roughness).mean(0)
-    loss = -torch.lerp(mean, late, spec.late) + spec.power * power + spec.smooth * variation
+    loss = -torch.lerp(mean, late, spec.late.to(mean)) + spec.power * power + spec.smooth * variation
     if auxiliary:
         loss = loss + spec.refresh * torch.stack(auxiliary).mean(0)
     return loss.sum(), torch.stack((mean, late, power, variation), 1).detach()
