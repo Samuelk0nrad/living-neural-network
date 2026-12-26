@@ -33,6 +33,24 @@ class OnPolicy(TestCase):
             study.Study(seed=1, steps=20, lessons=(pulse.Lesson("short", teacher=1),))
         with self.assertRaises(ValueError):
             study.Study(seed=1, teacher_stride=False)
+        for v in (0, 0.1, True):
+            with self.assertRaises(ValueError):
+                study.Study(seed=2, teacher_iterations=v)
+        for weight, fade in ((0, 0.5), (1, -0.5), (1, 1.01)):
+            with self.assertRaises(ValueError):
+                pulse.Lesson("bad", teacher=weight, fade_teacher=fade)
+
+    def test_teaching_taper_keeps_control_and_respects_the_untruncated_schedule(self):
+        lessons = (
+            pulse.Lesson("off"),
+            pulse.Lesson("fixed", teacher=1),
+            pulse.Lesson("early", teacher=2, fade_teacher=0.5),
+        )
+        cfg = study.Study(seed=1, steps=32, lessons=lessons, goals=24, schedule=64)
+        self.assertEqual(study.coaching(cfg, 0), (0, 1, 2))
+        self.assertEqual(study.coaching(cfg, 16), (0, 1, 1))
+        self.assertEqual(study.coaching(replace(cfg, goals=64), 16), (0, 1, 1))
+        self.assertEqual(study.coaching(replace(cfg, goals=64), 32), (0, 1, 0))
 
     def test_live_trajectories_and_untaught_gradients_are_untouched(self):
         for family in ("cold", "base", "arm", "flight"):
@@ -67,7 +85,9 @@ class OnPolicy(TestCase):
 
         def run():
             net = pulse.Packed([self.model] * len(group))
-            loss, rows = pulse.control(net, source, spec, steps=20, teacher_stride=4, teacher_horizon=6)
+            loss, rows = pulse.control(
+                net, source, spec, steps=20, teacher_stride=4, teacher_horizon=6, teacher_iterations=2
+            )
             loss.backward()
             return loss.detach(), rows, [p.grad for p in net.parameters()]
 
@@ -75,6 +95,7 @@ class OnPolicy(TestCase):
             fast = run()
             self.assertEqual(call.call_count, 1)
             self.assertEqual(call.call_args.args[0].u.shape, (36, 4))
+            self.assertEqual(call.call_args.kwargs["iterations"], 2)
             self.assertFalse(any(x.requires_grad for x in call.call_args.args[1]))
         with (
             patch.object(source, "stationary_steps", False),

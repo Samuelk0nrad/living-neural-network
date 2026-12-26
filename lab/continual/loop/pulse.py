@@ -248,6 +248,8 @@ class Lesson:
     differential: float = 0.0
     # Supervise the same motor outputs with local optima on the current controller's visits.
     teacher: float = 0.0
+    # Fraction of the schedule to fade coaching over. Zero keeps a constant weight.
+    fade_teacher: float = 0.0
     rotate_teacher: bool = False
     center_teacher: bool = False
     # Temporary excitation of the delivered training commands, faded during practice.
@@ -262,6 +264,8 @@ class Lesson:
             raise ValueError("Teacher controls must be boolean")
         if (self.rotate_teacher or self.center_teacher) and not self.teacher:
             raise ValueError("Teacher controls require a positive teaching weight")
+        if self.fade_teacher > 1 or self.fade_teacher and not self.teacher:
+            raise ValueError("A teaching taper requires labels and a fraction in (0,1]")
         if self.jitter > 1:
             raise ValueError("Command jitter must be in [0,1]")
         if not isinstance(self.read_only, bool) or self.read_only and self.refresh <= 0:
@@ -543,7 +547,7 @@ def _noisy_command(u, env, t, magnitude):
     return torch.where(magnitude > 0, perturbed, u)
 
 
-def _teach_commands(env, queries, spec, horizon):
+def _teach_commands(env, queries, spec, horizon, iterations=1):
     """Imitate successful local actions at visited states, with no path through the label."""
     from .teacher import target
 
@@ -552,9 +556,9 @@ def _teach_commands(env, queries, spec, horizon):
     if getattr(env, "stationary_steps", False):
         batch = replicate(env, len(queries))
         starts = tuple(torch.cat(parts) for parts in zip(*(q[1] for q in queries), strict=True))
-        labels = target(batch, starts, 0, horizon=horizon).view(len(queries), *env.u.shape)
+        labels = target(batch, starts, 0, horizon=horizon, iterations=iterations).view(len(queries), *env.u.shape)
     else:
-        labels = torch.stack([target(env, w, t, horizon=horizon) for t, w, _ in queries])
+        labels = torch.stack([target(env, w, t, horizon=horizon, iterations=iterations) for t, w, _ in queries])
 
     predictions = torch.stack([p for _, _, p in queries])
     # Rolling within a life keeps the command distribution identical. It breaks
@@ -575,7 +579,17 @@ def _teach_commands(env, queries, spec, horizon):
 
 
 def control(
-    net, source, spec, *, steps, bound=4.0, refresh_horizon=1, held_ticks=(), teacher_horizon=16, teacher_stride=8
+    net,
+    source,
+    spec,
+    *,
+    steps,
+    bound=4.0,
+    refresh_horizon=1,
+    held_ticks=(),
+    teacher_horizon=16,
+    teacher_stride=8,
+    teacher_iterations=1,
 ):
     """Fixed-rate goal practice with the same anonymous packets as the 40 ms controller."""
     spec.check(net, source)
@@ -625,7 +639,7 @@ def control(
     queries = []
     magnitude = None if spec.jitter is None else spec.jitter.repeat_interleave(spec.batch)[:, None]
     if spec.teacher is not None and (
-        any(type(x) is not int or x < 1 for x in (teacher_stride, teacher_horizon))
+        any(type(x) is not int or x < 1 for x in (teacher_stride, teacher_horizon, teacher_iterations))
         or teacher_stride + teacher_horizon - 1 > steps
     ):
         raise ValueError("Reserve at least one full command teaching interval")
@@ -689,7 +703,7 @@ def control(
     if auxiliary:
         loss = loss + spec.refresh * torch.stack(auxiliary).mean(0)
     if queries:
-        loss = loss + spec.teacher * _teach_commands(env, queries, spec, teacher_horizon)
+        loss = loss + spec.teacher * _teach_commands(env, queries, spec, teacher_horizon, teacher_iterations)
     if spec.packet is not None:
         loss = loss + spec.packet * _packet_change(packets, active, g)
     return loss.sum(), torch.stack((mean, late, power, variation), 1).detach()

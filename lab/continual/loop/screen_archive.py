@@ -130,6 +130,7 @@ def _study(manifest):
     )
     teacher_horizon, teacher_stride = cfg.get("teacher_horizon", 16), cfg.get("teacher_stride", 8)
     _require(_integer(teacher_horizon, 1) and _integer(teacher_stride, 1), "teaching times")
+    _require(_integer(cfg.get("teacher_iterations", 1), 1), "number of teaching updates")
     refresh = cfg.get("refresh_horizon", 0)
     ticks = cfg.get("held_ticks", [])
     _require(
@@ -179,6 +180,8 @@ def _study(manifest):
         weight, jitter = lesson.get("teacher", 0), lesson.get("jitter", 0)
         _require(_number(jitter) and 0 <= jitter <= 1, "training command jitter")
         _require(_number(weight) and weight >= 0, "teaching weight")
+        taper = lesson.get("fade_teacher", 0)
+        _require(_number(taper) and 0 <= taper <= 1 and (not taper or weight > 0), "teaching schedule")
         _require(
             not weight or (cfg["goals"] and teacher_horizon + teacher_stride - 1 <= cfg["steps"]), "teaching window"
         )
